@@ -60,7 +60,60 @@ async function buildUserInfoMap(
   return map;
 }
 
-// 生成一条论坛通知；自己对自己的操作不通知
+// 小作坊团长头衔：跟着团的实时状态走，不落库、不能手改
+//  - 1 个团在开：<团名> · 团长
+//  - 2 个以上：团长 · N 团在开
+//  - 一个都没在开：往期团长
+//  - 不是团长：空串（前端不显示）
+const WS_OCCUPIED_STATUSES = new Set(["promo", "sample", "bulk", "closing", "shipping"]);
+
+async function buildLeaderTitleMap(
+  supabase: Awaited<ReturnType<typeof getSupabaseClient>>,
+  ids: any[]
+): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  const uniq = Array.from(new Set((ids || []).filter((x): x is string => typeof x === "string")));
+  if (uniq.length === 0) return map;
+
+  const now = Date.now();
+  const { data: leaders } = await supabase
+    .from("workshop_leaders")
+    .select("user_id, active, expires_at")
+    .in("user_id", uniq);
+  const activeIds = (leaders || [])
+    .filter((l: any) => {
+      if (!l?.user_id) return false;
+      if (l.active === false) return false;
+      if (l.expires_at && new Date(l.expires_at).getTime() <= now) return false;
+      return true;
+    })
+    .map((l: any) => l.user_id as string);
+  if (activeIds.length === 0) return map;
+
+  const { data: groups } = await supabase
+    .from("workshop_groups")
+    .select("id, name, status, active, leader_user_id, created_at")
+    .in("leader_user_id", activeIds)
+    .order("created_at", { ascending: false });
+
+  const byLeader = new Map<string, any[]>();
+  (groups || []).forEach((g: any) => {
+    if (g?.active === false) return;
+    if (!WS_OCCUPIED_STATUSES.has(String(g?.status || "promo"))) return;
+    const k = g?.leader_user_id;
+    if (!k) return;
+    if (!byLeader.has(k)) byLeader.set(k, []);
+    byLeader.get(k)!.push(g);
+  });
+
+  activeIds.forEach((uid: string) => {
+    const arr = byLeader.get(uid) || [];
+    if (arr.length === 0) map.set(uid, "往期团长");
+    else if (arr.length === 1) map.set(uid, `${arr[0].name || "团"} · 团长`);
+    else map.set(uid, `团长 · ${arr.length} 团在开`);
+  });
+  return map;
+}
 async function createNotification(
   supabase: Awaited<ReturnType<typeof getSupabaseClient>>,
   n: { userId: string; actorId: string; type: string; postId: string; replyId?: string | null; content?: string | null }
@@ -217,6 +270,7 @@ export async function POST(request: NextRequest) {
       const { data, error } = await query;
       if (error) throw error;
       const infoMap = await buildUserInfoMap(supabase, (data || []).map((x) => x.author_id));
+      const titleMap = await buildLeaderTitleMap(supabase, (data || []).map((x) => x.author_id));
       const posts = (data || []).map((p) => {
         const info = p.author_id ? infoMap.get(p.author_id) : null;
         return {
@@ -224,6 +278,7 @@ export async function POST(request: NextRequest) {
           author_name: info?.name || p.author_name,
           author_username: info?.username || "",
           author_avatar: info?.avatar || "",
+          author_leader_title: p.author_id ? titleMap.get(p.author_id) || "" : "",
           replyCount: p.forum_replies?.[0]?.count ?? 0,
           likes: p.forum_likes?.[0]?.count ?? 0,
           favorites: p.forum_favorites?.[0]?.count ?? 0,
@@ -268,6 +323,7 @@ export async function POST(request: NextRequest) {
       // 统一回复详情字段名，避免前端读错；附带计数
       const rawReplies: any[] = Array.isArray(post.forum_replies) ? post.forum_replies : [];
       const im = await buildUserInfoMap(supabase, [post.author_id, ...rawReplies.map((r) => r.author_id)]);
+      const tm = await buildLeaderTitleMap(supabase, [post.author_id, ...rawReplies.map((r) => r.author_id)]);
       const replies = rawReplies.map((r) => {
         const ri = r.author_id ? im.get(r.author_id) : null;
         return {
@@ -275,6 +331,7 @@ export async function POST(request: NextRequest) {
           author_name: ri?.name || r.author_name,
           author_username: ri?.username || "",
           author_avatar: ri?.avatar || "",
+          author_leader_title: r.author_id ? tm.get(r.author_id) || "" : "",
         };
       });
       const postInfo = post.author_id ? im.get(post.author_id) : null;
@@ -283,6 +340,7 @@ export async function POST(request: NextRequest) {
         author_name: postInfo?.name || post.author_name,
         author_username: postInfo?.username || "",
         author_avatar: postInfo?.avatar || "",
+        author_leader_title: post.author_id ? tm.get(post.author_id) || "" : "",
         forum_replies: replies,
         forum_replies_detail: replies,
         replyCount: replies.length,
@@ -722,12 +780,14 @@ export async function POST(request: NextRequest) {
     // 组装帖子卡片（含实时头像、计数），供主页各 tab 使用
     async function decoratePostCards(rows: any[]) {
       const im = await buildUserInfoMap(supabase, rows.map((x) => x.author_id));
+      const tm = await buildLeaderTitleMap(supabase, rows.map((x) => x.author_id));
       return rows.map((p) => {
         const info = p.author_id ? im.get(p.author_id) : null;
         return {
           ...p,
           author_name: info?.name || p.author_name,
           author_avatar: info?.avatar || "",
+          author_leader_title: p.author_id ? tm.get(p.author_id) || "" : "",
           replyCount: p.replies ?? 0,
           likes: p.likes_count ?? 0,
           favorites: p.favorites_count ?? 0,

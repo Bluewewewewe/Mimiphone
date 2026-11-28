@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseClient } from "@/storage/database/supabase-client";
 import {
   requireAdmin,
-  hasPermission,
+  hasPermissionDb,
   extractTokenFromRequest,
   type VerifiedUser,
   type AdminPermission,
@@ -51,7 +51,7 @@ async function requireNotifAuth(request: NextRequest): Promise<VerifiedUser> {
 async function requireNotifAdmin(request: NextRequest): Promise<VerifiedUser> {
   const token = await extractTokenFromRequest(request);
   const user = await requireAdmin(token);
-  if (!hasPermission(user, "forum_manage" as AdminPermission)) {
+  if (!(await hasPermissionDb(user, "forum_manage" as AdminPermission))) {
     throw new Error("缺少论坛管理权限");
   }
   return user;

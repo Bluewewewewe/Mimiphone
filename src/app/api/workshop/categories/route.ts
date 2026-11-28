@@ -7,7 +7,7 @@
 import { NextRequest } from "next/server";
 import { getSupabaseClient } from "@/storage/database/supabase-client";
 import { logAudit } from "@/lib/auth";
-import { wsOk, wsError, wsHandleError, wsRequireUser, wsRequireAdmin, wsMapCategory } from "../_lib";
+import { wsOk, wsError, wsHandleError, wsRequireUser, wsRequirePerm, wsMapCategory } from "../_lib";
 
 export async function GET(request: NextRequest) {
     try {
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
     try {
-        const admin = await wsRequireAdmin(request);
+        const admin = await wsRequirePerm(request, "workshop_content_manage");
         const supabase = getSupabaseClient();
         const body = await request.json();
         const name = String(body.name || "").trim();
@@ -69,7 +69,7 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
     try {
-        const admin = await wsRequireAdmin(request);
+        const admin = await wsRequirePerm(request, "workshop_content_manage");
         const supabase = getSupabaseClient();
         const id = new URL(request.url).searchParams.get("id");
         if (!id) return wsError("缺少分类 id");

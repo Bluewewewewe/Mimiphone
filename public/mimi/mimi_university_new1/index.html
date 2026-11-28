@@ -164,6 +164,7 @@
 
             <button class="btn-ui-secondary" onclick="exportScheduleImage()">📷 导出当前课表</button>
             <button class="btn-ui-secondary" onclick="openMyScheduleModal()">🗓️ 我的行程</button>
+            <button id="adminScheduleBtn" class="btn-ui-secondary" style="display:none;" onclick="openPublicScheduleModal()">📋 排课（公开）</button>
         </div>
 
         <div id="searchResults" class="search-results"></div>
@@ -308,14 +309,28 @@
                 <div class="ws-sidebar-actions">
                     <button type="button" class="ws-sidebar-btn" onclick="wsReShowDisclaimer()">免责声明</button>
                     <button type="button" class="ws-sidebar-btn" onclick="wsOpenLeaderApply()">团长申请</button>
+                    <button type="button" class="ws-sidebar-btn" onclick="wsOpenWantedList()">我的想要</button>
                     <button type="button" id="wsListBtn" class="ws-sidebar-btn ws-sidebar-btn-primary" style="display:none;" onclick="wsOpenListModal()">我要上架</button>
+                    <button type="button" id="wsLeaderBtn" class="ws-sidebar-btn ws-sidebar-btn-primary" style="display:none;" onclick="wsOpenLeaderPanel()">团长后台</button>
                     <button type="button" id="wsAdminBtn" class="ws-sidebar-btn ws-sidebar-btn-primary" style="display:none;" onclick="wsOpenAdmin()">管理后台</button>
-                    <button type="button" id="wsCookieBtn" class="ws-sidebar-btn" style="display:none;" onclick="wsOpenCookieMgr()">微博Cookie</button>
+                    <button type="button" id="wsCookieBtn" class="ws-sidebar-btn" style="display:none;" onclick="wsAdminSetCookie()">微博Cookie</button>
                 </div>
             </aside>
             <div class="ws-main-col">
+                <div class="ws-view-bar">
+                    <button type="button" class="ws-view-btn active" id="wsViewGridBtn" onclick="wsSwitchView('grid')">逛团</button>
+                    <button type="button" class="ws-view-btn" id="wsViewRankBtn" onclick="wsSwitchView('rank')">排行榜</button>
+                </div>
                 <div id="wsGroupTabs" class="ws-group-tabs"></div>
                 <div id="wsProductGrid" class="ws-product-grid"></div>
+                <div id="wsArchivedSection" class="ws-archived-section" style="display:none;"></div>
+                <div id="wsRankPanel" class="ws-rank-panel" style="display:none;">
+                    <div class="ws-rank-tabs">
+                        <button type="button" class="ws-rank-tab active" data-scope="product" onclick="wsRankSetScope('product')">制品榜</button>
+                        <button type="button" class="ws-rank-tab" data-scope="group" onclick="wsRankSetScope('group')">团榜</button>
+                    </div>
+                    <div id="wsRankBody"></div>
+                </div>
             </div>
         </div>
     </div>
@@ -365,6 +380,21 @@
         <button class="btn-ui-secondary" style="width:100%; margin-top:8px;" onclick="addMyScheduleRow()">+ 新增行程</button>
         <button class="btn-ui-primary" style="width:100%; margin-top:8px;" onclick="saveMySchedule()">保存</button>
         <button class="btn-ui-secondary" style="width:100%; margin-top:8px;" onclick="closeM('modalMySchedule')">关闭</button>
+    </div>
+</div>
+
+<!-- 5.2b 公开排课（管理员 / 有排课权限的人） -->
+<div id="modalPublicSchedule" class="modal">
+    <div class="modal-content" style="max-width:560px;">
+        <h3 style="margin:0 0 6px;">📋 排课 · 第 <span id="pubWeekTitle"></span> 周</h3>
+        <p style="font-size:12px;color:#8a8f98;margin:0 0 12px;line-height:1.6;">
+            这里排的课会直接写进公共课表，<b>所有登录的人都能看到</b>。<br>
+            想记自己的私事，用「🗓️ 我的行程」。
+        </p>
+        <div id="publicScheduleList"></div>
+        <button class="btn-ui-secondary" style="width:100%; margin-top:8px;" onclick="addPublicScheduleRow()">+ 新增一节课</button>
+        <button class="btn-ui-primary" style="width:100%; margin-top:8px;" onclick="savePublicSchedule()">保存并发布</button>
+        <button class="btn-ui-secondary" style="width:100%; margin-top:8px;" onclick="closeM('modalPublicSchedule')">关闭</button>
     </div>
 </div>
 
@@ -598,6 +628,11 @@
             <div id="wsListExpireHint" class="ws-expire-hint"></div>
             <label>制品名</label>
             <input id="wsListName" placeholder="制品名称">
+            <div id="wsListGroupTagWrap" style="display:none;">
+                <label>制品分组</label>
+                <input id="wsListGroupTag" placeholder="例如：立牌 / 挂件 / 手幅，或 基础款 / 进阶款">
+                <div id="wsListGroupTagHint" class="ws-admin-hint"></div>
+            </div>
             <label>大类 / 小类</label>
             <select id="wsListMajor" onchange="wsOnListMajorChange()"></select>
             <select id="wsListMinor"></select>
@@ -655,46 +690,104 @@
 </div>
 
 <!-- 管理后台 -->
+<div id="modalWsNewGroup" class="modal">
+    <button type="button" class="modal-close-fab" onclick="closeM('modalWsNewGroup')" aria-label="关闭">×</button>
+    <div class="modal-content" style="max-width:420px;">
+        <h3>开新团</h3>
+        <div id="wsNewGroupQuota" class="ws-admin-hint"></div>
+        <label>团名</label>
+        <input id="wsNewGroupName" placeholder="例如：雷朋生日应援团">
+        <label>开始日期</label>
+        <input type="date" id="wsNewGroupStart">
+        <label>周期</label>
+        <select id="wsNewGroupCycle" onchange="wsOnNewGroupCycleChange()">
+            <option value="fast">快团 · 25 天</option>
+            <option value="standard" selected>标准 · 42 天</option>
+            <option value="long">长团 · 70 天</option>
+        </select>
+        <div id="wsNewGroupPreview" class="ws-admin-hint"></div>
+        <label>结束日期（留空按周期自动算）</label>
+        <input type="date" id="wsNewGroupEnd">
+        <div style="display:flex;gap:8px;margin-top:12px;">
+            <button class="btn-ui-secondary" style="flex:1;" onclick="closeM('modalWsNewGroup')">取消</button>
+            <button class="btn-ui-primary" style="flex:1;" onclick="wsSubmitNewGroup()">开团</button>
+        </div>
+    </div>
+</div>
+
+<div id="modalWsWanted" class="modal">
+    <button type="button" class="modal-close-fab" onclick="closeM('modalWsWanted')" aria-label="关闭">×</button>
+    <div class="modal-content modal-admin-scroll">
+        <h3>我的想要</h3>
+        <div id="wsWantedBody"></div>
+    </div>
+</div>
+
+<div id="modalWsWantNotice" class="modal">
+    <div class="modal-content" style="max-width:460px;">
+        <h3>你想要的团有动静了</h3>
+        <div id="wsWantNoticeBody"></div>
+        <button class="btn-ui-primary" style="width:100%;margin-top:12px;" onclick="closeM('modalWsWantNotice')">知道了</button>
+    </div>
+</div>
+
+<div id="modalWsLeader" class="modal">
+    <button type="button" class="modal-close-fab" onclick="closeM('modalWsLeader')" aria-label="关闭">×</button>
+    <div class="modal-content modal-admin-scroll">
+        <h3>团长后台</h3>
+        <div class="ws-leader-panel">
+            <div class="ws-leader-side" id="wsLeaderGroupList"></div>
+            <div class="ws-leader-detail" id="wsLeaderDetail"></div>
+        </div>
+    </div>
+</div>
+
 <div id="modalWsAdmin" class="modal">
     <div class="modal-dialog-wrap modal-dialog-wrap--admin">
         <button type="button" class="modal-close-fab" onclick="closeM('modalWsAdmin')" aria-label="关闭">×</button>
         <div class="modal-content modal-admin-scroll">
             <h3>小作坊管理后台</h3>
-            <div class="ws-admin-section ws-admin-demo-bar">
+            <div class="ws-admin-section ws-admin-demo-bar" data-ws-perm="workshop_group_manage">
                 <b>演示 / 测试</b>
                 <p class="ws-admin-hint">无团长或商品时可一键生成演示环境。</p>
                 <button type="button" class="btn-ui-secondary" style="width:100%;margin-bottom:6px;" onclick="wsDemoMakeCurrentUserLeader()">演示：当前账号开通团长</button>
                 <button type="button" class="btn-ui-primary" style="width:100%;" onclick="wsDemoSeedWorkshop()">演示：加载示例团 + 3 件商品（含编号）</button>
             </div>
-            <div class="ws-admin-section">
+            <div class="ws-admin-section" data-ws-perm="workshop_leader_review">
                 <b>待审核团长申请</b>
                 <div id="wsAdminApps"></div>
             </div>
-            <div class="ws-admin-section">
+            <div class="ws-admin-section" data-ws-perm="workshop_leader_review">
                 <b>团长列表</b>
                 <div id="wsAdminLeaders"></div>
             </div>
-            <div class="ws-admin-section">
+            <div class="ws-admin-section" data-ws-perm="workshop_group_manage">
                 <b>创建团（团长最多2个团）</b>
                 <input id="wsAdminGroupLeader" placeholder="团长用户名">
                 <input id="wsAdminGroupName" placeholder="团名">
                 <input type="date" id="wsAdminGroupStart">
-                <input type="date" id="wsAdminGroupEnd">
+                <select id="wsAdminGroupCycle" onchange="wsOnAdminCycleChange()">
+                    <option value="fast">快团 · 25 天</option>
+                    <option value="standard" selected>标准 · 42 天</option>
+                    <option value="long">长团 · 70 天</option>
+                </select>
+                <div id="wsAdminCyclePreview" class="ws-admin-hint"></div>
+                <input type="date" id="wsAdminGroupEnd" placeholder="留空按周期自动算">
                 <input type="number" id="wsAdminGroupMax" placeholder="可上架制品数" value="5" min="1">
                 <button class="btn-ui-primary" style="width:100%;margin-top:6px;" onclick="wsAdminAddGroup()">创建团</button>
             </div>
-            <div class="ws-admin-section">
-                <b>团列表</b>
+            <div class="ws-admin-section" data-ws-perm="workshop_group_manage">
+                <b>团列表（点状态牌可改状态）</b>
                 <div id="wsAdminGroups"></div>
             </div>
-            <div class="ws-admin-section">
+            <div class="ws-admin-section" data-ws-perm="workshop_content_manage">
                 <b>分类管理（大类 + 小类，逗号分隔小类）</b>
                 <input id="wsAdminCatName" placeholder="大类名，如：娃娃">
                 <input id="wsAdminCatSubs" placeholder="小类：10cm娃,15cm娃">
                 <button class="btn-ui-secondary" style="width:100%;margin-top:6px;" onclick="wsAdminAddCategory()">添加分类</button>
                 <div id="wsAdminCats" style="margin-top:8px;"></div>
             </div>
-            <div class="ws-admin-section">
+            <div class="ws-admin-section" data-ws-perm="workshop_content_manage">
                 <b>精品推荐（共 5 个，可混搭）</b>
                 <p class="ws-admin-hint">自由分配：例如 2 个自定义 + 3 个想要榜，或 1 个自定义 + 4 个想要榜。自定义位在前，其余按想要数自动补齐。</p>
                 <div class="ws-carousel-split-row">
@@ -728,7 +821,7 @@
                     <div id="wsAdminCarouselWantPreview"></div>
                 </div>
             </div>
-            <div class="ws-admin-section">
+            <div class="ws-admin-section" data-ws-perm="workshop_product_review">
                 <b>待审核制品</b>
                 <div id="wsAdminPendingProducts"></div>
             </div>

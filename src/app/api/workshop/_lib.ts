@@ -5,8 +5,8 @@
  * - DB 行(snake_case) → 前端数据(camelCase) 映射
  */
 import { NextRequest, NextResponse } from "next/server";
-import { verifyToken, type VerifiedUser } from "@/lib/auth";
-import { wsFormatCode, type WSProductStatus } from "@/lib/workshop";
+import { verifyToken, hasPermissionDb, type AdminPermission, type VerifiedUser } from "@/lib/auth";
+import { wsFormatCode, wsNormalizeGroupStatus, wsNormalizeGroupCycle, type WSProductStatus, type WSGroupTag, type WSGroupHistoryEntry } from "@/lib/workshop";
 
 export function wsError(message: string, status = 400) {
     return NextResponse.json({ success: false, error: message }, { status });
@@ -56,6 +56,18 @@ export async function wsRequireAdmin(request: NextRequest): Promise<VerifiedUser
     return user;
 }
 
+/**
+ * 小作坊域权限校验。
+ * 管理员按 users.admin_permissions 细分职责，例如只批团长不给审制品。
+ * 错误信息含「权限」，会被 wsHandleError 映射成 403。
+ */
+export async function wsRequirePerm(request: NextRequest, permission: AdminPermission): Promise<VerifiedUser> {
+    const user = await wsRequireAdmin(request);
+    const allowed = await hasPermissionDb(user, permission);
+    if (!allowed) throw new Error(`缺少权限：${permission}`);
+    return user;
+}
+
 // ===================== 行映射 =====================
 
 function tsMs(v: string | null | undefined): number | null {
@@ -75,6 +87,17 @@ export function wsMapGroup(row: Record<string, unknown>) {
         maxProducts: (row.max_products as number) ?? 5,
         active: row.active !== false,
         createdAt: tsMs(row.created_at as string | null),
+        // ---- V2 状态机 ----
+        status: wsNormalizeGroupStatus(row.status),
+        cycle: wsNormalizeGroupCycle(row.cycle),
+        phases: (row.phases as Record<string, number>) || {},
+        round: typeof row.round === "number" && row.round >= 1 ? row.round : 1,
+        tags: Array.isArray(row.tags) ? (row.tags as WSGroupTag[]) : [],
+        statusChangedAt: tsMs(row.status_changed_at as string | null) ?? tsMs(row.start_at as string | null),
+        history: Array.isArray(row.history) ? (row.history as WSGroupHistoryEntry[]) : [],
+        reopenWants: typeof row.reopen_wants === "number" ? row.reopen_wants : 0,
+        delayedAt: tsMs(row.delayed_at as string | null),
+        cancelledAt: tsMs(row.cancelled_at as string | null),
     };
 }
 
@@ -110,6 +133,7 @@ export function wsMapProduct(row: Record<string, unknown>) {
         desc: (row.description as string) || "",
         price: (row.price as string) || "",
         groupId: (row.group_id as string) || "",
+        groupTag: (row.group_tag as string) || "",
         category: (row.category as string) || "",
         majorCat: (row.category as string) || "",
         subCategory: (row.sub_category as string) || "",

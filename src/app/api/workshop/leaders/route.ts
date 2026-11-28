@@ -4,11 +4,11 @@
  */
 import { NextRequest } from "next/server";
 import { getSupabaseClient } from "@/storage/database/supabase-client";
-import { wsOk, wsHandleError, wsRequireAdmin, wsMapLeader } from "../_lib";
+import { wsOk, wsHandleError, wsRequirePerm, wsMapLeader } from "../_lib";
 
 export async function GET(request: NextRequest) {
     try {
-        await wsRequireAdmin(request);
+        await wsRequirePerm(request, "workshop_leader_review");
         const supabase = getSupabaseClient();
         const { data, error } = await supabase
             .from("workshop_leaders")

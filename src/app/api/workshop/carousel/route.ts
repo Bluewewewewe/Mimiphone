@@ -6,7 +6,7 @@
 import { NextRequest } from "next/server";
 import { getSupabaseClient } from "@/storage/database/supabase-client";
 import { logAudit } from "@/lib/auth";
-import { wsOk, wsHandleError, wsRequireUser, wsRequireAdmin, wsMapCarousel } from "../_lib";
+import { wsOk, wsHandleError, wsRequireUser, wsRequirePerm, wsMapCarousel } from "../_lib";
 import { wsNormalizeCarouselConfig } from "@/lib/workshop";
 
 export async function GET(request: NextRequest) {
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
     try {
-        const admin = await wsRequireAdmin(request);
+        const admin = await wsRequirePerm(request, "workshop_content_manage");
         const supabase = getSupabaseClient();
         const body = await request.json();
 

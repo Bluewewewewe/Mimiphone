@@ -11,12 +11,189 @@ export const WS_PRODUCT_CODE_START = 10001;
 export const WS_CAROUSEL_MAX = 5;
 export const WS_MAX_GROUPS_PER_LEADER = 2;
 
+/** 制品超过这个数量，团长后台必须分组显示 */
+export const WS_PRODUCT_GROUP_THRESHOLD = 2;
+
+/** 「想要重开」累计到这个数，提醒团长 */
+export const WS_REOPEN_WANT_THRESHOLD = 30;
+
 export type WSProductStatus = "pending" | "active" | "gray" | "offline";
 export const WS_PRODUCT_STATUSES: WSProductStatus[] = ["pending", "active", "gray", "offline"];
 
 export type WSApplicationStatus = "pending" | "approved" | "rejected";
 
+// ===================== 团状态机 =====================
+
+/**
+ * 8 种主状态。其中「未开团」不落库——它是「这个团长还没有任何团」的虚拟状态。
+ * 剩下 7 种在这里：5 个进行中 + 已完成 + 流团。
+ */
+export type WSGroupStatus = "promo" | "sample" | "bulk" | "closing" | "shipping" | "done" | "cancelled";
+
+export interface WSGroupStatusDef {
+    key: WSGroupStatus;
+    label: string;
+    color: string;
+    bg: string;
+    /** 自动推进的下一个状态；null 表示终止态 */
+    next: WSGroupStatus | null;
+    /** 是否占用团长的团名额（已完成 / 流团不占） */
+    occupied: boolean;
+}
+
+export const WS_GROUP_STATUSES: Record<WSGroupStatus, WSGroupStatusDef> = {
+    promo:     { key: "promo",     label: "宣传中", color: "#8C96C6", bg: "#EEF0F8", next: "sample",   occupied: true },
+    sample:    { key: "sample",    label: "打样中", color: "#C98A1E", bg: "#FBF3E2", next: "bulk",     occupied: true },
+    bulk:      { key: "bulk",      label: "大货中", color: "#3B6FD4", bg: "#E9F0FC", next: "closing",  occupied: true },
+    closing:   { key: "closing",   label: "结团",   color: "#D14A63", bg: "#FCEAEE", next: "shipping", occupied: true },
+    shipping:  { key: "shipping",  label: "发货中", color: "#1F9A6B", bg: "#E6F6EF", next: "done",     occupied: true },
+    done:      { key: "done",      label: "已完成", color: "#6B7280", bg: "#F1F2F4", next: null,       occupied: false },
+    cancelled: { key: "cancelled", label: "流团",   color: "#4B5563", bg: "#E8E9EB", next: null,       occupied: false },
+};
+
+/** 自动推进顺序（不含手动终止的流团） */
+export const WS_GROUP_STATUS_FLOW: WSGroupStatus[] = ["promo", "sample", "bulk", "closing", "shipping", "done"];
+
+/** 周期模板 */
+export type WSGroupCycle = "fast" | "standard" | "long";
+
+export interface WSGroupCycleDef {
+    key: WSGroupCycle;
+    label: string;
+    total: number;
+    phases: Record<string, number>;
+}
+
+export const WS_GROUP_CYCLES: Record<WSGroupCycle, WSGroupCycleDef> = {
+    fast:     { key: "fast",     label: "快团", total: 25, phases: { promo: 5,  sample: 6,  bulk: 9,  closing: 3,  shipping: 2,  done: 0 } },
+    standard: { key: "standard", label: "标准", total: 42, phases: { promo: 7,  sample: 10, bulk: 15, closing: 5,  shipping: 5,  done: 0 } },
+    long:     { key: "long",     label: "长团", total: 70, phases: { promo: 10, sample: 15, bulk: 25, closing: 10, shipping: 10, done: 0 } },
+};
+
+/** 6 张附加标签 */
+export type WSGroupTag = "reorder" | "instock" | "limited" | "delayed" | "balance" | "aftersale";
+
+export interface WSGroupTagDef {
+    label: string;
+    /** 自动跟随轮次生成，不允许手动勾 */
+    auto?: boolean;
+    /** 设置后多少天自动隐藏 */
+    expireDays?: number;
+}
+
+export const WS_GROUP_TAGS: Record<WSGroupTag, WSGroupTagDef> = {
+    reorder:   { label: "二开中", auto: true },
+    instock:   { label: "现货" },
+    limited:   { label: "限量" },
+    delayed:   { label: "已延期", expireDays: 7 },
+    balance:   { label: "补款中" },
+    aftersale: { label: "售后中" },
+};
+
+/** 轮次标签：2 → 二开中，3 → 三开中，4 → 四开中，5+ → N 开中 */
+export function wsRoundTagLabel(round: number): string | null {
+    if (!round || round < 2) return null;
+    const names = ["二开中", "三开中", "四开中", "五开中"];
+    return names[round - 2] || `${round}开中`;
+}
+
+export function wsNormalizeGroupStatus(v: unknown): WSGroupStatus {
+    return typeof v === "string" && v in WS_GROUP_STATUSES ? (v as WSGroupStatus) : "promo";
+}
+
+export function wsNormalizeGroupCycle(v: unknown): WSGroupCycle {
+    return typeof v === "string" && v in WS_GROUP_CYCLES ? (v as WSGroupCycle) : "standard";
+}
+
+/** 某状态持续多少天。phases 覆盖优先于模板 */
+export function wsPhaseDays(
+    cycle: unknown,
+    status: WSGroupStatus,
+    phases?: Record<string, number> | null
+): number {
+    const def = WS_GROUP_CYCLES[wsNormalizeGroupCycle(cycle)];
+    const override = phases && typeof phases[status] === "number" ? phases[status] : undefined;
+    const raw = override !== undefined ? override : def.phases[status];
+    return typeof raw === "number" && raw >= 0 ? raw : 0;
+}
+
+/** 按 phases 计算整轮总天数 */
+export function wsCycleTotal(cycle: unknown, phases?: Record<string, number> | null): number {
+    return WS_GROUP_STATUS_FLOW.reduce((sum, s) => sum + wsPhaseDays(cycle, s, phases), 0);
+}
+
+/** 团是否占用团长名额 */
+export function wsGroupOccupiesSlot(status: unknown): boolean {
+    return !!WS_GROUP_STATUSES[wsNormalizeGroupStatus(status)]?.occupied;
+}
+
+/**
+ * 纯函数：算出团在 now 时刻应该处于哪个状态。
+ * 不改数据，只返回结果——前端拿来展示，后端拿来落库。
+ */
+export function wsAdvanceGroupStatus(
+    input: {
+        status?: unknown;
+        cycle?: unknown;
+        phases?: Record<string, number> | null;
+        statusChangedAt?: number | null;
+        startAt?: number | null;
+        cancelledAt?: number | null;
+    },
+    now: number = Date.now()
+): { status: WSGroupStatus; statusChangedAt: number; changed: boolean } {
+    const DAY = 86400000;
+    let status = wsNormalizeGroupStatus(input.status);
+    if (input.cancelledAt) {
+        return { status: "cancelled", statusChangedAt: input.cancelledAt, changed: false };
+    }
+    let changedAt = input.statusChangedAt || input.startAt || now;
+    let changed = false;
+    let guard = 0;
+    while (guard++ < 10) {
+        const def = WS_GROUP_STATUSES[status];
+        if (!def || !def.next) break;
+        const days = wsPhaseDays(input.cycle, status, input.phases);
+        if (days <= 0) break;
+        const due = changedAt + days * DAY;
+        if (now < due) break;
+        status = def.next;
+        changedAt = due;
+        changed = true;
+    }
+    return { status, statusChangedAt: changedAt, changed };
+}
+
+/** 当前阶段还剩几天（用于「还剩 3 天」这种提示） */
+export function wsPhaseRemainDays(
+    input: {
+        status?: unknown;
+        cycle?: unknown;
+        phases?: Record<string, number> | null;
+        statusChangedAt?: number | null;
+        startAt?: number | null;
+    },
+    now: number = Date.now()
+): number | null {
+    const status = wsNormalizeGroupStatus(input.status);
+    const def = WS_GROUP_STATUSES[status];
+    if (!def || !def.next) return null;
+    const days = wsPhaseDays(input.cycle, status, input.phases);
+    if (days <= 0) return null;
+    const base = input.statusChangedAt || input.startAt || now;
+    return Math.max(0, Math.ceil((base + days * 86400000 - now) / 86400000));
+}
+
 // ===================== 类型 =====================
+
+export interface WSGroupHistoryEntry {
+    from: string;
+    to: string;
+    at: number; // epoch ms
+    auto: boolean;
+    by?: string;
+    note?: string;
+}
 
 export interface WSGroup {
     id: string;
@@ -28,6 +205,18 @@ export interface WSGroup {
     endAt: number | null;
     maxProducts: number;
     active: boolean;
+    // ---- V2 状态机 ----
+    status: WSGroupStatus;
+    cycle: WSGroupCycle;
+    phases: Record<string, number>;
+    round: number;
+    tags: WSGroupTag[];
+    statusChangedAt: number | null;
+    history: WSGroupHistoryEntry[];
+    reopenWants: number;
+    /** 「已延期」标签的挂上时间，7 天后自动隐藏 */
+    delayedAt: number | null;
+    cancelledAt: number | null;
 }
 
 export interface WSLeader {
@@ -48,6 +237,7 @@ export interface WSProduct {
     contactImage: string;
     price: string;
     groupId: string | null;
+    groupTag?: string | null; // 团内分组（同团制品超过 2 个时必填）
     category: string; // 大类
     subCategory: string; // 小类
     hasQuestion: boolean;

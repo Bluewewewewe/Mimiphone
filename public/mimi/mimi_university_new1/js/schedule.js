@@ -184,6 +184,134 @@ function saveMySchedule() {
     closeM("modalMySchedule");
 }
 
+/* ========== 公开排课（管理员 / 有 schedule_manage 权限的人） ========== */
+let canSchedule = false;
+let pubPermChecked = false;
+let pubScheduleDraft = [];
+
+/** 查一次自己的权限，决定「排课」按钮露不露 */
+async function ensureSchedulePerm() {
+    if (pubPermChecked) return canSchedule;
+    if (!isAdmin) {
+        pubPermChecked = true;
+        canSchedule = false;
+        return false;
+    }
+    try {
+        const res = await apiGet("/api/admin/my-permissions");
+        const perms = (res && res.data && res.data.permissions) || [];
+        canSchedule = perms.indexOf("schedule_manage") !== -1;
+        pubPermChecked = true;
+    } catch (e) {
+        // 网络或登录态问题：先不锁定，下次再试
+        canSchedule = false;
+    }
+    const btn = document.getElementById("adminScheduleBtn");
+    if (btn) btn.style.display = canSchedule ? "inline-block" : "none";
+    return canSchedule;
+}
+
+/** 把本周公共课表还原成「一节课一行」的列表 */
+function collectPublicScheduleDraft() {
+    const draft = [];
+    const data = allWeeks["week" + curWeek] || [];
+    data.forEach((row) => {
+        if (!row || !row[0]) return;
+        for (let d = 1; d <= 7; d++) {
+            const item = row[d];
+            if (!item || !item.name) continue;
+            draft.push({ name: item.name, time: row[0], day: d - 1, tId: item.tId || "" });
+        }
+    });
+    return draft;
+}
+
+async function openPublicScheduleModal() {
+    if (!isAdmin) return alert("仅管理员可排课");
+    const ok = await ensureSchedulePerm();
+    if (!ok) return alert("你没有「课程表排课」权限，请联系超级管理员分配");
+    pubScheduleDraft = collectPublicScheduleDraft();
+    renderPublicScheduleForm();
+    document.getElementById("modalPublicSchedule").style.display = "flex";
+}
+
+function renderPublicScheduleForm() {
+    const titleEl = document.getElementById("pubWeekTitle");
+    if (titleEl) titleEl.innerText = curWeek;
+    const wrap = document.getElementById("publicScheduleList");
+    if (!wrap) return;
+    const rows = pubScheduleDraft.map((it, idx) => renderPublicScheduleRow(it, idx)).join("");
+    wrap.innerHTML = rows || "<div style='color:#999; padding:8px 0;'>本周还没有排课，点下面新增</div>";
+}
+
+function renderPublicScheduleRow(it, idx) {
+    const dayOpts = weekNames.map((n, i) => `<option value="${i}" ${Number(it.day) === i ? "selected" : ""}>${n}</option>`).join("");
+    let tOpts = '<option value="">-- 不指定老师 --</option>';
+    teachers.forEach((t) => {
+        tOpts += `<option value="${t.id}" ${it.tId === t.id ? "selected" : ""}>${t.name}</option>`;
+    });
+    return `<div class="edit-form my-schedule-row" data-idx="${idx}">
+        <input class="ps-name" placeholder="课程名" value="${it.name || ""}">
+        <input class="ps-time" placeholder="时间(如 08:30-10:00)" value="${it.time || ""}">
+        <select class="ps-day">${dayOpts}</select>
+        <select class="ps-teacher">${tOpts}</select>
+        <button class="btn-ui-tag-del" onclick="removePublicScheduleRow(${idx})">删除</button>
+    </div>`;
+}
+
+function addPublicScheduleRow() {
+    pubScheduleDraft.push({ name: "", time: "08:30-10:00", day: 1, tId: "" });
+    renderPublicScheduleForm();
+}
+
+function removePublicScheduleRow(idx) {
+    pubScheduleDraft.splice(idx, 1);
+    renderPublicScheduleForm();
+}
+
+function savePublicSchedule() {
+    const list = [];
+    document.querySelectorAll("#publicScheduleList .my-schedule-row").forEach((row) => {
+        const name = row.querySelector(".ps-name").value.trim();
+        const time = row.querySelector(".ps-time").value.trim();
+        const day = Number(row.querySelector(".ps-day").value);
+        const tId = row.querySelector(".ps-teacher").value;
+        if (!name || !time) return;
+        list.push({ name: name, time: time, day: day, tId: tId });
+    });
+
+    const weekKey = "week" + curWeek;
+    const oldData = allWeeks[weekKey] || [];
+
+    // 按时间段归组：allWeeks 是「一行一个时段，7 天各一格」的网格
+    const byTime = {};
+    const order = [];
+    list.forEach((it) => {
+        if (!byTime[it.time]) {
+            byTime[it.time] = [it.time, {}, {}, {}, {}, {}, {}, {}];
+            order.push(it.time);
+        }
+        const oldRow = oldData.find((r) => r && r[0] === it.time) || [];
+        const oldItem = oldRow[it.day + 1];
+        // 合并旧数据，保住大纲、资料、系列、评论、想看这些已有内容
+        byTime[it.time][it.day + 1] = mergeCourseDetails(oldItem, {
+            name: it.name,
+            tId: it.tId,
+            video: (oldItem && oldItem.video) || "",
+            updatedAt: Date.now()
+        });
+    });
+
+    order.sort((a, b) => parseStartMinutes(a) - parseStartMinutes(b));
+    allWeeks[weekKey] = order.map((t) => byTime[t]);
+
+    saveAll();
+    renderCalendar();
+    renderTagFilters();
+    closeM("modalPublicSchedule");
+    alert("第 " + curWeek + " 周课表已更新，所有登录的人都能看到");
+}
+
 function renderCalendar() {
     const head = document.getElementById("calendarHead");
     const body = document.getElementById("calendarBody");
@@ -537,4 +665,4 @@ function updateDate() {
 function scrollToOutline() {
     const el = document.getElementById("dOutline");
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-}
+}

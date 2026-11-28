@@ -10,6 +10,7 @@ interface ForumPost {
     author: string;
     authorUsername: string;
     authorAvatar: string;
+    authorTitle?: string;
     avatarUrl?: string;
     authorId?: string;
     section: string;
@@ -34,6 +35,7 @@ interface ForumReply {
     author: string;
     authorUsername: string;
     authorAvatar: string;
+    authorTitle?: string;
     avatarUrl?: string;
     authorId?: string;
     createdAt: string;
@@ -49,6 +51,7 @@ interface ForumSubReply {
     author: string;
     authorUsername: string;
     authorAvatar: string;
+    authorTitle?: string;
     avatarUrl?: string;
     authorId?: string;
     createdAt: string;
@@ -111,6 +114,7 @@ interface ApiPost {
     author_id: string;
     author_name: string;
     author_username?: string;
+    author_leader_title?: string;
     category?: string;
     tags?: string[];
     is_pinned: boolean;
@@ -136,6 +140,7 @@ interface ApiReply {
     author_id: string;
     author_name: string;
     author_username?: string;
+    author_leader_title?: string;
     content: string;
     is_admin: boolean;
     parent_reply_id?: string;
@@ -189,6 +194,24 @@ function Avatar({ url, fallback, size = 36, onClick, ring }: {
     );
 }
 
+// 小作坊团长头衔小标：由后端按团状态实时算，前端只负责显示
+function LeaderTitleBadge({ title }: { title?: string }) {
+    if (!title) return null;
+    return (
+        <span style={{
+            fontSize: 11,
+            lineHeight: 1.7,
+            padding: "1px 7px",
+            borderRadius: 999,
+            background: "#EEF0F8",
+            color: "#5B6591",
+            border: "1px solid rgba(140,150,198,0.35)",
+            whiteSpace: "nowrap",
+            flex: "0 0 auto",
+        }}>{title}</span>
+    );
+}
+
 function mapApiReplyToReply(r: ApiReply): ForumReply {
     return {
         id: r.id,
@@ -197,6 +220,7 @@ function mapApiReplyToReply(r: ApiReply): ForumReply {
         author: r.author_name,
         authorUsername: r.author_username || "",
         authorAvatar: r.is_admin ? "👑" : "🌽",
+        authorTitle: r.author_leader_title || "",
         avatarUrl: (r as any).author_avatar || "",
         authorId: r.author_id,
         createdAt: formatTime(r.created_at),
@@ -227,6 +251,7 @@ function mapApiPostToPost(p: ApiPost): ForumPost {
                 author: sr.author_name,
                 authorUsername: sr.author_username || "",
                 authorAvatar: sr.is_admin ? "👑" : "",
+                authorTitle: sr.author_leader_title || "",
                 avatarUrl: (sr as any).author_avatar || "",
                 authorId: sr.author_id,
                 createdAt: formatTime(sr.created_at),
@@ -268,6 +293,7 @@ function mapApiPostToPost(p: ApiPost): ForumPost {
         author: p.author_name,
         authorUsername: p.author_username || "",
         authorAvatar: p.author_name === "官方通知" || p.section === "announce" ? "📢" : "🌽",
+        authorTitle: p.author_leader_title || "",
         avatarUrl: (p as any).author_avatar || "",
         authorId: p.author_id,
         section: p.section,
@@ -1490,6 +1516,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                     <Avatar url={post.avatarUrl} fallback={post.authorAvatar} size={32}
                                         onClick={post.authorUsername ? () => viewUserByName(post.authorUsername) : undefined} />
                                     <span style={{ fontSize: 13, color: "#6b7280", fontWeight: 500 }}>{post.author}</span>
+                                    <LeaderTitleBadge title={post.authorTitle} />
                                     <span style={{ fontSize: 12, color: "#d1d5db" }}>·</span>
                                     <span style={{ fontSize: 12, color: "#9ca3af" }}>{post.createdAt}</span>
                                 </div>
@@ -1640,6 +1667,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                         if (post.authorUsername) viewUserByName(post.authorUsername);
                                       }}
                                     >{post.author}</span>
+                                    <LeaderTitleBadge title={post.authorTitle} />
                                     <span style={{ fontSize: 12, color: "#d1d5db" }}>·</span>
                                     <span style={{ fontSize: 12, color: "#9ca3af" }}>{post.createdAt}</span>
                                 </div>
@@ -1823,6 +1851,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                               onClick={currentPost.authorUsername ? () => viewUserByName(currentPost.authorUsername) : undefined} />
                             <span style={{ fontSize: 14, color: "#6b7280", fontWeight: 500, cursor: "pointer" }}
                               onClick={() => currentPost.authorUsername && viewUserByName(currentPost.authorUsername)}>{currentPost.author}</span>
+                              <LeaderTitleBadge title={currentPost.authorTitle} />
                             <span style={{ fontSize: 12, color: "#d1d5db" }}>·</span>
                             <span style={{ fontSize: 12, color: "#9ca3af" }}>{currentPost.createdAt}</span>
                         </div>
@@ -1955,6 +1984,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
                                                 <span style={{ fontSize: 14, color: "#6b7280", fontWeight: 500, cursor: "pointer" }}
                                                   onClick={() => reply.authorUsername && viewUserByName(reply.authorUsername)}>{reply.author}</span>
+                                                  <LeaderTitleBadge title={reply.authorTitle} />
                                                 <span style={{ fontSize: 12, color: "#d1d5db" }}>·</span>
                                                 <span style={{ fontSize: 12, color: "#9ca3af" }}>{reply.createdAt}</span>
                                             </div>
@@ -2688,6 +2718,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                         if (post.authorUsername) viewUserByName(post.authorUsername);
                                       }}
                                     >{post.author}</span>
+                                    <LeaderTitleBadge title={post.authorTitle} />
                                     <span style={{ fontSize: 12, color: "#d1d5db" }}>·</span>
                                     <span style={{ fontSize: 12, color: "#9ca3af" }}>{getSection(post.section)?.name}</span>
                                 </div>

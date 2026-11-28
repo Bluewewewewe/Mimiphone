@@ -119,7 +119,12 @@ export type AdminPermission =
     | "permissions"
     | "audit_log"
     | "app_manage"
-    | "gallery_manage";
+    | "gallery_manage"
+    // —— 小作坊域 ——
+    | "workshop_leader_review"
+    | "workshop_group_manage"
+    | "workshop_product_review"
+    | "workshop_content_manage";
 
 const ROLE_PERMISSIONS: Record<string, AdminPermission[]> = {
     super_admin: [
@@ -138,8 +143,29 @@ const ROLE_PERMISSIONS: Record<string, AdminPermission[]> = {
         "audit_log",
         "app_manage",
         "gallery_manage",
+        "workshop_leader_review",
+        "workshop_group_manage",
+        "workshop_product_review",
+        "workshop_content_manage",
     ],
-    admin: ["user_review", "user_ban", "user_manage", "invite_manage", "forum_manage", "pickup_manage", "schedule_manage", "stats_view", "tree_view", "review_queue", "audit_log"],
+    admin: [
+        "user_review",
+        "user_ban",
+        "user_manage",
+        "invite_manage",
+        "forum_manage",
+        "pickup_manage",
+        "schedule_manage",
+        "stats_view",
+        "tree_view",
+        "review_queue",
+        "audit_log",
+        // 小作坊默认全给，需要分工时在后台用 admin_permissions 单独收窄
+        "workshop_leader_review",
+        "workshop_group_manage",
+        "workshop_product_review",
+        "workshop_content_manage",
+    ],
 };
 
 export function hasPermission(user: VerifiedUser, permission: AdminPermission): boolean {
@@ -162,11 +188,14 @@ export async function loadUserPermissions(user: VerifiedUser): Promise<Set<Admin
         .select("admin_permissions")
         .eq("id", user.id)
         .single();
-    const assigned = (data?.admin_permissions as AdminPermission[] | null) ?? null;
-    if (assigned && Array.isArray(assigned) && assigned.length > 0) {
-        return new Set<AdminPermission>(assigned);
+    const assigned = data?.admin_permissions as AdminPermission[] | null | undefined;
+    // null / undefined = 从未单独配置 → 回退角色默认权限
+    if (assigned === null || assigned === undefined) {
+        return new Set<AdminPermission>(ROLE_PERMISSIONS.admin ?? []);
     }
-    return new Set<AdminPermission>(ROLE_PERMISSIONS.admin ?? []);
+    // 空数组 = 明确不给任何权限。不能当成"未配置"再回退，
+    // 否则超级管理员收回全部权限时反而会变成放权。
+    return new Set<AdminPermission>(Array.isArray(assigned) ? assigned : []);
 }
 
 export async function hasPermissionDb(user: VerifiedUser, permission: AdminPermission): Promise<boolean> {

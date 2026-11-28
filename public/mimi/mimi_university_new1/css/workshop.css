@@ -1008,3 +1008,423 @@
         max-width: 100% !important;
     }
 }
+
+/* ========== 团状态牌（V2 状态机） ========== */
+
+.ws-status-badge {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.7;
+    border: 1px solid transparent;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.ws-status-tag {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    line-height: 1.7;
+    color: #8a7048;
+    background: #fdf6e8;
+    border: 1px solid #f0e0c0;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.ws-group-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+    flex: 0 0 auto;
+}
+
+.ws-group-tab-tag {
+    margin-left: 6px;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.7);
+    color: #8a7a5a;
+    vertical-align: middle;
+}
+
+.ws-card-status {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.7;
+}
+
+/* 管理后台：团卡片 + 小按钮 */
+.ws-admin-group-card {
+    padding: 12px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.55);
+    border: 1px solid var(--glass-border);
+    margin-bottom: 10px;
+}
+
+.ws-mini-btn {
+    font-size: 11px !important;
+    padding: 3px 10px !important;
+    min-height: 0 !important;
+    line-height: 1.5 !important;
+}
+
+.ws-mini-btn.on {
+    border-color: rgba(100, 181, 246, 0.8) !important;
+    color: #1a5270 !important;
+    font-weight: 600;
+}
+
+/* 团长后台：左右两栏 */
+.ws-leader-panel {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    gap: 16px;
+    align-items: start;
+}
+
+.ws-leader-side {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ws-leader-group-item {
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.ws-leader-group-item:hover {
+    box-shadow: 0 6px 18px rgba(100, 181, 246, 0.14);
+}
+
+.ws-leader-group-item.active {
+    border-color: rgba(100, 181, 246, 0.7);
+    box-shadow: 0 6px 18px rgba(66, 165, 245, 0.18);
+}
+
+.ws-leader-group-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: #1a3a4a;
+    margin-bottom: 4px;
+}
+
+.ws-leader-group-meta {
+    font-size: 11px;
+    color: #6a8a9a;
+}
+
+.ws-leader-detail {
+    min-width: 0;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: 18px;
+    padding: 16px;
+}
+
+.ws-leader-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.ws-leader-phase-bar {
+    display: flex;
+    gap: 4px;
+    margin: 10px 0 14px;
+}
+
+.ws-leader-phase-seg {
+    flex: 1;
+    height: 6px;
+    border-radius: 3px;
+    background: #e6edf2;
+    position: relative;
+    overflow: hidden;
+}
+
+.ws-leader-phase-seg i {
+    position: absolute;
+    inset: 0;
+    border-radius: 3px;
+}
+
+.ws-leader-phase-seg.done i { opacity: 0.35; }
+
+.ws-leader-product-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.55);
+    margin-bottom: 6px;
+    font-size: 12px;
+}
+
+/* 视图切换：逛团 / 排行榜 */
+.ws-view-bar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.ws-view-btn {
+    padding: 7px 18px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    background: var(--glass);
+    font-size: 13px;
+    color: #4a5568;
+    cursor: pointer;
+    transition: all 0.2s;
+    backdrop-filter: blur(8px);
+}
+
+.ws-view-btn:hover {
+    border-color: rgba(100, 181, 246, 0.5);
+}
+
+.ws-view-btn.active {
+    background: var(--gradient-brand);
+    border-color: transparent;
+    color: #1a3a4a;
+    font-weight: bold;
+    box-shadow: 0 6px 18px rgba(66, 165, 245, 0.22);
+}
+
+/* 排行榜 */
+.ws-rank-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.ws-rank-tabs {
+    display: flex;
+    gap: 8px;
+}
+
+.ws-rank-tab {
+    padding: 6px 16px;
+    border-radius: 10px;
+    border: 1px solid rgba(140, 150, 198, 0.25);
+    background: #fff;
+    font-size: 13px;
+    color: #5a6478;
+    cursor: pointer;
+}
+
+.ws-rank-tab.active {
+    background: #eef0f8;
+    border-color: #8c96c6;
+    color: #3d4663;
+    font-weight: 600;
+}
+
+.ws-rank-section {
+    background: var(--glass);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    border-radius: 16px;
+    padding: 14px 16px;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 6px 20px rgba(120, 150, 190, 0.08);
+}
+
+.ws-rank-title {
+    margin: 0 0 10px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #3d4663;
+    letter-spacing: 0.3px;
+}
+
+.ws-rank-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 6px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.18s;
+}
+
+.ws-rank-row:hover {
+    background: rgba(255, 255, 255, 0.7);
+}
+
+.ws-rank-row + .ws-rank-row {
+    border-top: 1px solid rgba(140, 150, 198, 0.12);
+}
+
+.ws-rank-no {
+    width: 24px;
+    flex: 0 0 24px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: #9aa3b8;
+    font-variant-numeric: tabular-nums;
+}
+
+.ws-rank-no.top1 { color: #e0a82e; }
+.ws-rank-no.top2 { color: #97a3b6; }
+.ws-rank-no.top3 { color: #c98a5e; }
+
+.ws-rank-thumb {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    border-radius: 9px;
+    object-fit: cover;
+    background: #f2f4f8;
+}
+
+.ws-rank-info {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.ws-rank-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: #2d3748;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ws-rank-meta {
+    margin-top: 3px;
+    font-size: 11px;
+    color: #8a93a8;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.ws-rank-want {
+    flex: 0 0 auto;
+    font-size: 14px;
+    font-weight: 700;
+    color: #d14a63;
+    font-variant-numeric: tabular-nums;
+}
+
+.ws-rank-empty {
+    padding: 24px 0;
+    text-align: center;
+    font-size: 13px;
+    color: #9aa3b8;
+}
+
+/* 已下架分区 */
+.ws-archived-section {
+    margin-top: 28px;
+    padding-top: 18px;
+    border-top: 1px dashed rgba(140, 150, 198, 0.35);
+}
+
+.ws-archived-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 12px;
+    font-size: 14px;
+    color: #5a6478;
+}
+
+.ws-archived-card {
+    background: rgba(255, 255, 255, 0.6);
+    border: 1px solid rgba(140, 150, 198, 0.22);
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+}
+
+.ws-archived-card .ws-list-row {
+    margin-bottom: 4px;
+}
+
+.ws-archived-more {
+    margin-top: 8px;
+    font-size: 12px;
+    color: #7a839a;
+}
+
+.ws-archived-more summary {
+    cursor: pointer;
+    padding: 4px 0;
+    outline: none;
+}
+
+.ws-archived-more summary::-webkit-details-marker {
+    color: #b8bfd0;
+}
+
+/* 商品详情：状态牌 + 阶段进度 */
+.ws-detail-status {
+    margin-top: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    justify-content: center;
+}
+
+.ws-detail-phase {
+    margin-top: 6px;
+    font-size: 12px;
+    color: #7a839a;
+    line-height: 1.6;
+}
+
+/* 团长后台：重开意愿到线提醒 */
+.ws-reopen-alert {
+    margin-bottom: 10px;
+    padding: 9px 11px;
+    border-radius: 10px;
+    background: #fff4e5;
+    color: #8a5a00;
+    font-size: 12px;
+    line-height: 1.7;
+    border: 1px solid #f3ddb8;
+}
+
+@media (max-width: 760px) {
+    .ws-leader-panel {
+        grid-template-columns: 1fr;
+    }
+
+    .ws-rank-thumb {
+        width: 34px;
+        height: 34px;
+        flex-basis: 34px;
+    }
+
+    .ws-rank-meta {
+        font-size: 10px;
+    }
+}

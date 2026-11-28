@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import {
   requirePermissionRequest,
+  loadUserPermissions,
   logAudit,
   type AdminPermission,
 } from "@/lib/auth";
@@ -21,6 +22,11 @@ const ALL_PERMISSIONS: AdminPermission[] = [
   "permissions",
   "audit_log",
   "app_manage",
+  "gallery_manage",
+  "workshop_leader_review",
+  "workshop_group_manage",
+  "workshop_product_review",
+  "workshop_content_manage",
 ];
 
 function jsonResponse<T>(success: boolean, data?: T, error?: string) {
@@ -40,16 +46,11 @@ export async function POST(request: NextRequest) {
 
     if (action === "get_my_permissions") {
       const adminUser = await requirePermissionRequest(request, "permissions");
-      let permissions: AdminPermission[] = [...ALL_PERMISSIONS];
-      if (adminUser.role !== "super_admin") {
-        const { data: user } = await supabase
-          .from("users")
-          .select("admin_permissions")
-          .eq("id", adminUser.userId)
-          .single();
-        permissions = ((user?.admin_permissions as AdminPermission[]) || [])
-          .filter((p): p is AdminPermission => ALL_PERMISSIONS.includes(p));
-      }
+      // 统一走 loadUserPermissions：super_admin 全给，admin 读 admin_permissions
+      // （null 回退角色默认，空数组就是空），避免这里和实际鉴权口径不一致
+      const permissions = Array.from(await loadUserPermissions(adminUser)).filter((p) =>
+        ALL_PERMISSIONS.includes(p)
+      );
       return jsonResponse(true, {
         permissions,
         role: adminUser.role,

@@ -5,7 +5,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseClient } from "@/storage/database/supabase-client";
-import { logAudit } from "@/lib/auth";
+import { hasPermissionDb, logAudit } from "@/lib/auth";
 import { wsOk, wsError, wsHandleError, wsRequireUser, wsMapProduct } from "../../_lib";
 import { wsIsValidStatusTransition } from "@/lib/workshop";
 
@@ -44,6 +44,8 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
                 // 团长不能自己审核/改状态
                 return wsError("需要管理员权限", 403);
             }
+            const canReview = await hasPermissionDb(user, "workshop_product_review");
+            if (!canReview) return wsError("缺少权限：workshop_product_review", 403);
             updates.status = target;
             if (target === "active") {
                 updates.reviewed_by = user.id;

@@ -125,17 +125,22 @@ export async function POST(request: NextRequest) {
             if (!wsGroupIsActive(group, now)) return wsError("该团未开始或已结束");
         }
 
-        // 团商品上限
-        if (group.maxProducts) {
-            const { count } = await supabase
-                .from("workshop_products")
-                .select("id", { count: "exact", head: true })
-                .eq("group_id", groupId)
-                .neq("status", "offline");
-            if ((count || 0) >= group.maxProducts) {
-                return wsError(`该团最多上架 ${group.maxProducts} 个制品，已达上限`);
-            }
+        // 团商品上限 + 分组规则
+        const { count: groupProductCount } = await supabase
+            .from("workshop_products")
+            .select("id", { count: "exact", head: true })
+            .eq("group_id", groupId)
+            .neq("status", "offline");
+        const existingCount = groupProductCount || 0;
+        if (group.maxProducts && existingCount >= group.maxProducts) {
+            return wsError(`该团最多上架 ${group.maxProducts} 个制品，已达上限`);
         }
+        // 一个团里制品超过 2 个就要分组，第 3 个起必须填分组
+        const groupTag = String(body.groupTag || "").trim();
+        if (existingCount >= 2 && !groupTag) {
+            return wsError("本团已有 2 个以上制品，请填写制品分组");
+        }
+        if (groupTag.length > 20) return wsError("分组名请控制在 20 字以内");
 
         const status = wsInitialProductStatus({ id: user.id, name: user.username, role: user.role, isAdmin: user.isAdmin });
         const hasQuestion = !!body.hasQuestion;
@@ -147,6 +152,7 @@ export async function POST(request: NextRequest) {
             contact_image_url: String(body.contactImage || ""),
             price: String(body.price || ""),
             group_id: groupId,
+            group_tag: groupTag || null,
             category: String(body.majorCat || body.category || ""),
             sub_category: String(body.minorCat || body.subCategory || ""),
             has_question: hasQuestion,

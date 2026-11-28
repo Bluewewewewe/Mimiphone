@@ -384,6 +384,9 @@ async function initApp() {
     renderChat();
     toggleTeacherInvite();
 
+    // 有「课程表排课」权限的人才显示「📋 排课（公开）」按钮
+    if (typeof ensureSchedulePerm === "function") ensureSchedulePerm();
+
     // BUG修改记录再次登录无需填写密码：填充记住的登录凭据
     const lUserEl = document.getElementById("lUser");
     const lPassEl = document.getElementById("lPass");

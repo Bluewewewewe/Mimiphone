@@ -173,6 +173,12 @@ async function apiToggleWant(productId) {
     return r.data;
 }
 
+/** 切换「想要重开」（已下架的团），返回 { wanted, reopenWants } */
+async function apiWsToggleReopen(groupId) {
+    const r = await apiPost(`/api/workshop/groups/${groupId}/reopen`, {});
+    return r.data;
+}
+
 /* ---- 团 ---- */
 async function apiWsGetGroups() {
     const r = await apiGet("/api/workshop/groups");

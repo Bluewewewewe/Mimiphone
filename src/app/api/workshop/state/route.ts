@@ -16,6 +16,7 @@ import {
     wsMapCategory,
     wsMapCarousel,
 } from "../_lib";
+import { loadUserPermissions } from "@/lib/auth";
 import { wsCanViewProduct, wsLeaderIsActive, type WSProduct } from "@/lib/workshop";
 
 type WSMappedApplication = { uid: string } & Record<string, unknown>;
@@ -76,6 +77,18 @@ export async function GET(request: NextRequest) {
             (w) => w.product_id
         );
 
+        // 我点过「想要重开」的团
+        const reopenWantedIds = ((groupsRes.data as Record<string, unknown>[] | null) || [])
+            .filter(
+                (g) =>
+                    Array.isArray(g.reopen_want_uids) &&
+                    (g.reopen_want_uids as string[]).includes(user.id)
+            )
+            .map((g) => g.id as string);
+
+        // 小作坊域权限：前端据此决定管理后台显示哪些区块
+        const adminPerms = user.isAdmin ? Array.from(await loadUserPermissions(user)) : [];
+
         return wsOk({
             user: {
                 uid: user.id,
@@ -85,6 +98,7 @@ export async function GET(request: NextRequest) {
                 isLeader,
                 leaderGroupIds: myLeaderRow?.groupIds || [],
                 leaderExpiresAt: myLeaderRow?.expiresAt || null,
+                adminPerms,
             },
             products,
             groups,
@@ -93,6 +107,7 @@ export async function GET(request: NextRequest) {
             categories: (catsRes.data || []).map(wsMapCategory),
             carousel: wsMapCarousel(carouselRes.data),
             wantedIds,
+            reopenWantedIds,
         });
     } catch (err) {
         return wsHandleError(err);

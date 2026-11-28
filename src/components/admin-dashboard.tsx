@@ -166,10 +166,10 @@ export default function AdminDashboard({ token,  onClose }: AdminDashboardProps)
   };
 
   const tabs: { id: Tab; label: string; icon: string; permission: string }[] = [
-    { id: "overview", label: "总览", icon: "📊", permission: "stats" },
+    { id: "overview", label: "总览", icon: "📊", permission: "stats_view" },
     { id: "users", label: "用户管理", icon: "👤", permission: "user_manage" },
     { id: "tree", label: "邀请树", icon: "🌳", permission: "tree_view" },
-    { id: "review", label: "用户审核", icon: "👥", permission: "review" },
+    { id: "review", label: "用户审核", icon: "👥", permission: "user_review" },
     { id: "invites", label: "邀请码", icon: "🎟️", permission: "invite_manage" },
     { id: "redeem", label: "兑换码管理", icon: "🎁", permission: "__super_only__" },
     { id: "forum", label: "论坛管理", icon: "📋", permission: "forum_manage" },

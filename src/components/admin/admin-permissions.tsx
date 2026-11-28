@@ -2,19 +2,74 @@
 
 import { useEffect, useState } from "react";
 
-const ALL_PERMISSIONS = [
-  { key: "user_review", label: "用户审核" },
-  { key: "user_ban", label: "用户封禁" },
-  { key: "invite_manage", label: "邀请码管理" },
-  { key: "forum_manage", label: "论坛管理" },
-  { key: "stats_view", label: "数据统计" },
-  { key: "tree_view", label: "邀请树" },
-  { key: "system_setting", label: "系统设置" },
-  { key: "permissions", label: "权限管理" },
-  { key: "audit_log", label: "操作日志" },
-  { key: "weibo_verify", label: "微博验证管理" },
-  { key: "role_manage", label: "角色管理" },
-] as const;
+type PermItem = { key: string; label: string };
+
+/** 按业务域分组，方便超级管理员一眼看清这个人在管什么 */
+const PERMISSION_GROUPS: { title: string; items: PermItem[] }[] = [
+  {
+    title: "用户",
+    items: [
+      { key: "user_review", label: "注册审核" },
+      { key: "review_queue", label: "审核队列（分配 / 认领）" },
+      { key: "user_ban", label: "用户封禁" },
+      { key: "user_manage", label: "用户管理" },
+      { key: "invite_manage", label: "邀请码管理" },
+      { key: "tree_view", label: "邀请树" },
+      { key: "stats_view", label: "数据统计" },
+    ],
+  },
+  {
+    title: "内容",
+    items: [
+      { key: "forum_manage", label: "论坛管理（发言审核、公告、Bug 反馈）" },
+      { key: "pickup_manage", label: "取件管理" },
+      { key: "gallery_manage", label: "相册管理" },
+      { key: "app_manage", label: "应用管理" },
+    ],
+  },
+  {
+    title: "米米宇宙",
+    items: [{ key: "schedule_manage", label: "课程表排课" }],
+  },
+  {
+    title: "小作坊",
+    items: [
+      { key: "workshop_leader_review", label: "团长审核" },
+      { key: "workshop_group_manage", label: "团管理" },
+      { key: "workshop_product_review", label: "制品审核" },
+      { key: "workshop_content_manage", label: "分类与推荐位" },
+    ],
+  },
+  {
+    title: "系统",
+    items: [
+      { key: "system_setting", label: "系统设置" },
+      { key: "permissions", label: "权限管理" },
+      { key: "audit_log", label: "操作日志" },
+    ],
+  },
+];
+
+const ALL_PERMISSION_KEYS = PERMISSION_GROUPS.flatMap((g) => g.items.map((i) => i.key));
+
+/** 与后端 ROLE_PERMISSIONS.admin 保持一致：从未单独配置过的管理员，实际生效的就是这套 */
+const DEFAULT_ADMIN_PERMISSIONS = [
+  "user_review",
+  "user_ban",
+  "user_manage",
+  "invite_manage",
+  "forum_manage",
+  "pickup_manage",
+  "schedule_manage",
+  "stats_view",
+  "tree_view",
+  "review_queue",
+  "audit_log",
+  "workshop_leader_review",
+  "workshop_group_manage",
+  "workshop_product_review",
+  "workshop_content_manage",
+];
 
 interface AdminUser {
   id: string;
@@ -75,7 +130,18 @@ export function AdminPermissions({
 
   const openEdit = (admin: AdminUser) => {
     if (!canEdit) return;
-    setSelectedAdmin({ ...admin });
+    // null = 从未单独配置，实际生效的是角色默认权限，这里要把默认项勾上，
+    // 否则一打开全是空的，保存一次就把人权限清光了。
+    const perms =
+      admin.admin_permissions === null || admin.admin_permissions === undefined
+        ? DEFAULT_ADMIN_PERMISSIONS
+        : admin.admin_permissions;
+    setSelectedAdmin({ ...admin, admin_permissions: [...perms] });
+  };
+
+  const setAllPermissions = (on: boolean) => {
+    if (!selectedAdmin) return;
+    setSelectedAdmin({ ...selectedAdmin, admin_permissions: on ? [...ALL_PERMISSION_KEYS] : [] });
   };
 
   const togglePermission = (key: string) => {
@@ -149,7 +215,11 @@ export function AdminPermissions({
                 </span>
               </div>
               <div className="mb-3 text-xs text-purple-200">
-                权限数: {(admin.admin_permissions || []).length}
+                {admin.role === "super_admin"
+                  ? "全部权限"
+                  : admin.admin_permissions === null || admin.admin_permissions === undefined
+                    ? "未单独配置（走默认权限）"
+                    : `已分配 ${admin.admin_permissions.length} 项`}
               </div>
               {admin.id !== currentUserId &&
                 admin.role !== "super_admin" &&
@@ -172,20 +242,48 @@ export function AdminPermissions({
             <h3 className="mb-4 text-lg font-bold text-white">
               编辑 {selectedAdmin.username} 的权限
             </h3>
-            <div className="space-y-2">
-              {ALL_PERMISSIONS.map((p) => (
-                <label
-                  key={p.key}
-                  className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg bg-white/5 px-3 py-2 hover:bg-white/10"
-                >
-                  <input
-                    type="checkbox"
-                    checked={selectedAdmin.admin_permissions?.includes(p.key)}
-                    onChange={() => togglePermission(p.key)}
-                    className="h-5 w-5 accent-purple-500"
-                  />
-                  <span className="text-purple-100">{p.label}</span>
-                </label>
+            <div className="mb-3 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAllPermissions(true)}
+                className="min-h-[36px] rounded-lg border border-purple-500/30 px-3 text-xs text-purple-200 hover:bg-white/5"
+              >
+                全选
+              </button>
+              <button
+                type="button"
+                onClick={() => setAllPermissions(false)}
+                className="min-h-[36px] rounded-lg border border-purple-500/30 px-3 text-xs text-purple-200 hover:bg-white/5"
+              >
+                全不选
+              </button>
+              <span className="text-xs text-purple-300/60">
+                一项都不勾 = 没有后台权限
+              </span>
+            </div>
+            <div className="space-y-4">
+              {PERMISSION_GROUPS.map((group) => (
+                <div key={group.title}>
+                  <div className="mb-2 text-xs font-semibold tracking-wider text-purple-300/70">
+                    {group.title}
+                  </div>
+                  <div className="space-y-2">
+                    {group.items.map((p) => (
+                      <label
+                        key={p.key}
+                        className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg bg-white/5 px-3 py-2 hover:bg-white/10"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedAdmin.admin_permissions?.includes(p.key) ?? false}
+                          onChange={() => togglePermission(p.key)}
+                          className="h-5 w-5 accent-purple-500"
+                        />
+                        <span className="text-purple-100">{p.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
             <div className="mt-6 flex gap-3">

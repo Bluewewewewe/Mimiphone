@@ -38,6 +38,9 @@ if (hideWorkshop) {
 // 检查是否是单独的小作坊模式
 const workshopOnly = urlParams.get('workshopOnly') === 'true';
 if (workshopOnly) {
+    // 嵌入小手机外壳时，外壳自带返回键和标题，整条内部导航栏都是多余的
+    const header = document.getElementById('mainHeader');
+    if (header) header.style.display = 'none';
     // 隐藏其他导航，只显示小作坊
     const navS = document.getElementById('navS');
     const navT = document.getElementById('navT');

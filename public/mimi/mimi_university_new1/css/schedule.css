@@ -210,3 +210,36 @@
         grid-template-columns: 1fr;
     }
 }
+/* ===== 公开排课弹窗 ===== */
+#modalPublicSchedule .modal-content {
+    max-height: 85vh;
+    overflow-y: auto;
+}
+
+#publicScheduleList .my-schedule-row {
+    grid-template-columns: 1.4fr 1.1fr 0.9fr 1fr auto;
+    align-items: center;
+}
+
+#publicScheduleList .my-schedule-row input,
+#publicScheduleList .my-schedule-row select {
+    width: 100%;
+    padding: 8px 10px;
+    border: 2px solid #eef2e6;
+    border-radius: 10px;
+    box-sizing: border-box;
+    outline: none;
+    font-family: inherit;
+    font-size: 13px;
+}
+
+#publicScheduleList .my-schedule-row .btn-ui-tag-del {
+    width: auto;
+    white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+    #publicScheduleList .my-schedule-row {
+        grid-template-columns: 1fr 1fr;
+    }
+}

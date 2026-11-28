@@ -9,7 +9,7 @@
 import { NextRequest } from "next/server";
 import { getSupabaseClient } from "@/storage/database/supabase-client";
 import { logAudit } from "@/lib/auth";
-import { wsOk, wsError, wsHandleError, wsRequireAdmin, wsMapLeader } from "../../../_lib";
+import { wsOk, wsError, wsHandleError, wsRequirePerm, wsMapLeader } from "../../../_lib";
 import { WS_MAX_GROUPS_PER_LEADER, wsValidateLeaderGroupAssign } from "@/lib/workshop";
 
 type Ctx = { params: Promise<{ userId: string }> };
@@ -17,7 +17,7 @@ type Ctx = { params: Promise<{ userId: string }> };
 export async function POST(request: NextRequest, ctx: Ctx) {
     try {
         const { userId } = await ctx.params;
-        const admin = await wsRequireAdmin(request);
+        const admin = await wsRequirePerm(request, "workshop_group_manage");
         const supabase = getSupabaseClient();
         const body = await request.json();
         const action = String(body.action || "");

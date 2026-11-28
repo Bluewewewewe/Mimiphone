@@ -3,6 +3,8 @@ const WS_STORAGE_KEY = "mimi_workshop_v1";
 let wsData = null;
 let wsUser = null;
 let wsIsAdmin = false;
+// null = 后端没返回这个字段（老版本接口），按「全部可见」兼容；数组（含空数组）就是后端明确的答案
+let wsAdminPerms = null;
 let wsCarouselTimer = null;
 let wsCarouselIndex = 0;
 let wsListDraft = { step: 1, image: "", contactImage: "", qaConfirmed: false };
@@ -12,7 +14,10 @@ let wsFilterMajor = "";
 let wsFilterMinor = "";
 let wsCatExpanded = {};
 let wsWantedSet = new Set();
+let wsReopenWantedSet = new Set();
 let wsBootstrapping = null; // 进行中的数据加载 Promise，防重复拉取
+
+const WS_WANT_SNAP_KEY = "mimi_ws_want_snapshot_v1";
 
 function closeM(id) {
     const el = document.getElementById(id);
@@ -108,6 +113,148 @@ function wsDefaultData() {
 }
 
 const WS_CAROUSEL_MAX = 5;
+
+/* ========== 团状态机（与 src/lib/workshop.ts 保持一致） ========== */
+
+const WS_STATUS = {
+    promo:     { key: "promo",     label: "宣传中", color: "#8C96C6", bg: "#EEF0F8", next: "sample",   occupied: true },
+    sample:    { key: "sample",    label: "打样中", color: "#C98A1E", bg: "#FBF3E2", next: "bulk",     occupied: true },
+    bulk:      { key: "bulk",      label: "大货中", color: "#3B6FD4", bg: "#E9F0FC", next: "closing",  occupied: true },
+    closing:   { key: "closing",   label: "结团",   color: "#D14A63", bg: "#FCEAEE", next: "shipping", occupied: true },
+    shipping:  { key: "shipping",  label: "发货中", color: "#1F9A6B", bg: "#E6F6EF", next: "done",     occupied: true },
+    done:      { key: "done",      label: "已完成", color: "#6B7280", bg: "#F1F2F4", next: null,       occupied: false },
+    cancelled: { key: "cancelled", label: "流团",   color: "#4B5563", bg: "#E8E9EB", next: null,       occupied: false }
+};
+
+const WS_STATUS_FLOW = ["promo", "sample", "bulk", "closing", "shipping", "done"];
+
+const WS_CYCLES = {
+    fast:     { key: "fast",     label: "快团", total: 25, phases: { promo: 5,  sample: 6,  bulk: 9,  closing: 3,  shipping: 2,  done: 0 } },
+    standard: { key: "standard", label: "标准", total: 42, phases: { promo: 7,  sample: 10, bulk: 15, closing: 5,  shipping: 5,  done: 0 } },
+    long:     { key: "long",     label: "长团", total: 70, phases: { promo: 10, sample: 15, bulk: 25, closing: 10, shipping: 10, done: 0 } }
+};
+
+const WS_TAGS = {
+    reorder:   { label: "二开中", auto: true },
+    instock:   { label: "现货" },
+    limited:   { label: "限量" },
+    delayed:   { label: "已延期", expireDays: 7 },
+    balance:   { label: "补款中" },
+    aftersale: { label: "售后中" }
+};
+
+const WS_DAY = 86400000;
+const WS_REOPEN_THRESHOLD = 30;
+
+function wsNormalizeStatus(s) {
+    return WS_STATUS[s] ? s : "promo";
+}
+
+function wsCycleOf(g) {
+    return WS_CYCLES[(g && g.cycle) || "standard"] || WS_CYCLES.standard;
+}
+
+function wsPhaseDays(g, status) {
+    const def = wsCycleOf(g);
+    const p = (g && g.phases) || {};
+    const v = typeof p[status] === "number" ? p[status] : def.phases[status];
+    return typeof v === "number" && v >= 0 ? v : 0;
+}
+
+function wsStatusOf(g) {
+    if (!g) return WS_STATUS.promo;
+    return WS_STATUS[wsNormalizeStatus(g.status)];
+}
+
+/** 老数据补字段，保证状态机不会因为缺字段崩 */
+function wsMigrateGroup(g) {
+    if (!g || typeof g !== "object") return g;
+    if (!WS_STATUS[g.status]) {
+        g.status = g.active === false ? "done" : "promo";
+    }
+    if (!WS_CYCLES[g.cycle]) g.cycle = "standard";
+    const base = WS_CYCLES[g.cycle].phases;
+    const phases = {};
+    WS_STATUS_FLOW.forEach((s) => {
+        const v = g.phases && typeof g.phases[s] === "number" ? g.phases[s] : base[s];
+        phases[s] = v >= 0 ? v : base[s];
+    });
+    g.phases = phases;
+    if (typeof g.round !== "number" || g.round < 1) g.round = 1;
+    if (!Array.isArray(g.tags)) g.tags = [];
+    if (!Array.isArray(g.history)) g.history = [];
+    if (typeof g.reopenWants !== "number") g.reopenWants = 0;
+    if (!g.statusChangedAt) g.statusChangedAt = g.startAt || Date.now();
+    return g;
+}
+
+/** 按周期把团往前推；返回是否改动过 */
+function wsAutoAdvanceGroup(g) {
+    const def = WS_STATUS[wsNormalizeStatus(g.status)];
+    if (!def || !def.next || g.cancelledAt) return false;
+    let changed = false;
+    let guard = 0;
+    while (guard++ < 10) {
+        const cur = WS_STATUS[g.status];
+        if (!cur || !cur.next) break;
+        const days = wsPhaseDays(g, g.status);
+        if (days <= 0) break;
+        const base = g.statusChangedAt || g.startAt || Date.now();
+        const due = base + days * WS_DAY;
+        if (Date.now() < due) break;
+        g.history = g.history || [];
+        g.history.push({ from: g.status, to: cur.next, at: due, auto: true });
+        if (g.history.length > 30) g.history = g.history.slice(-30);
+        g.status = cur.next;
+        g.statusChangedAt = due;
+        if (cur.next === "done" || cur.next === "cancelled") {
+            g.active = false;
+            g.tags = (g.tags || []).filter((t) => t === "aftersale");
+        }
+        changed = true;
+    }
+    return changed;
+}
+
+/** 当前生效的标签（含自动的「二开中」） */
+function wsGroupTags(g) {
+    if (!g) return [];
+    const out = [];
+    if (g.round >= 2) {
+        const names = ["二开中", "三开中", "四开中", "五开中"];
+        out.push({ key: "reorder", label: names[g.round - 2] || g.round + "开中" });
+    }
+    (g.tags || []).forEach((k) => {
+        const def = WS_TAGS[k];
+        if (!def || def.auto) return;
+        if (def.expireDays) {
+            const from = g.delayedAt || 0;
+            if (!from || Date.now() - from > def.expireDays * WS_DAY) return;
+        }
+        out.push({ key: k, label: def.label });
+    });
+    return out;
+}
+
+/** 状态牌 HTML：主状态 + 附加标签 */
+function wsStatusBadgeHtml(g, opts) {
+    opts = opts || {};
+    const st = wsStatusOf(g);
+    const tags = opts.tags === false ? [] : wsGroupTags(g);
+    const badge = '<span class="ws-status-badge" style="color:' + st.color + ";background:" + st.bg + ";border-color:" + st.color + '33;">' + wsEscape(st.label) + "</span>";
+    const tagHtml = tags.map((t) => '<span class="ws-status-tag">' + wsEscape(t.label) + "</span>").join("");
+    return badge + tagHtml;
+}
+
+/** 当前阶段还剩几天 */
+function wsGroupRemainDays(g) {
+    const cur = wsStatusOf(g);
+    if (!cur || !cur.next) return null;
+    const days = wsPhaseDays(g, g.status);
+    if (days <= 0) return null;
+    const base = g.statusChangedAt || g.startAt || Date.now();
+    return Math.max(0, Math.ceil((base + days * WS_DAY - Date.now()) / WS_DAY));
+}
 
 function wsFormatCodeFromNum(n) {
     return "WS-" + String(n).padStart(5, "0");
@@ -225,7 +372,9 @@ async function wsBootstrap() {
     wsData.applyEmail = defaults.applyEmail;
 
     wsData.products = data.products || [];
-    wsData.groups = data.groups || [];
+    // 团：补全状态机字段，再按周期自动推进（只动内存，落库由后端负责）
+    wsData.groups = (data.groups || []).map((g) => wsMigrateGroup(g));
+    wsData.groups.forEach((g) => wsAutoAdvanceGroup(g));
     wsData.leaders = data.leaders || [];
     wsData.applications = data.applications || [];
     wsData.categories = (data.categories && data.categories.length) ? data.categories : defaults.categories;
@@ -243,14 +392,18 @@ async function wsBootstrap() {
     wsUser.name = u.name || wsUser.name;
     wsUser.type = u.isAdmin ? "admin" : "user";
     wsIsAdmin = !!u.isAdmin;
+    if (Array.isArray(u.adminPerms)) wsAdminPerms = u.adminPerms;
     wsUser.isLeader = !!u.isLeader;
 
     // 我点过「想要」的商品
     wsWantedSet = new Set(data.wantedIds || []);
+    // 我点过「想要重开」的团
+    wsReopenWantedSet = new Set(data.reopenWantedIds || []);
 
     wsEnsureCarouselConfig();
     wsEnsureProductCodes();
     wsSaveCache();
+    wsHandleWantNotice();
     return data;
 }
 
@@ -482,13 +635,33 @@ function wsAdminSetCookie() {
     }
 }
 
+/** 当前管理员是否拥有某项小作坊权限（后端会二次校验，这里只控制显示） */
+function wsHasPerm(perm) {
+    if (!wsIsAdmin) return false;
+    // 后端明确返回了空数组 = 这个管理员一项权限都没有，不能放行
+    if (wsAdminPerms === null) return true;
+    return wsAdminPerms.indexOf(perm) !== -1;
+}
+
+/** 是否至少有一项小作坊管理权限 */
+function wsHasAnyWorkshopPerm() {
+    return (
+        wsHasPerm("workshop_leader_review") ||
+        wsHasPerm("workshop_group_manage") ||
+        wsHasPerm("workshop_product_review") ||
+        wsHasPerm("workshop_content_manage")
+    );
+}
+
 function wsUpdateToolbar() {
     wsSyncFromMain();
     const listBtn = document.getElementById("wsListBtn");
+    const leaderBtn = document.getElementById("wsLeaderBtn");
     const adminBtn = document.getElementById("wsAdminBtn");
     const cookieBtn = document.getElementById("wsCookieBtn");
     if (listBtn) listBtn.style.display = wsIsLeader() ? "inline-block" : "none";
-    if (adminBtn) adminBtn.style.display = wsIsAdmin ? "inline-block" : "none";
+    if (leaderBtn) leaderBtn.style.display = wsIsLeader() ? "inline-block" : "none";
+    if (adminBtn) adminBtn.style.display = wsHasAnyWorkshopPerm() ? "inline-block" : "none";
     if (cookieBtn) cookieBtn.style.display = wsIsAdmin ? "inline-block" : "none";
 }
 
@@ -592,6 +765,7 @@ function wsRenderAll() {
     wsRenderCategoryTree();
     wsRenderGroupTabs();
     wsRenderProductGrid();
+    wsRenderArchivedSection();
 }
 
 function wsUpdateFeaturedHint() {
@@ -662,7 +836,10 @@ function wsRenderGroupTabs() {
     const groups = wsData.groups.filter((g) => g.active !== false);
     let html = `<span class="ws-group-tab ${wsFilterGroupId === "all" ? "active" : ""}" onclick="wsSetGroupFilter('all')">全部</span>`;
     groups.forEach((g) => {
-        html += `<span class="ws-group-tab ${wsFilterGroupId === g.id ? "active" : ""}" onclick="wsSetGroupFilter('${g.id}')">${wsEscape(g.name)}</span>`;
+        const st = wsStatusOf(g);
+        const tags = wsGroupTags(g);
+        const tagText = tags.length ? `<span class="ws-group-tab-tag">${wsEscape(tags[0].label)}</span>` : "";
+        html += `<span class="ws-group-tab ${wsFilterGroupId === g.id ? "active" : ""}" title="${wsEscape(st.label)}" onclick="wsSetGroupFilter('${g.id}')"><i class="ws-group-dot" style="background:${st.color};"></i>${wsEscape(g.name)}${tagText}</span>`;
     });
     wrap.innerHTML = html;
 }
@@ -686,6 +863,11 @@ function wsRenderProductGrid() {
     grid.innerHTML = list.map((p) => {
         const cls = p.status === "gray" ? "grayed" : "";
         const pendingBadge = p.status === "pending" ? `<span class="ws-pending-badge">待审核</span>` : "";
+        const g = wsData.groups.find((x) => x.id === p.groupId);
+        const st = wsStatusOf(g);
+        const statusChip = g
+            ? `<span class="ws-card-status" style="color:${st.color};background:${st.bg};">${wsEscape(st.label)}</span>`
+            : "";
         return `<div class="ws-product-card ${cls}" onclick="wsOpenProduct('${p.id}')">
             ${pendingBadge}
             <span class="ws-want-badge">想要 ${wsProductWantCount(p)}</span>
@@ -694,9 +876,326 @@ function wsRenderProductGrid() {
             <div class="ws-product-body">
                 <div class="ws-product-name">${wsEscape(p.name)}</div>
                 <div class="ws-product-meta">${wsEscape(p.majorCat)} · ${wsEscape(p.minorCat)}</div>
+                ${statusChip}
             </div>
         </div>`;
     }).join("");
+}
+
+/* ========== 排行榜：总榜 / 分类榜 / 团榜 ========== */
+
+let wsView = "grid";
+let wsRankScopeKey = "product";
+
+function wsSwitchView(v) {
+    wsView = v === "rank" ? "rank" : "grid";
+    const tabs = document.getElementById("wsGroupTabs");
+    const grid = document.getElementById("wsProductGrid");
+    const panel = document.getElementById("wsRankPanel");
+    const gb = document.getElementById("wsViewGridBtn");
+    const rb = document.getElementById("wsViewRankBtn");
+    if (tabs) tabs.style.display = wsView === "grid" ? "" : "none";
+    if (grid) grid.style.display = wsView === "grid" ? "" : "none";
+    if (panel) panel.style.display = wsView === "rank" ? "" : "none";
+    if (gb) gb.classList.toggle("active", wsView === "grid");
+    if (rb) rb.classList.toggle("active", wsView === "rank");
+    if (wsView === "rank") wsRenderRank();
+}
+
+function wsRankSetScope(s) {
+    wsRankScopeKey = s === "group" ? "group" : "product";
+    document.querySelectorAll(".ws-rank-tab").forEach((b) => {
+        b.classList.toggle("active", b.dataset.scope === wsRankScopeKey);
+    });
+    wsRenderRank();
+}
+
+/** 上榜范围：在售制品，且所属团没结团归档、没流团 */
+function wsRankProducts() {
+    const live = {};
+    (wsData.groups || []).forEach((g) => {
+        const st = wsStatusOf(g);
+        if (st.key === "cancelled" || st.key === "done") return;
+        live[g.id] = g;
+    });
+    return (wsData.products || []).filter((p) => p.status === "active" && live[p.groupId]);
+}
+
+/** 想要数降序；一样多的，开团时间新的排前面 */
+function wsRankSort(a, b) {
+    const wa = a.wantCount || 0;
+    const wb = b.wantCount || 0;
+    if (wb !== wa) return wb - wa;
+    return (b.createdAt || 0) - (a.createdAt || 0);
+}
+
+function wsRankRow(p, i) {
+    const g = wsData.groups.find((x) => x.id === p.groupId);
+    const st = wsStatusOf(g);
+    return `<div class="ws-rank-row" onclick="wsOpenProduct('${p.id}')">
+        <span class="ws-rank-no${i < 3 ? " top" + (i + 1) : ""}">${i + 1}</span>
+        <img class="ws-rank-thumb" src="${p.image || ""}" alt="">
+        <div class="ws-rank-info">
+            <div class="ws-rank-name">${wsEscape(p.name)}</div>
+            <div class="ws-rank-meta">${g ? wsEscape(g.name) : ""} · ${wsEscape(p.majorCat)} <span class="ws-card-status" style="color:${st.color};background:${st.bg};">${wsEscape(st.label)}</span></div>
+        </div>
+        <span class="ws-rank-want">${wsProductWantCount(p)}</span>
+    </div>`;
+}
+
+function wsRenderRank() {
+    const body = document.getElementById("wsRankBody");
+    if (!body) return;
+    if (wsRankScopeKey === "group") return wsRenderGroupRank(body);
+
+    const list = wsRankProducts().sort(wsRankSort);
+    let html = `<div class="ws-rank-section"><h4 class="ws-rank-title">总榜 · 全部在售制品</h4>`;
+    html += list.slice(0, 20).map(wsRankRow).join("") || `<div class="ws-rank-empty">还没有制品上榜</div>`;
+    html += `</div>`;
+
+    const byCat = {};
+    list.forEach((p) => {
+        const k = p.majorCat || "未分类";
+        (byCat[k] = byCat[k] || []).push(p);
+    });
+    Object.keys(byCat).forEach((k) => {
+        const arr = byCat[k];
+        if (arr.length < 2) return;
+        html += `<div class="ws-rank-section"><h4 class="ws-rank-title">${wsEscape(k)}榜 · 前 10</h4>`;
+        html += arr.slice(0, 10).map(wsRankRow).join("");
+        html += `</div>`;
+    });
+    body.innerHTML = html;
+}
+
+function wsRenderGroupRank(body) {
+    const acc = {};
+    wsRankProducts().forEach((p) => {
+        const g = wsData.groups.find((x) => x.id === p.groupId);
+        if (!g) return;
+        if (!acc[g.id]) acc[g.id] = { g, want: 0, count: 0 };
+        acc[g.id].want += p.wantCount || 0;
+        acc[g.id].count += 1;
+    });
+    const rows = Object.values(acc).sort((a, b) => {
+        if (b.want !== a.want) return b.want - a.want;
+        return (b.g.startAt || 0) - (a.g.startAt || 0);
+    });
+
+    let html = `<div class="ws-rank-section"><h4 class="ws-rank-title">团榜 · 团内制品想要数合计</h4>`;
+    html += rows.map((r, i) => {
+        const st = wsStatusOf(r.g);
+        return `<div class="ws-rank-row" onclick="wsSwitchView('grid');wsSetGroupFilter('${r.g.id}');">
+            <span class="ws-rank-no${i < 3 ? " top" + (i + 1) : ""}">${i + 1}</span>
+            <div class="ws-rank-info">
+                <div class="ws-rank-name">${wsEscape(r.g.name)} <span class="ws-card-status" style="color:${st.color};background:${st.bg};">${wsEscape(st.label)}</span></div>
+                <div class="ws-rank-meta">团长 ${wsEscape(r.g.leaderUser)} · ${r.count} 个制品</div>
+            </div>
+            <span class="ws-rank-want">${r.want}</span>
+        </div>`;
+    }).join("") || `<div class="ws-rank-empty">还没有团上榜</div>`;
+    html += `</div>`;
+    body.innerHTML = html;
+}
+
+/* ========== 我的想要 & 状态变化提醒 ========== */
+
+let wsWantNoticeChecked = false;
+
+/** 我想要的制品，按团归堆 */
+function wsWantedGroups() {
+    const map = {};
+    (wsData.products || []).forEach((p) => {
+        if (!wsWantedSet.has(p.id)) return;
+        const g = (wsData.groups || []).find((x) => x.id === p.groupId);
+        if (!g) return;
+        if (!map[g.id]) map[g.id] = { group: g, products: [] };
+        map[g.id].products.push(p);
+    });
+    const arr = Object.values(map);
+    arr.sort((a, b) => {
+        const oa = wsStatusOf(a.group).occupied ? 1 : 0;
+        const ob = wsStatusOf(b.group).occupied ? 1 : 0;
+        if (oa !== ob) return ob - oa;
+        return (b.group.startAt || 0) - (a.group.startAt || 0);
+    });
+    return arr;
+}
+
+function wsOpenWantedList() {
+    const m = document.getElementById("modalWsWanted");
+    if (!m) return;
+    m.style.display = "flex";
+    wsRenderWantedList();
+}
+
+function wsRenderWantedList() {
+    const body = document.getElementById("wsWantedBody");
+    if (!body) return;
+    const list = wsWantedGroups();
+    if (!list.length) {
+        body.innerHTML = '<div class="ws-rank-empty">还没有点过想要。看到喜欢的点一下 🤍。</div>';
+        return;
+    }
+
+    const block = (arr, title) => {
+        if (!arr.length) return "";
+        let h = '<div class="ws-rank-title" style="margin-top:6px;">' + title + " · " + arr.length + " 个团</div>";
+        h += arr.map((x) => {
+            const st = wsStatusOf(x.group);
+            const remain = wsGroupRemainDays(x.group);
+            const prods = x.products.map((p) =>
+                '<div class="ws-leader-product-row" onclick="closeM(\'modalWsWanted\');wsOpenProduct(\'' + p.id + '\')">' +
+                "<span>" + wsEscape(p.name) + "</span><span>想要 " + wsProductWantCount(p) + "</span></div>"
+            ).join("");
+            const meta = st.occupied
+                ? (remain === null ? st.label : "还剩 " + remain + " 天")
+                : "已下架";
+            return '<div class="ws-rank-section" style="margin-bottom:12px;">' +
+                '<div class="ws-list-row"><span style="font-weight:700;">' + wsEscape(x.group.name) + "</span><span>" + wsStatusBadgeHtml(x.group) + "</span></div>" +
+                '<div class="ws-rank-meta">' + meta + (x.group.round > 1 ? " · 第 " + x.group.round + " 轮" : "") + "</div>" +
+                prods +
+                "</div>";
+        }).join("");
+        return h;
+    };
+
+    const active = list.filter((x) => wsStatusOf(x.group).occupied);
+    const ended = list.filter((x) => !wsStatusOf(x.group).occupied);
+    body.innerHTML = block(active, "正在开") + block(ended, "已下架");
+}
+
+function wsWantSnapshotRead() {
+    try {
+        const raw = localStorage.getItem(WS_WANT_SNAP_KEY);
+        return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function wsSaveWantSnapshot() {
+    const snap = {};
+    wsWantedGroups().forEach((x) => {
+        snap[x.group.id] = { status: wsStatusOf(x.group).key, round: x.group.round || 1 };
+    });
+    try {
+        localStorage.setItem(WS_WANT_SNAP_KEY, JSON.stringify(snap));
+    } catch (e) {}
+}
+
+/** 比对上次快照：主状态变化 + 开了新一轮，才提醒 */
+function wsCheckWantChanges() {
+    const prev = wsWantSnapshotRead();
+    const out = [];
+    wsWantedGroups().forEach((x) => {
+        const g = x.group;
+        const st = wsStatusOf(g);
+        const old = prev[g.id];
+        if (!old) return;
+        if (old.status !== st.key) {
+            const fromLabel = WS_STATUS[old.status] ? WS_STATUS[old.status].label : old.status;
+            out.push({ group: g, text: fromLabel + " → " + st.label });
+        } else if ((old.round || 1) !== (g.round || 1) && st.occupied) {
+            out.push({ group: g, text: "第 " + g.round + " 轮开了" });
+        }
+    });
+    return out;
+}
+
+function wsShowWantChanges(changes) {
+    const modal = document.getElementById("modalWsWantNotice");
+    const body = document.getElementById("wsWantNoticeBody");
+    if (!modal || !body || !changes.length) return;
+    body.innerHTML = changes.map((c) => {
+        const st = wsStatusOf(c.group);
+        return '<div class="ws-rank-row" onclick="closeM(\'modalWsWantNotice\');wsSwitchView(\'grid\');wsSetGroupFilter(\'' + c.group.id + '\')">' +
+            '<div class="ws-rank-info">' +
+            '<div class="ws-rank-name">' + wsEscape(c.group.name) + "</div>" +
+            '<div class="ws-rank-meta">' + wsEscape(c.text) + ' <span class="ws-card-status" style="color:' + st.color + ";background:" + st.bg + ';">' + wsEscape(st.label) + "</span></div>" +
+            "</div>" +
+            '<span class="ws-rank-want">›</span>' +
+            "</div>";
+    }).join("");
+    modal.style.display = "flex";
+}
+
+/** 打开网页时检查一次，检查完更新快照 */
+function wsHandleWantNotice() {
+    if (wsWantNoticeChecked) {
+        wsSaveWantSnapshot();
+        return;
+    }
+    wsWantNoticeChecked = true;
+    let changes = [];
+    try {
+        changes = wsCheckWantChanges();
+    } catch (e) {
+        changes = [];
+    }
+    wsSaveWantSnapshot();
+    if (changes.length) {
+        setTimeout(() => wsShowWantChanges(changes), 700);
+    }
+}
+
+/* ========== 已下架分区 ========== */
+
+/** 已完成 / 流团的团，单独归到「已下架」 */
+function wsArchivedGroups() {
+    return (wsData.groups || []).filter((g) => {
+        const key = wsStatusOf(g).key;
+        return key === "done" || key === "cancelled";
+    });
+}
+
+async function wsToggleReopen(gid) {
+    try {
+        const res = await apiWsToggleReopen(gid);
+        if (res.wanted) wsReopenWantedSet.add(gid);
+        else wsReopenWantedSet.delete(gid);
+        const g = wsData.groups.find((x) => x.id === gid);
+        if (g) g.reopenWants = res.reopenWants;
+        wsRenderArchivedSection();
+        if (document.getElementById("modalWsWanted")?.style.display === "flex") wsRenderWantedList();
+    } catch (err) {
+        alert(err.message || "操作失败");
+    }
+}
+
+function wsRenderArchivedSection() {
+    const wrap = document.getElementById("wsArchivedSection");
+    if (!wrap) return;
+    const groups = wsArchivedGroups();
+    if (!groups.length) {
+        wrap.innerHTML = "";
+        wrap.style.display = "none";
+        return;
+    }
+    wrap.style.display = "block";
+
+    let html = '<div class="ws-archived-head"><b>已下架</b><span class="ws-rank-meta">' + groups.length + ' 个团 · 还能点「想要重开」</span></div>';
+    html += groups.map((g) => {
+        const prods = (wsData.products || []).filter(
+            (p) => p.groupId === g.id && p.status !== "offline" && p.status !== "pending"
+        );
+        const totalWant = prods.reduce((s, p) => s + (p.wantCount || 0), 0);
+        const mine = wsReopenWantedSet.has(g.id);
+        const rows = prods.map((p) =>
+            '<div class="ws-leader-product-row" onclick="wsOpenProduct(\'' + p.id + '\')">' +
+            "<span>" + wsEscape(p.name) + "</span><span>想要 " + wsProductWantCount(p) + "</span></div>"
+        ).join("");
+        return '<div class="ws-archived-card">' +
+            '<div class="ws-list-row"><span style="font-weight:700;">' + wsEscape(g.name) + "</span><span>" + wsStatusBadgeHtml(g) + "</span></div>" +
+            '<div class="ws-rank-meta">第 ' + g.round + " 轮 · 当时 " + totalWant + " 人想要 · " + prods.length + " 个制品</div>" +
+            '<div class="ws-leader-actions">' +
+            '<button class="' + (mine ? "btn-ui-secondary" : "btn-ui-primary") + ' ws-mini-btn" onclick="wsToggleReopen(\'' + g.id + '\')">' +
+            (mine ? "✓ 已想要重开" : "想要重开") + "（" + (g.reopenWants || 0) + "）</button>" +
+            "</div>" +
+            (rows ? '<details class="ws-archived-more"><summary>看看这团有什么</summary>' + rows + "</details>" : "") +
+            "</div>";
+    }).join("");
+    wrap.innerHTML = html;
 }
 
 function wsSelectCat(major, minor) {
@@ -754,7 +1253,22 @@ function wsOpenProduct(id) {
     document.getElementById("wsDetailImg").src = p.image || "";
     document.getElementById("wsDetailDesc").textContent = p.desc || "暂无介绍";
     const codeHint = wsCanSeeProductCode() && p.code ? ` · 编号 ${p.code}` : "";
-    document.getElementById("wsDetailGroup").textContent = (g ? `所属团：${g.name}` : "") + codeHint;
+    const st = wsStatusOf(g);
+    const remain = wsGroupRemainDays(g);
+    const phaseDays = g ? wsPhaseDays(g, g.status) : 0;
+    const base = g ? g.statusChangedAt || g.startAt || Date.now() : Date.now();
+    const passed = phaseDays > 0 ? Math.min(phaseDays, Math.max(0, Math.ceil((Date.now() - base) / WS_DAY))) : 0;
+    let metaHtml = "";
+    if (g) {
+        const phaseLine = st.next
+            ? `${st.label} 第 ${passed} / ${phaseDays} 天` + (remain === null ? "" : ` · 还剩 ${remain} 天进${WS_STATUS[st.next].label}`)
+            : st.label;
+        metaHtml =
+            `<div class="ws-detail-status">${wsStatusBadgeHtml(g)}</div>` +
+            `<div class="ws-detail-phase">${wsEscape(phaseLine)}${g.round > 1 ? " · 第 " + g.round + " 轮" : ""}</div>`;
+    }
+    document.getElementById("wsDetailGroup").innerHTML =
+        (g ? "所属团：" + wsEscape(g.name) : "") + codeHint + metaHtml;
     const wanted = wsWantedSet.has(p.id);
     document.getElementById("wsDetailWantBtn").textContent = `${wanted ? "💖" : "🤍"} 想要 (${wsProductWantCount(p)})`;
 
@@ -887,11 +1401,13 @@ async function wsSubmitLeaderApply() {
 }
 
 /* ========== 上架流程 ========== */
-function wsOpenListModal() {
+function wsOpenListModal(presetGroupId) {
     if (!wsIsLeader()) return alert("您还不是团长");
     const groups = wsLeaderGroups().filter((g) => g.active !== false);
     if (!groups.length) return alert("您暂无可用团，请联系管理员创建");
     wsListDraft = { step: 1, image: "", contactImage: "", qaConfirmed: false };
+    const tagInputEl = document.getElementById("wsListGroupTag");
+    if (tagInputEl) tagInputEl.value = "";
     document.getElementById("wsListStep1").classList.add("active");
     document.getElementById("wsListStep2").classList.remove("active");
     document.querySelectorAll(".ws-field-error").forEach((el) => el.classList.remove("ws-field-error"));
@@ -899,6 +1415,7 @@ function wsOpenListModal() {
 
     const gSel = document.getElementById("wsListGroup");
     gSel.innerHTML = groups.map((g) => `<option value="${g.id}">${wsEscape(g.name)}</option>`).join("");
+    if (presetGroupId && groups.some((g) => g.id === presetGroupId)) gSel.value = presetGroupId;
     wsOnListGroupChange();
 
     const majorSel = document.getElementById("wsListMajor");
@@ -919,12 +1436,30 @@ function wsOnListGroupChange() {
     const gid = document.getElementById("wsListGroup").value;
     const g = wsData.groups.find((x) => x.id === gid);
     const hint = document.getElementById("wsListExpireHint");
+    const tagWrap = document.getElementById("wsListGroupTagWrap");
+    const tagInput = document.getElementById("wsListGroupTag");
+    const tagHint = document.getElementById("wsListGroupTagHint");
     if (!g) {
-        hint.textContent = "";
+        if (hint) hint.textContent = "";
+        if (tagWrap) tagWrap.style.display = "none";
         return;
     }
-    const count = wsData.products.filter((p) => p.groupId === gid && p.status !== "offline").length;
+    const mine = wsData.products.filter((p) => p.groupId === gid && p.status !== "offline");
+    const count = mine.length;
     hint.innerHTML = `已识别团名：<b>${wsEscape(g.name)}</b><br>上架截止：${wsFormatDate(g.endAt)}<br>本团已上架 ${count} / ${g.maxProducts || "∞"} 个制品`;
+
+    // 团内制品超过 2 个就要分组：第 3 个起必须填
+    const needTag = count >= 2;
+    if (tagWrap) tagWrap.style.display = needTag ? "block" : "none";
+    if (tagInput) tagInput.value = needTag ? tagInput.value : "";
+    if (tagHint) {
+        if (!needTag) {
+            tagHint.textContent = "";
+        } else {
+            const used = Array.from(new Set(mine.map((p) => p.groupTag).filter(Boolean)));
+            tagHint.textContent = used.length ? "已有分组：" + used.join(" / ") + "（也可以填新的）" : "本团制品已超过 2 个，必须分组。";
+        }
+    }
 }
 
 function wsOnListMajorChange() {
@@ -961,7 +1496,11 @@ function wsListNextStep() {
     const gid = document.getElementById("wsListGroup").value;
     const name = document.getElementById("wsListName").value.trim();
     const g = wsData.groups.find((x) => x.id === gid);
+    const tagWrap = document.getElementById("wsListGroupTagWrap");
+    const needTag = !!tagWrap && tagWrap.style.display !== "none";
+    const groupTag = needTag ? document.getElementById("wsListGroupTag").value.trim() : "";
     if (!name) setErr("wsListName", "制品名");
+    if (needTag && !groupTag) setErr("wsListGroupTag", "制品分组");
     if (!wsListDraft.image) setErr("wsListImageWrap", "制品图片");
     if (!gid) errs.push("团名");
 
@@ -1000,8 +1539,11 @@ async function wsSubmitList() {
     }
 
     const gid = document.getElementById("wsListGroup").value;
+    const tagWrap = document.getElementById("wsListGroupTagWrap");
+    const needTag = !!tagWrap && tagWrap.style.display !== "none";
     const payload = {
         groupId: gid,
+        groupTag: needTag ? document.getElementById("wsListGroupTag").value.trim() : "",
         name: document.getElementById("wsListName").value.trim(),
         desc: document.getElementById("wsListDesc").value.trim(),
         majorCat: document.getElementById("wsListMajor").value,
@@ -1033,18 +1575,33 @@ async function wsOpenAdmin() {
     wsSyncFromMain();
     wsUpdateToolbar();
     if (!wsIsAdmin) return alert("仅管理员可进入管理后台");
-    const modal = document.getElementById("modalWsAdmin");
-    if (!modal) return;
-    modal.style.display = "flex";
+    // 先拉一次数据，拿到 adminPerms 再判断有没有任何小作坊权限
     try {
         await wsRefresh();
     } catch (err) {
         console.warn("管理后台数据加载失败:", err);
     }
+    wsUpdateToolbar();
+    if (!wsHasAnyWorkshopPerm()) {
+        return alert("你没有任何小作坊管理权限，请联系超级管理员分配");
+    }
+    const modal = document.getElementById("modalWsAdmin");
+    if (!modal) return;
+    modal.style.display = "flex";
     wsRenderAdmin();
 }
 
+/** 按权限隐藏管理后台区块（后端仍会二次校验） */
+function wsApplyAdminPerms() {
+    const nodes = document.querySelectorAll("#modalWsAdmin [data-ws-perm]");
+    for (let i = 0; i < nodes.length; i++) {
+        const perm = nodes[i].getAttribute("data-ws-perm");
+        nodes[i].style.display = wsHasPerm(perm) ? "" : "none";
+    }
+}
+
 function wsRenderAdmin() {
+    wsApplyAdminPerms();
     const apps = document.getElementById("wsAdminApps");
     apps.innerHTML = (wsData.applications || []).filter((a) => a.status === "pending").map((a) =>
         `<div class="ws-list-row"><span>${wsEscape(a.user)}：${wsEscape(a.note)}</span>
@@ -1058,10 +1615,38 @@ function wsRenderAdmin() {
     ).join("") || "<div style='color:#999;'>暂无团长</div>";
 
     const groups = document.getElementById("wsAdminGroups");
-    groups.innerHTML = wsData.groups.map((g) =>
-        `<div class="ws-list-row"><span><b>${wsEscape(g.name)}</b> · ${wsFormatDate(g.startAt)}~${wsFormatDate(g.endAt)} · 上限${g.maxProducts}个 · 团长${wsEscape(g.leaderUser)}</span>
-        <span><button class="btn-ui-secondary" onclick="wsToggleGroup('${g.id}')">${g.active ? "停用" : "启用"}</button></span></div>`
-    ).join("") || "<div style='color:#999;'>暂无团</div>";
+    groups.innerHTML = wsData.groups.map((g) => {
+        const cyc = WS_CYCLES[g.cycle] || WS_CYCLES.standard;
+        const remain = wsGroupRemainDays(g);
+        const remainText = remain === null ? "" : " · 当前阶段还剩 " + remain + " 天";
+        const statusBtns = WS_STATUS_FLOW.filter((s) => s !== g.status)
+            .map((s) => `<button class="btn-ui-secondary ws-mini-btn" onclick="wsAdminChangeStatus('${g.id}','${s}')">${WS_STATUS[s].label}</button>`)
+            .join("");
+        const cycleBtns = Object.keys(WS_CYCLES)
+            .map((k) => `<button class="btn-ui-secondary ws-mini-btn${g.cycle === k ? " on" : ""}" onclick="wsAdminSetCycle('${g.id}','${k}')">${g.cycle === k ? "✓ " : ""}${WS_CYCLES[k].label}</button>`)
+            .join("");
+        const tagBtns = Object.keys(WS_TAGS).filter((k) => !WS_TAGS[k].auto)
+            .map((k) => {
+                const on = (g.tags || []).includes(k);
+                return `<button class="btn-ui-secondary ws-mini-btn${on ? " on" : ""}" onclick="wsAdminToggleTag('${g.id}','${k}')">${on ? "✓ " : ""}${WS_TAGS[k].label}</button>`;
+            })
+            .join("");
+        return `<div class="ws-admin-group-card">
+            <div class="ws-list-row">
+                <span><b>${wsEscape(g.name)}</b> · 团长 ${wsEscape(g.leaderUser)}</span>
+                <span>${wsStatusBadgeHtml(g)}</span>
+            </div>
+            <div class="ws-admin-hint">${wsFormatDate(g.startAt)} ~ ${wsFormatDate(g.endAt)} · 上限 ${g.maxProducts} 个 · ${cyc.label}（${cyc.total}天）· 第 ${g.round} 轮${remainText}</div>
+            <div class="ws-leader-actions">${statusBtns}</div>
+            <div class="ws-leader-actions">${cycleBtns}</div>
+            <div class="ws-leader-actions">${tagBtns}</div>
+            <div class="ws-leader-actions">
+                <button class="btn-ui-primary ws-mini-btn" onclick="wsAdminNextRound('${g.id}')">开下一轮</button>
+                <button class="btn-ui-tag-del ws-mini-btn" onclick="wsAdminCancelGroup('${g.id}')">标记流团</button>
+                <button class="btn-ui-secondary ws-mini-btn" onclick="wsToggleGroup('${g.id}')">${g.active ? "停用" : "启用"}</button>
+            </div>
+        </div>`;
+    }).join("") || "<div style='color:#999;'>暂无团</div>";
 
     // 待审核制品
     const pendingEl = document.getElementById("wsAdminPendingProducts");
@@ -1350,27 +1935,329 @@ async function wsRevokeLeader(leaderUid) {
     }
 }
 
+function wsOnAdminCycleChange() {
+    const el = document.getElementById("wsAdminGroupCycle");
+    const box = document.getElementById("wsAdminCyclePreview");
+    if (!el || !box) return;
+    const cyc = WS_CYCLES[el.value] || WS_CYCLES.standard;
+    const parts = WS_STATUS_FLOW.map((s) => WS_STATUS[s].label + " " + cyc.phases[s] + "天");
+    box.textContent = "共 " + cyc.total + " 天：" + parts.join(" · ");
+    const startEl = document.getElementById("wsAdminGroupStart");
+    const endEl = document.getElementById("wsAdminGroupEnd");
+    if (startEl && endEl && startEl.value) {
+        const startAt = new Date(startEl.value + "T00:00:00").getTime();
+        endEl.value = new Date(startAt + cyc.total * WS_DAY).toISOString().slice(0, 10);
+    }
+}
+
 async function wsAdminAddGroup() {
     const leader = document.getElementById("wsAdminGroupLeader").value.trim();
     const name = document.getElementById("wsAdminGroupName").value.trim();
     const start = document.getElementById("wsAdminGroupStart").value;
-    const end = document.getElementById("wsAdminGroupEnd").value;
+    const endEl = document.getElementById("wsAdminGroupEnd");
+    const end = endEl ? endEl.value : "";
+    const cycleEl = document.getElementById("wsAdminGroupCycle");
+    const cycle = cycleEl ? cycleEl.value : "standard";
     const max = parseInt(document.getElementById("wsAdminGroupMax").value, 10) || 5;
-    if (!leader || !name || !start || !end) return alert("请填写完整");
+    if (!leader || !name || !start) return alert("请填写团长、团名、开始日期");
+    const payload = {
+        name,
+        leaderUser: leader,
+        startAt: new Date(start + "T00:00:00").getTime(),
+        cycle,
+        maxProducts: max
+    };
+    // 结束日期留空 → 后端按周期自动算
+    if (end) payload.endAt = new Date(end + "T23:59:59").getTime();
     try {
-        await apiWsCreateGroup({
-            name,
-            leaderUser: leader,
-            startAt: new Date(start + "T00:00:00").getTime(),
-            endAt: new Date(end + "T23:59:59").getTime(),
-            maxProducts: max
-        });
+        await apiWsCreateGroup(payload);
         document.getElementById("wsAdminGroupName").value = "";
         await wsRefresh();
         wsRenderAdmin();
         alert("团已创建");
     } catch (err) {
         alert(err.message || "创建失败");
+    }
+}
+
+/* ========== 团状态操作 ========== */
+
+async function wsAdminChangeStatus(gid, status) {
+    const g = wsData.groups.find((x) => x.id === gid);
+    if (!g || !WS_STATUS[status]) return;
+    if (!confirm("把「" + g.name + "」改成「" + WS_STATUS[status].label + "」？\n时间轴会从今天重新算。")) return;
+    try {
+        await apiWsUpdateGroup(gid, { status });
+        await wsRefresh();
+        wsRenderAdmin();
+    } catch (err) {
+        alert(err.message || "操作失败");
+    }
+}
+
+async function wsAdminSetCycle(gid, cycle) {
+    const g = wsData.groups.find((x) => x.id === gid);
+    const cyc = WS_CYCLES[cycle];
+    if (!g || !cyc) return;
+    if (!confirm("把「" + g.name + "」改成" + cyc.label + "（共 " + cyc.total + " 天）？\n当前阶段时间轴会从今天重新算。")) return;
+    try {
+        await apiWsUpdateGroup(gid, { cycle });
+        await wsRefresh();
+        wsRenderAdmin();
+    } catch (err) {
+        alert(err.message || "操作失败");
+    }
+}
+
+async function wsAdminNextRound(gid) {
+    const g = wsData.groups.find((x) => x.id === gid);
+    if (!g) return;
+    if (!confirm("给「" + g.name + "」开第 " + (g.round + 1) + " 轮？\n会回到宣传中，周期按当前模板重新算。")) return;
+    try {
+        await apiWsUpdateGroup(gid, { action: "nextRound" });
+        await wsRefresh();
+        wsRenderAdmin();
+    } catch (err) {
+        alert(err.message || "操作失败");
+    }
+}
+
+async function wsAdminCancelGroup(gid) {
+    const g = wsData.groups.find((x) => x.id === gid);
+    if (!g) return;
+    if (!confirm("把「" + g.name + "」标记为流团？\n这是终止状态，不占团长名额，之后还能开下一轮。")) return;
+    try {
+        await apiWsUpdateGroup(gid, { action: "cancel" });
+        await wsRefresh();
+        wsRenderAdmin();
+    } catch (err) {
+        alert(err.message || "操作失败");
+    }
+}
+
+async function wsAdminToggleTag(gid, tag) {
+    const g = wsData.groups.find((x) => x.id === gid);
+    if (!g || !WS_TAGS[tag] || WS_TAGS[tag].auto) return;
+    const cur = (g.tags || []).slice();
+    const i = cur.indexOf(tag);
+    if (i >= 0) cur.splice(i, 1);
+    else cur.push(tag);
+    try {
+        await apiWsUpdateGroup(gid, { tags: cur });
+        await wsRefresh();
+        wsRenderAdmin();
+        wsRenderLeaderPanel();
+    } catch (err) {
+        alert(err.message || "操作失败");
+    }
+}
+
+/* ========== 团长后台 ========== */
+
+let wsLeaderSelectedId = null;
+
+function wsMyGroups() {
+    const uid = wsUser && wsUser.uid;
+    const name = wsUser && wsUser.name;
+    return (wsData.groups || []).filter((g) => {
+        if (wsIsAdmin) return true;
+        if (uid && g.leaderUid) return g.leaderUid === uid;
+        return !!name && g.leaderUser === name;
+    });
+}
+
+function wsOpenLeaderPanel() {
+    const modal = document.getElementById("modalWsLeader");
+    if (!modal) return;
+    modal.style.display = "flex";
+    const mine = wsMyGroups();
+    if (!wsLeaderSelectedId || !mine.some((g) => g.id === wsLeaderSelectedId)) {
+        wsLeaderSelectedId = mine.length ? mine[0].id : null;
+    }
+    wsRenderLeaderPanel();
+}
+
+function wsLeaderSelectGroup(gid) {
+    wsLeaderSelectedId = gid;
+    wsRenderLeaderPanel();
+}
+
+function wsLeaderChangeStatus(gid) {
+    const g = wsData.groups.find((x) => x.id === gid);
+    if (!g) return;
+    const list = WS_STATUS_FLOW.filter((s) => s !== g.status);
+    const opts = list.map((s, i) => i + 1 + ". " + WS_STATUS[s].label).join("\n");
+    const input = prompt("改成哪个状态？输入序号：\n" + opts);
+    if (!input) return;
+    const target = list[parseInt(input, 10) - 1];
+    if (!target) return alert("序号不对");
+    wsAdminChangeStatus(gid, target);
+}
+
+function wsLeaderChangeCycle(gid) {
+    const g = wsData.groups.find((x) => x.id === gid);
+    if (!g) return;
+    const keys = Object.keys(WS_CYCLES);
+    const opts = keys.map((k, i) => i + 1 + ". " + WS_CYCLES[k].label + "（" + WS_CYCLES[k].total + " 天）").join("\n");
+    const input = prompt("换成哪个周期？输入序号：\n" + opts);
+    if (!input) return;
+    const target = keys[parseInt(input, 10) - 1];
+    if (!target) return alert("序号不对");
+    wsAdminSetCycle(gid, target);
+}
+
+function wsLeaderShowReopen(gid) {
+    const g = wsData.groups.find((x) => x.id === gid);
+    if (!g) return;
+    const n = g.reopenWants || 0;
+    const tip = n >= 30 ? "已经够 30 人了，可以考虑开下一轮。" : "还差 " + (30 - n) + " 人。";
+    alert("「" + g.name + "」\n想要重开：" + n + " 人\n" + tip);
+}
+
+function wsRenderLeaderPanel() {
+    const listEl = document.getElementById("wsLeaderGroupList");
+    const detailEl = document.getElementById("wsLeaderDetail");
+    if (!listEl || !detailEl) return;
+
+    const all = wsMyGroups();
+    const active = all.filter((g) => wsStatusOf(g).occupied);
+    const ended = all.filter((g) => !wsStatusOf(g).occupied);
+
+    const item = (g) => {
+        const remain = wsGroupRemainDays(g);
+        return '<div class="ws-leader-group-item ' + (wsLeaderSelectedId === g.id ? "active" : "") + '" onclick="wsLeaderSelectGroup(\'' + g.id + '\')">' +
+            '<div class="ws-leader-group-name">' + wsEscape(g.name) + "</div>" +
+            '<div class="ws-leader-group-meta">' + wsStatusBadgeHtml(g) + (remain === null ? "" : " · 还剩 " + remain + " 天") + "</div>" +
+            "</div>";
+    };
+
+    let html = '<div class="ws-leader-actions" style="margin-bottom:10px;">' +
+        '<button class="btn-ui-primary ws-mini-btn" style="width:100%;" onclick="wsLeaderNewGroup()">+ 开新团</button>' +
+        "</div>";
+
+    // 重开意愿到线：给团长亮一条提醒
+    const reopenAlerts = all.filter((g) => !wsStatusOf(g).occupied && (g.reopenWants || 0) >= WS_REOPEN_THRESHOLD);
+    if (reopenAlerts.length) {
+        html += '<div class="ws-reopen-alert">' +
+            reopenAlerts.map((g) => wsEscape(g.name) + " · " + (g.reopenWants || 0) + " 人想重开").join("<br>") +
+            "</div>";
+    }
+
+    html += '<div class="ws-leader-group-meta" style="margin-bottom:4px;">进行中 ' + active.length + " / 2</div>";
+    html += active.map(item).join("") || '<div class="ws-leader-group-meta">还没有进行中的团</div>';
+    if (ended.length) {
+        html += '<div class="ws-leader-group-meta" style="margin-top:10px;">已结束 ' + ended.length + "</div>";
+        html += ended.map(item).join("");
+    }
+    listEl.innerHTML = html;
+
+    const g = all.find((x) => x.id === wsLeaderSelectedId);
+    if (!g) {
+        detailEl.innerHTML = '<div class="ws-leader-group-meta">还没有团。等管理员给你开团。</div>';
+        return;
+    }
+
+    const cyc = WS_CYCLES[g.cycle] || WS_CYCLES.standard;
+    const remain = wsGroupRemainDays(g);
+    const idx = WS_STATUS_FLOW.indexOf(g.status);
+
+    const segs = WS_STATUS_FLOW.map((s, i) => {
+        const w = cyc.phases[s] || 0;
+        if (!w) return "";
+        const cls = i < idx ? "done" : "";
+        return '<div class="ws-leader-phase-seg ' + cls + '" title="' + WS_STATUS[s].label + " " + w + '天"><i style="background:' + WS_STATUS[s].color + ';"></i></div>';
+    }).join("");
+
+    const myProducts = (wsData.products || []).filter((p) => p.groupId === g.id);
+    const needGrouping = myProducts.length > 2;
+    const byTag = {};
+    myProducts.forEach((p) => {
+        const k = p.groupTag || "未分组";
+        (byTag[k] = byTag[k] || []).push(p);
+    });
+    let prodHtml = "";
+    Object.keys(byTag).forEach((k) => {
+        const arr = byTag[k];
+        const rows = arr.map((p) => {
+            const label = p.status === "pending" ? "待审核" : p.status === "offline" ? "已下架" : p.status === "gray" ? "已变灰" : "在售";
+            return '<div class="ws-leader-product-row"><span>' + wsEscape(p.code || "") + " · " + wsEscape(p.name) + "</span><span>" + label + " · 想要 " + wsProductWantCount(p) + "</span></div>";
+        }).join("");
+        if (needGrouping) {
+            prodHtml += '<details class="ws-archived-more" open><summary>' + wsEscape(k) + "（" + arr.length + "）</summary>" + rows + "</details>";
+        } else {
+            prodHtml += rows;
+        }
+    });
+    if (!myProducts.length) prodHtml = '<div class="ws-admin-hint">这个团还没有制品。</div>';
+
+    const tagBtns = Object.keys(WS_TAGS).filter((k) => !WS_TAGS[k].auto).map((k) => {
+        const on = (g.tags || []).indexOf(k) >= 0;
+        return '<button class="btn-ui-secondary ws-mini-btn' + (on ? " on" : "") + '" onclick="wsAdminToggleTag(\'' + g.id + "','" + k + "')\">" + (on ? "✓ " : "") + WS_TAGS[k].label + "</button>";
+    }).join("");
+
+    detailEl.innerHTML =
+        '<div class="ws-list-row"><span style="font-size:15px;font-weight:700;">' + wsEscape(g.name) + "</span><span>" + wsStatusBadgeHtml(g) + "</span></div>" +
+        '<div class="ws-admin-hint">' + cyc.label + "（" + cyc.total + " 天）· 第 " + g.round + " 轮 · " + wsFormatDate(g.startAt) + " ~ " + wsFormatDate(g.endAt) + (remain === null ? "" : " · 当前阶段还剩 " + remain + " 天") + "</div>" +
+        '<div class="ws-leader-phase-bar">' + segs + "</div>" +
+        '<div class="ws-leader-actions">' +
+        '<button class="btn-ui-secondary ws-mini-btn" onclick="wsLeaderChangeStatus(\'' + g.id + '\')">改状态</button>' +
+        '<button class="btn-ui-secondary ws-mini-btn" onclick="wsLeaderChangeCycle(\'' + g.id + '\')">改周期</button>' +
+        '<button class="btn-ui-primary ws-mini-btn" onclick="wsAdminNextRound(\'' + g.id + '\')">开下一轮</button>' +
+        '<button class="btn-ui-tag-del ws-mini-btn" onclick="wsAdminCancelGroup(\'' + g.id + '\')">标记流团</button>' +
+        '<button class="btn-ui-secondary ws-mini-btn" onclick="wsLeaderShowReopen(\'' + g.id + '\')">看重开意愿</button>' +
+        "</div>" +
+        '<div class="ws-leader-actions">' + tagBtns + "</div>" +
+        '<div class="ws-list-row" style="margin-top:6px;"><b style="font-size:13px;">制品清单</b>' +
+        '<button class="btn-ui-secondary ws-mini-btn" onclick="wsOpenListModal(\'' + g.id + '\')">+ 加制品</button></div>' +
+        prodHtml;
+}
+
+function wsLeaderNewGroup() {
+    const active = wsMyGroups().filter((g) => wsStatusOf(g).occupied);
+    if (active.length >= 2) return alert("已经有 2 个团在开了，先结掉一个再开新的");
+    const m = document.getElementById("modalWsNewGroup");
+    if (!m) return;
+    document.getElementById("wsNewGroupName").value = "";
+    document.getElementById("wsNewGroupStart").value = new Date().toISOString().slice(0, 10);
+    document.getElementById("wsNewGroupEnd").value = "";
+    document.getElementById("wsNewGroupCycle").value = "standard";
+    document.getElementById("wsNewGroupQuota").textContent = "进行中 " + active.length + " / 2";
+    wsOnNewGroupCycleChange();
+    m.style.display = "flex";
+}
+
+function wsOnNewGroupCycleChange() {
+    const el = document.getElementById("wsNewGroupCycle");
+    const out = document.getElementById("wsNewGroupPreview");
+    if (!el || !out) return;
+    const c = WS_CYCLES[el.value] || WS_CYCLES.standard;
+    const parts = WS_STATUS_FLOW.map((s) => {
+        const d = c.phases[s] || 0;
+        return d > 0 ? WS_STATUS[s].label + " " + d + " 天" : "";
+    }).filter(Boolean);
+    out.textContent = c.label + "共 " + c.total + " 天：" + parts.join(" · ");
+}
+
+async function wsSubmitNewGroup() {
+    const name = document.getElementById("wsNewGroupName").value.trim();
+    if (!name) return alert("请填写团名");
+    const start = document.getElementById("wsNewGroupStart").value;
+    if (!start) return alert("请选择开始日期");
+    const cycle = document.getElementById("wsNewGroupCycle").value;
+    const end = document.getElementById("wsNewGroupEnd").value;
+    try {
+        await apiWsCreateGroup({
+            name,
+            startAt: new Date(start + "T00:00:00").getTime(),
+            cycle,
+            endAt: end ? new Date(end + "T23:59:59").getTime() : undefined,
+        });
+        closeM("modalWsNewGroup");
+        await wsRefresh();
+        wsRenderLeaderPanel();
+        alert("开团成功");
+    } catch (err) {
+        alert(err.message || "开团失败");
     }
 }
 
