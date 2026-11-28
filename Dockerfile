@@ -1,12 +1,14 @@
 FROM node:20-slim
 
-# 安装 pnpm
-RUN corepack enable && corepack prepare pnpm@latest --activate
+# 安装 pnpm（版本与 package.json 的 packageManager 字段保持一致）
+RUN corepack enable && corepack prepare pnpm@9.0.0 --activate
 
 WORKDIR /app
 
-# 复制 package 文件
-COPY package.json pnpm-lock.yaml ./
+# 复制 package 文件和 npm 配置
+# .npmrc 里有 registry / peer-deps 等设置，必须在 install 之前就位，
+# 否则镜像内的依赖解析会和本地不一致
+COPY package.json pnpm-lock.yaml .npmrc ./
 
 # 安装依赖
 RUN pnpm install --frozen-lockfile
