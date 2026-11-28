@@ -1,0 +1,33 @@
+# Fly.io 部署配置
+# app 名全局唯一。如果 mimi-cosmos-hk 已被占用，
+# 先 fly apps create 换一个名字，再把这里改一致。
+
+app = "mimi-cosmos-hk"
+primary_region = "hkg"          # 香港，到大陆 30-50ms
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "5000"
+  NODE_ENV = "production"
+
+[http_service]
+  internal_port = 5000
+  force_https = true
+  # 没流量时挂起机器，不烧计算费；有访问自动唤醒
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+  [[http_service.checks]]
+    interval = "60s"
+    timeout = "10s"
+    grace_period = "90s"
+    method = "GET"
+    path = "/api/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"                # Next.js 16 跑 SSR，1GB 是底线

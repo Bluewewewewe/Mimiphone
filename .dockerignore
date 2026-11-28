@@ -1,9 +1,12 @@
 node_modules
 .next
 .git
+.github
 .gitignore
 *.md
-.env*.local
+.env
+.env.*
+!.env.example
 .DS_Store
 *.log
 tmp
