@@ -22,6 +22,10 @@ type AppItem = {
   badge?: number
   dot?: boolean
   isNew?: boolean
+  // 预留：是否已下载 / 已解锁。当前已有 APP 默认 true，不写即为可见。
+  // 后续接入真实下载/解锁状态时，只需给对应 APP 传 false，格子仍保留占位。
+  isInstalled?: boolean
+  isUnlocked?: boolean
 }
 
 export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
@@ -80,6 +84,11 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
     wrap.scrollTo({ left: idx * wrap.clientWidth, behavior: 'smooth' })
   }
 
+  // 固定网格：3 页 × 5 格 = 15 个固定 APP 位置，格子大小不随 APP 数量收缩。
+  // 只有已下载且已解锁的 APP 才渲染图标；否则只保留空格占位，后续下载后自动填入。
+  const SLOTS_PER_PAGE = 5
+  const isAppVisible = (app: AppItem) => app.isInstalled !== false && app.isUnlocked !== false
+
   return (
     <div className="home-screen">
       <div className="home-screen-content">
@@ -96,125 +105,164 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
         {/* 横向滑动分页容器 */}
         <div id="page-scroll-wrap" className="home-grid-section" onScroll={handleScroll}>
           <div className="pages-container">
-            {/* 第1页：大图占位 + 黄色家里现在卡片 + APP */}
+            {/* 第1页：顶部时钟下方 → 大图占位 → APP 固定网格 → 黄色双人卡片 */}
             <div className="page">
-              {/* 【大图占位】第一页上方横向大图区域。
+              {/* 【大图占位】第一页顶部横向大图区域。
                   后续替换为真实图片时，取消下面注释并放入 PNG：
                   <img src="/images/home/home-banner.png" alt="首页大图" className="home-banner-img" />
                   图片会按 object-fit: cover 铺满，圆角与占位框保持一致。 */}
               <div className="home-banner" aria-hidden="true" />
 
               <div className="home-grid">
-                <button
-                  onClick={() => onOpenApp('family')}
-                  className="home-family-card"
-                >
-                  <div className="home-family-header">
-                    <span className="home-family-title">家里现在</span>
-                    <div className="home-family-intimacy">
-                      <Heart />
-                      <span>{totalIntimacy}</span>
-                    </div>
-                  </div>
-                  <div className="home-family-statuses">
-                    <div className="home-family-status">
-                      <span className="home-family-emoji">{tianleiStatus.icon}</span>
-                      <div className="home-family-info">
-                        <p className="home-family-name">{identity?.roleA_name || '田雷'}</p>
-                        <p className="home-family-activity">{tianleiStatus.activity}</p>
+                {Array.from({ length: SLOTS_PER_PAGE }).map((_, slotIndex) => {
+                  const app = pageApps[0]?.[slotIndex]
+                  // 未安装 / 未解锁 / 预留位：不渲染图标，只保留固定网格占位
+                  if (!app || !isAppVisible(app)) {
+                    return (
+                      <div
+                        key={`empty-0-${slotIndex}`}
+                        className="home-app-slot"
+                        aria-hidden="true"
+                      />
+                    )
+                  }
+                  return (
+                    <button
+                      key={app.id}
+                      onClick={() => onOpenApp(app.id)}
+                      className={appButtonClass}
+                    >
+                      <div className="home-app-icon-wrap">
+                        <div className={appIconShellClass}>
+                          <img
+                            src={app.imgSrc}
+                            alt={app.label}
+                            className="home-app-img"
+                          />
+                        </div>
+                        {app.badge && app.badge > 0 && (
+                          <span className={appBadgeClass}>{app.badge}</span>
+                        )}
+                        {app.dot && <span className="home-app-dot" />}
+                        {app.isNew && <span className="home-app-new">N</span>}
                       </div>
-                    </div>
-                    <div className="home-family-status">
-                      <span className="home-family-emoji">{ziyuStatus.icon}</span>
-                      <div className="home-family-info">
-                        <p className="home-family-name">{identity?.roleB_name || '梓渝'}</p>
-                        <p className="home-family-activity">{ziyuStatus.activity}</p>
-                      </div>
-                    </div>
-                  </div>
-                </button>
+                      <span className={appLabelClass}>{app.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
 
-                {pageApps[0].map(app => (
-                  <button
-                    key={app.id}
-                    onClick={() => onOpenApp(app.id)}
-                    className={appButtonClass}
-                  >
-                    <div className="home-app-icon-wrap">
-                      <div className={appIconShellClass}>
-                        <img
-                          src={app.imgSrc}
-                          alt={app.label}
-                          className="home-app-img"
-                        />
+              <button
+                className="home-family-card"
+                onClick={() => onOpenApp('family')}
+              >
+                <div className="home-family-header">
+                  <span className="home-family-title">家里现在</span>
+                  <div className="home-family-intimacy">
+                    <Heart />
+                    <span>{totalIntimacy}</span>
+                  </div>
+                </div>
+
+                {/* 文字区保持在卡片上方；下方才是小人图片区域，不会被图片遮挡 */}
+                <div className="home-family-statuses">
+                  <div className="home-family-status">
+                    <p className="home-family-name">{identity?.roleA_name || '田雷'}</p>
+                    <p className="home-family-activity">{tianleiStatus.activity}</p>
+                  </div>
+                  <div className="home-family-status">
+                    <p className="home-family-name">{identity?.roleB_name || '梓渝'}</p>
+                    <p className="home-family-activity">{ziyuStatus.activity}</p>
+                  </div>
+                </div>
+
+                {/* 【双人卡片小人占位】把两个小人的透明 PNG 放到
+                    public/images/home/couple.png，然后取消下面注释：
+                    <img src="/images/home/couple.png" alt="" className="home-family-couple-img" />
+                    图片位于文字下方，不会挡住上方标题、姓名和状态。 */}
+                <div className="home-family-couple" aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* 第2页：纯 APP 固定网格 */}
+            <div className="page">
+              <div className="home-grid">
+                {Array.from({ length: SLOTS_PER_PAGE }).map((_, slotIndex) => {
+                  const app = pageApps[1]?.[slotIndex]
+                  if (!app || !isAppVisible(app)) {
+                    return (
+                      <div
+                        key={`empty-1-${slotIndex}`}
+                        className="home-app-slot"
+                        aria-hidden="true"
+                      />
+                    )
+                  }
+                  return (
+                    <button
+                      key={app.id}
+                      onClick={() => onOpenApp(app.id)}
+                      className={appButtonClass}
+                    >
+                      <div className="home-app-icon-wrap">
+                        <div className={appIconShellClass}>
+                          <img
+                            src={app.imgSrc}
+                            alt={app.label}
+                            className="home-app-img"
+                          />
+                        </div>
+                        {app.badge && app.badge > 0 && (
+                          <span className={appBadgeClass}>{app.badge}</span>
+                        )}
+                        {app.dot && <span className="home-app-dot" />}
+                        {app.isNew && <span className="home-app-new">N</span>}
                       </div>
-                      {app.badge && app.badge > 0 && (
-                        <span className={appBadgeClass}>{app.badge}</span>
-                      )}
-                      {app.dot && <span className="home-app-dot" />}
-                      {app.isNew && <span className="home-app-new">N</span>}
-                    </div>
-                    <span className={appLabelClass}>{app.label}</span>
-                  </button>
-                ))}
+                      <span className={appLabelClass}>{app.label}</span>
+                    </button>
+                  )
+                })}
               </div>
             </div>
 
-            {/* 第2页 */}
+            {/* 第3页：纯 APP 固定网格（后 3 格为预留位） */}
             <div className="page">
               <div className="home-grid">
-                {pageApps[1].map(app => (
-                  <button
-                    key={app.id}
-                    onClick={() => onOpenApp(app.id)}
-                    className={appButtonClass}
-                  >
-                    <div className="home-app-icon-wrap">
-                      <div className={appIconShellClass}>
-                        <img
-                          src={app.imgSrc}
-                          alt={app.label}
-                          className="home-app-img"
-                        />
+                {Array.from({ length: SLOTS_PER_PAGE }).map((_, slotIndex) => {
+                  const app = pageApps[2]?.[slotIndex]
+                  if (!app || !isAppVisible(app)) {
+                    return (
+                      <div
+                        key={`empty-2-${slotIndex}`}
+                        className="home-app-slot"
+                        aria-hidden="true"
+                      />
+                    )
+                  }
+                  return (
+                    <button
+                      key={app.id}
+                      onClick={() => onOpenApp(app.id)}
+                      className={appButtonClass}
+                    >
+                      <div className="home-app-icon-wrap">
+                        <div className={appIconShellClass}>
+                          <img
+                            src={app.imgSrc}
+                            alt={app.label}
+                            className="home-app-img"
+                          />
+                        </div>
+                        {app.badge && app.badge > 0 && (
+                          <span className={appBadgeClass}>{app.badge}</span>
+                        )}
+                        {app.dot && <span className="home-app-dot" />}
+                        {app.isNew && <span className="home-app-new">N</span>}
                       </div>
-                      {app.badge && app.badge > 0 && (
-                        <span className={appBadgeClass}>{app.badge}</span>
-                      )}
-                      {app.dot && <span className="home-app-dot" />}
-                      {app.isNew && <span className="home-app-new">N</span>}
-                    </div>
-                    <span className={appLabelClass}>{app.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* 第3页 */}
-            <div className="page">
-              <div className="home-grid">
-                {pageApps[2].map(app => (
-                  <button
-                    key={app.id}
-                    onClick={() => onOpenApp(app.id)}
-                    className={appButtonClass}
-                  >
-                    <div className="home-app-icon-wrap">
-                      <div className={appIconShellClass}>
-                        <img
-                          src={app.imgSrc}
-                          alt={app.label}
-                          className="home-app-img"
-                        />
-                      </div>
-                      {app.badge && app.badge > 0 && (
-                        <span className={appBadgeClass}>{app.badge}</span>
-                      )}
-                      {app.dot && <span className="home-app-dot" />}
-                      {app.isNew && <span className="home-app-new">N</span>}
-                    </div>
-                    <span className={appLabelClass}>{app.label}</span>
-                  </button>
-                ))}
+                      <span className={appLabelClass}>{app.label}</span>
+                    </button>
+                  )
+                })}
               </div>
             </div>
           </div>
@@ -249,13 +297,13 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           display: flex;
           flex-direction: column;
           min-height: 100%;
-          padding-bottom: 32px;
+          padding-bottom: 20px;
         }
 
         /* 时钟：大量留白，居中 */
         .home-clock {
           flex: 0 0 auto;
-          padding: 56px 16px 28px;
+          padding: 48px 16px 24px;
           text-align: center;
         }
         .home-clock-time {
@@ -294,7 +342,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           display: flex;
           flex-direction: column;
           justify-content: flex-end; /* 各页 APP 网格底部对齐 */
-          gap: 18px;
+          gap: 16px;
           /* 左右留白放在 page 内部：每页仍是满屏宽度，滑动时不会露出相邻页 */
           padding: 0 20px;
           box-sizing: border-box;
@@ -307,7 +355,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           width: 100%;
           max-width: 480px;
           margin: 0 auto;
-          aspect-ratio: 2.6 / 1;
+          aspect-ratio: 3 / 1;
           border-radius: 26px;
           background: rgba(255, 255, 255, 0.5);
           border: 1px dashed rgba(41, 36, 45, 0.1);
@@ -323,23 +371,28 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
         .home-grid {
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
-          grid-auto-flow: dense;
-          grid-auto-rows: 90px;
-          gap: 16px 10px;
+          grid-auto-flow: row;
+          grid-auto-rows: 88px;
+          gap: 12px 10px;
           width: 100%;
           max-width: 480px;
           margin: 0 auto;
         }
 
-        /* 黄色双人卡片：占 2 列 2 行，位置与逻辑不变 */
+        /* 未下载/未解锁/预留位的空格：只占位，不渲染图标 */
+        .home-app-slot {
+          width: 100%;
+          height: 100%;
+        }
+
+        /* 黄色双人卡片：位于大图与 APP 网格下方，通栏显示 */
         .home-family-card {
-          grid-column: 3 / span 2;
-          grid-row: span 2;
           display: flex;
           flex-direction: column;
           width: 100%;
-          height: 100%;
-          padding: 14px;
+          max-width: 480px;
+          margin: 0 auto;
+          padding: 16px;
           border: 0;
           border-radius: 28px;
           background: #dce665;
@@ -389,24 +442,37 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          padding: 8px;
-          border-radius: 20px;
+          padding: 10px;
+          border-radius: 18px;
           background: rgba(255, 253, 247, 0.28);
           text-align: center;
         }
-        .home-family-emoji {
-          margin-bottom: 4px;
-          font-size: 28px;
-          line-height: 1;
-        }
         .home-family-name {
-          font-size: 10px;
+          font-size: 11px;
           font-weight: 600;
         }
         .home-family-activity {
           margin-top: 2px;
           color: #66653d;
-          font-size: 8px;
+          font-size: 9px;
+        }
+
+        /* 【双人卡片小人占位】文字下方预留的图片区域，替换时放入 couple.png */
+        .home-family-couple {
+          width: 100%;
+          height: clamp(80px, 21vw, 100px);
+          margin-top: 12px;
+          border-radius: 18px;
+          background: rgba(255, 253, 247, 0.28);
+          border: 1px dashed rgba(92, 93, 45, 0.16);
+          overflow: hidden;
+        }
+        .home-family-couple-img {
+          display: block;
+          width: 100%;
+          height: 100%;
+          object-fit: contain;
+          object-position: bottom center;
         }
 
         /* APP 图标：白色圆角外壳，内部保留 imgSrc 图片位 */
@@ -500,7 +566,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           display: flex;
           gap: 6px;
           justify-content: center;
-          margin-top: 22px;
+          margin-top: 14px;
         }
         .dot {
           width: 8px;
