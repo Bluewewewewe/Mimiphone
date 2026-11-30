@@ -10421,8 +10421,9 @@ export default function PhonePage() {
                                 marginBottom: 14,
                                 paddingLeft: 4
                             }}>
-                                <div>· 有邀请码：填了直接注册，不用等邮件</div>
+                                <div>· 有邀请码：填了也要等审核，通过了直接登录，不用去邮箱点激活</div>
                                 <div>· 没邀请码：注册后我们会看你的微博，通过了会发邮件到你邮箱，点一下就能进</div>
+                                <div>· 两种都要等审核，等不及就过几小时再登一次试试</div>
                                 <div>· 邮箱一定填对，以后忘记密码全靠它找回</div>
                             </div>
                         )}
