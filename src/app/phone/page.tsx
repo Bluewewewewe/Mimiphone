@@ -889,6 +889,11 @@ export default function PhonePage() {
     const [loginMode, setLoginMode] = useState<"login" | "register">("login");
     const [loginError, setLoginError] = useState("");
     const [defaultPasswordTip, setDefaultPasswordTip] = useState(false);
+    // 老用户没邮箱：登录后提醒补一个，忘记密码全靠它
+    const [bindEmailPrompt, setBindEmailPrompt] = useState(false);
+    const [bindEmailValue, setBindEmailValue] = useState("");
+    const [bindEmailBusy, setBindEmailBusy] = useState(false);
+    const [bindEmailError, setBindEmailError] = useState("");
     const [, setLoginLoading] = useState(false);
     const [showForgotPassword, setShowForgotPassword] = useState(false);
     const [forgotPasswordForm, setForgotPasswordForm] = useState({ username: "", weiboNickname: "", weiboLink: "" });
@@ -1331,6 +1336,10 @@ export default function PhonePage() {
                     }
                     if (userData.isDefaultPassword) {
                         setDefaultPasswordTip(true);
+                    }
+                    // 老用户没绑邮箱，提醒补一个
+                    if (!userData.email) {
+                        setBindEmailPrompt(true);
                     }
                 } else {
                     // Token 无效（可能被其他设备踢下线）
@@ -2307,6 +2316,10 @@ export default function PhonePage() {
 
             if (result.data?.isDefaultPassword) {
                 setDefaultPasswordTip(true);
+            }
+            // 没绑邮箱的老用户，登录后提醒补一个
+            if (!result.data?.email) {
+                setBindEmailPrompt(true);
             }
 
             loadMyInviteCodes();
@@ -11232,6 +11245,76 @@ export default function PhonePage() {
                                 }}
                                 style={{ flex: 1, padding: "10px 0", borderRadius: 10, border: "none", background: "#2e7d32", color: "#fff", fontWeight: 600, fontSize: 13 }}>
                                 去修改
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {bindEmailPrompt && (
+                <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 10000, padding: 24 }}>
+                    <div style={{ background: "rgba(255,255,255,0.96)", backdropFilter: "blur(20px)", borderRadius: 20, padding: 24, maxWidth: 320, width: "100%", boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>
+                        <div style={{ fontSize: 18, fontWeight: 700, color: "#2e5c33", marginBottom: 10, textAlign: "center" }}>📮 补一个邮箱吧</div>
+                        <div style={{ fontSize: 12.5, color: "#4a7c50", lineHeight: 1.7, marginBottom: 16, textAlign: "center" }}>
+                            你注册的时候没填邮箱。以后忘记密码，只能靠邮箱收验证码找回来，没邮箱就得找管理员手动改，很麻烦。
+                        </div>
+                        <input
+                            value={bindEmailValue}
+                            onChange={e => { setBindEmailValue(e.target.value); setBindEmailError(""); }}
+                            placeholder="你的邮箱"
+                            type="email"
+                            autoComplete="email"
+                            style={{
+                                width: "100%",
+                                boxSizing: "border-box",
+                                padding: "12px 14px",
+                                borderRadius: 12,
+                                border: bindEmailError ? "1.5px solid #ef4444" : "1.5px solid rgba(165,214,167,0.7)",
+                                fontSize: 14,
+                                outline: "none",
+                                color: "#2e5c33",
+                                background: "rgba(255,255,255,0.9)",
+                                marginBottom: bindEmailError ? 6 : 14
+                            }} />
+                        {bindEmailError && (
+                            <div style={{ fontSize: 11.5, color: "#ef4444", marginBottom: 10, paddingLeft: 2 }}>{bindEmailError}</div>
+                        )}
+                        <div style={{ display: "flex", gap: 10 }}>
+                            <button
+                                onClick={() => { setBindEmailPrompt(false); setBindEmailValue(""); setBindEmailError(""); }}
+                                style={{ flex: 1, padding: "10px 0", borderRadius: 10, border: "none", background: "#e5e7eb", color: "#3d5c45", fontWeight: 600, fontSize: 13 }}>
+                                以后再说
+                            </button>
+                            <button
+                                disabled={bindEmailBusy}
+                                onClick={async () => {
+                                    const v = bindEmailValue.trim();
+                                    if (!v) { setBindEmailError("邮箱不能为空"); return; }
+                                    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { setBindEmailError("邮箱格式不对"); return; }
+                                    const tk = authToken || localStorage.getItem("auth_token") || "";
+                                    if (!tk) { setBindEmailError("登录状态丢了，重新登录一下"); return; }
+                                    setBindEmailBusy(true);
+                                    try {
+                                        const r = await fetch("/api/auth", {
+                                            method: "POST",
+                                            headers: { "Content-Type": "application/json" },
+                                            body: JSON.stringify({ action: "bind_email", token: tk, email: v })
+                                        });
+                                        const j = await r.json();
+                                        if (j.success) {
+                                            setBindEmailPrompt(false);
+                                            setBindEmailValue("");
+                                            setToast({ show: true, message: "邮箱绑好了，以后忘密码能自己找回" });
+                                        } else {
+                                            setBindEmailError(j.error || "保存失败，稍后再试");
+                                        }
+                                    } catch {
+                                        setBindEmailError("网络不太好，再试一次");
+                                    } finally {
+                                        setBindEmailBusy(false);
+                                    }
+                                }}
+                                style={{ flex: 1, padding: "10px 0", borderRadius: 10, border: "none", background: bindEmailBusy ? "#a5d6a7" : "#2e7d32", color: "#fff", fontWeight: 600, fontSize: 13 }}>
+                                {bindEmailBusy ? "保存中…" : "绑定"}
                             </button>
                         </div>
                     </div>

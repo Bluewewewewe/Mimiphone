@@ -839,6 +839,8 @@ export async function POST(request: NextRequest) {
           avatarUrl: user.avatar_url || "",
           isAdmin: isAdminUser,
           isDefaultPassword,
+          // 老用户可能没邮箱，前端登录后要弹窗提醒补一个
+          email: (user as Record<string, unknown>).email || "",
           token: newToken,
         },
       });
@@ -1023,6 +1025,7 @@ export async function POST(request: NextRequest) {
           userBio: u.user_bio || "",
           avatarUrl: u.avatar_url || "",
           isAdmin: isAdminUser,
+          email: (u as Record<string, unknown>).email || "",
         },
       });
     }
@@ -2340,6 +2343,42 @@ export async function POST(request: NextRequest) {
       await supabase.from("forum_posts").update({ author_name: name }).eq("author_id", uid);
       await supabase.from("forum_replies").update({ author_name: name }).eq("author_id", uid);
       return NextResponse.json({ success: true, displayName: name });
+    }
+
+    // ========== 绑定邮箱（老用户没邮箱，登录后提醒补一个） ==========
+    if (action === "bind_email") {
+      if (!authToken) {
+        return NextResponse.json({ error: "缺少 token" }, { status: 401 });
+      }
+      const bindEmail = String(body.email || "").trim().toLowerCase();
+      if (!isValidEmail(bindEmail)) {
+        return NextResponse.json({ error: "邮箱格式不对" }, { status: 400 });
+      }
+      const found = await getUserByToken(supabase, authToken);
+      if (!found) {
+        return NextResponse.json({ error: "登录已过期" }, { status: 401 });
+      }
+      const uid = String(found.user.id);
+      const { data: dup } = await supabase
+        .from("users")
+        .select("id, username")
+        .ilike("email", bindEmail)
+        .neq("id", uid)
+        .maybeSingle();
+      if (dup) {
+        return NextResponse.json(
+          { error: `这个邮箱已经被「${dup.username}」用掉了` },
+          { status: 409 }
+        );
+      }
+      const { error } = await supabase
+        .from("users")
+        .update({ email: bindEmail })
+        .eq("id", uid);
+      if (error) {
+        return NextResponse.json({ error: "保存失败: " + error.message }, { status: 500 });
+      }
+      return NextResponse.json({ success: true, email: bindEmail });
     }
 
     // ========== 注销账号 ==========
