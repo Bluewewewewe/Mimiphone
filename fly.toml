@@ -3,7 +3,7 @@
 # 先 fly apps create 换一个名字，再把这里改一致。
 
 app = "mimi-cosmos-hk"
-primary_region = "hkg"          # 香港，到大陆 30-50ms
+primary_region = "sin"          # 新加坡。hkg 香港已被 Fly 弃用，无法新开资源
 
 [build]
   dockerfile = "Dockerfile"

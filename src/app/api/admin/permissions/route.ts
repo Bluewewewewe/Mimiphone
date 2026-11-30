@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import {
+  requireAdminRequest,
   requirePermissionRequest,
   loadUserPermissions,
   logAudit,
@@ -27,6 +28,7 @@ const ALL_PERMISSIONS: AdminPermission[] = [
   "workshop_group_manage",
   "workshop_product_review",
   "workshop_content_manage",
+  "support_manage",
 ];
 
 function jsonResponse<T>(success: boolean, data?: T, error?: string) {
@@ -45,7 +47,9 @@ export async function POST(request: NextRequest) {
     const supabase = await getSupabaseClient();
 
     if (action === "get_my_permissions") {
-      const adminUser = await requirePermissionRequest(request, "permissions");
+      // 读「我自己有哪些权限」不能要求 permissions 权限，否则普通管理员永远读不到
+      // 自己的权限列表，前端菜单就全空 —— 这是个死锁，只校验是不是管理员就够。
+      const adminUser = await requireAdminRequest(request);
       // 统一走 loadUserPermissions：super_admin 全给，admin 读 admin_permissions
       // （null 回退角色默认，空数组就是空），避免这里和实际鉴权口径不一致
       const permissions = Array.from(await loadUserPermissions(adminUser)).filter((p) =>

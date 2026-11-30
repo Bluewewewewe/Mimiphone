@@ -1,0 +1,1781 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>米米宇宙 · 小作坊交互重构与桌面端适配 · 需求与布局文档</title>
+<style>
+  :root {
+    --ink: #16211c;
+    --ink-2: #53665c;
+    --ink-3: #8a9a91;
+    --line: #dde5df;
+    --line-soft: #eaf0ec;
+    --bg: #f4f7f5;
+    --card: #ffffff;
+    --brand: #2f7d4f;
+    --brand-soft: #e6f2ea;
+    --brand-line: #b9dcc6;
+    --blue: #3b6fd4;
+    --blue-soft: #eaf0fc;
+    --warn: #a4640a;
+    --warn-soft: #fdf3e2;
+    --warn-line: #f0d5a8;
+    --danger: #b3261e;
+    --danger-soft: #fceceb;
+    --danger-line: #f3c9c6;
+    --mono: ui-monospace, "SFMono-Regular", "Menlo", "Consolas", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --r: 12px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 15.5px;
+    line-height: 1.75;
+    overflow-x: hidden;
+  }
+
+  .shell {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 20px 80px;
+  }
+
+  /* ---------- 页头 ---------- */
+
+  header.page-head {
+    padding: 52px 0 30px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 34px;
+  }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    letter-spacing: .1em;
+    color: var(--brand);
+    font-weight: 600;
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+
+  .eyebrow::before {
+    content: "";
+    width: 22px;
+    height: 2px;
+    background: var(--brand);
+    border-radius: 2px;
+  }
+
+  h1 {
+    font-size: clamp(26px, 4.2vw, 40px);
+    line-height: 1.25;
+    margin: 0 0 16px;
+    letter-spacing: -0.015em;
+    font-weight: 700;
+  }
+
+  .lede {
+    font-size: 16.5px;
+    color: var(--ink-2);
+    max-width: 62ch;
+    margin: 0 0 24px;
+  }
+
+  .meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    font-size: 13px;
+  }
+
+  .meta-chip {
+    display: inline-block;
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    color: var(--ink-2);
+  }
+
+  .meta-chip strong { color: var(--ink); font-weight: 600; }
+
+  /* ---------- 导航 ---------- */
+
+  nav.toc {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    padding: 18px 20px;
+    margin-bottom: 40px;
+  }
+
+  nav.toc h2 {
+    font-size: 13px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    margin: 0 0 12px;
+    font-weight: 600;
+  }
+
+  nav.toc ol {
+    margin: 0;
+    padding-left: 20px;
+    columns: 2;
+    column-gap: 32px;
+    font-size: 14.5px;
+  }
+
+  nav.toc li { margin-bottom: 7px; break-inside: avoid; }
+
+  nav.toc a {
+    color: var(--ink);
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+  }
+
+  nav.toc a:hover { border-bottom-color: var(--brand); color: var(--brand); }
+
+  /* ---------- 章节 ---------- */
+
+  section { margin-bottom: 56px; scroll-margin-top: 20px; }
+
+  h2.sec-title {
+    font-size: 23px;
+    line-height: 1.35;
+    margin: 0 0 8px;
+    letter-spacing: -0.01em;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  h2.sec-title .num {
+    font-family: var(--mono);
+    font-size: 14px;
+    color: var(--brand);
+    background: var(--brand-soft);
+    border-radius: 6px;
+    padding: 2px 9px;
+    flex-shrink: 0;
+  }
+
+  .sec-sub {
+    color: var(--ink-2);
+    font-size: 14.5px;
+    margin: 0 0 24px;
+    max-width: 72ch;
+  }
+
+  h3.sub-title {
+    font-size: 17px;
+    margin: 32px 0 12px;
+    line-height: 1.4;
+  }
+
+  h4.mini-title {
+    font-size: 14.5px;
+    margin: 20px 0 8px;
+    color: var(--ink-2);
+    letter-spacing: .02em;
+  }
+
+  p { margin: 0 0 14px; }
+
+  /* ---------- 概览表 ---------- */
+
+  .overview {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 14px;
+    margin-bottom: 8px;
+  }
+
+  .ov-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--brand);
+    border-radius: 10px;
+    padding: 15px 17px;
+  }
+
+  .ov-card.p0 { border-left-color: var(--danger); }
+  .ov-card.p1 { border-left-color: var(--warn); }
+  .ov-card.p2 { border-left-color: var(--blue); }
+
+  .ov-tag {
+    display: inline-block;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-bottom: 8px;
+  }
+
+  .p0 .ov-tag { background: var(--danger-soft); color: var(--danger); }
+  .p1 .ov-tag { background: var(--warn-soft); color: var(--warn); }
+  .p2 .ov-tag { background: var(--blue-soft); color: var(--blue); }
+
+  .ov-card h3 {
+    font-size: 15.5px;
+    margin: 0 0 6px;
+    line-height: 1.45;
+  }
+
+  .ov-card p {
+    font-size: 13.5px;
+    color: var(--ink-2);
+    margin: 0;
+    line-height: 1.65;
+  }
+
+  /* ---------- 线框图 ---------- */
+
+  .wire-wrap {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 18px;
+    margin: 18px 0 22px;
+  }
+
+  figure.wire-fig {
+    margin: 0;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    padding: 16px;
+  }
+
+  figure.wire-fig figcaption {
+    font-size: 12.5px;
+    color: var(--ink-3);
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line-soft);
+    line-height: 1.6;
+  }
+
+  figure.wire-fig figcaption b { color: var(--ink-2); font-weight: 600; }
+
+  .wire-label {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    color: var(--ink-3);
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .wire-label .tag-now { color: var(--danger); }
+  .wire-label .tag-goal { color: var(--brand); }
+
+  .wire {
+    border: 1.5px dashed #c2d1c8;
+    border-radius: 10px;
+    padding: 9px;
+    background: #fafcfb;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-height: 200px;
+  }
+
+  .wbox {
+    background: #edf3ef;
+    border: 1px solid #d3e0d8;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: #4c6357;
+    text-align: center;
+  }
+
+  .wbox.solid { background: #e2ece6; }
+  .wbox.accent { background: var(--brand-soft); border-color: var(--brand-line); color: var(--brand); font-weight: 600; }
+  .wbox.ghost { background: transparent; border-style: dashed; color: #93a79b; }
+  .wbox.bad { background: var(--danger-soft); border-color: var(--danger-line); color: var(--danger); }
+  .wbox.small { padding: 4px 8px; font-size: 10.5px; }
+
+  .wrow { display: flex; gap: 7px; }
+  .wrow > * { flex: 1; }
+  .wrow > .wfix { flex: 0 0 auto; }
+
+  .wcol-side { flex: 0 0 34%; }
+
+  .wgrid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+  }
+
+  .wgrid.two { grid-template-columns: repeat(2, 1fr); }
+
+  .wphone {
+    border: 2px solid #1c1c1e;
+    border-radius: 18px;
+    padding: 7px;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 190px;
+    margin: 0 auto;
+  }
+
+  .wdesk {
+    border: 1px solid #b8c6bd;
+    border-radius: 5px;
+    padding: 6px;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .scroll-hint {
+    font-size: 10.5px;
+    color: var(--ink-3);
+    text-align: right;
+    font-family: var(--mono);
+    padding-right: 2px;
+  }
+
+  /* ---------- 问题卡 ---------- */
+
+  .issue {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    padding: 22px 24px;
+    margin-bottom: 20px;
+  }
+
+  .issue-head {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+  }
+
+  .issue-head h3 {
+    font-size: 18.5px;
+    margin: 0;
+    line-height: 1.4;
+  }
+
+  .pill {
+    display: inline-block;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .05em;
+    padding: 2px 9px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+
+  .pill.p0 { background: var(--danger-soft); color: var(--danger); }
+  .pill.p1 { background: var(--warn-soft); color: var(--warn); }
+  .pill.p2 { background: var(--blue-soft); color: var(--blue); }
+  .pill.done { background: var(--brand-soft); color: var(--brand); }
+
+  .issue-meta {
+    font-size: 12.5px;
+    color: var(--ink-3);
+    margin-bottom: 16px;
+    font-family: var(--mono);
+  }
+
+  .kv {
+    display: grid;
+    grid-template-columns: 84px 1fr;
+    gap: 6px 14px;
+    font-size: 14px;
+    margin: 14px 0;
+  }
+
+  .kv dt {
+    color: var(--ink-3);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .kv dd { margin: 0; color: var(--ink); }
+
+  .kv dd code, .kv dd .code {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    background: #f0f4f1;
+    padding: 1px 6px;
+    border-radius: 4px;
+    color: #2c4a39;
+    overflow-wrap: break-word;
+  }
+
+  /* ---------- 提示块 ---------- */
+
+  .callout {
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 16px 0;
+    font-size: 14px;
+    line-height: 1.7;
+    border: 1px solid;
+  }
+
+  .callout p:last-child { margin-bottom: 0; }
+
+  .callout .co-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .callout.find { background: var(--danger-soft); border-color: var(--danger-line); }
+  .callout.find .co-label { color: var(--danger); }
+
+  .callout.note { background: var(--warn-soft); border-color: var(--warn-line); }
+  .callout.note .co-label { color: var(--warn); }
+
+  .callout.plan { background: var(--brand-soft); border-color: var(--brand-line); }
+  .callout.plan .co-label { color: var(--brand); }
+
+  /* ---------- 表格 ---------- */
+
+  .tbl-wrap {
+    overflow-x: auto;
+    margin: 18px 0;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.8px;
+    min-width: 520px;
+  }
+
+  caption {
+    text-align: left;
+    padding: 12px 16px 0;
+    font-size: 12.5px;
+    color: var(--ink-3);
+    caption-side: top;
+  }
+
+  th {
+    text-align: left;
+    font-weight: 600;
+    font-size: 12.5px;
+    letter-spacing: .04em;
+    color: var(--ink-3);
+    background: #f7faf8;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--line-soft);
+    vertical-align: top;
+    line-height: 1.65;
+  }
+
+  tbody tr:last-child td { border-bottom: none; }
+
+  td code {
+    font-family: var(--mono);
+    font-size: 12.3px;
+    background: #f0f4f1;
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: #2c4a39;
+    overflow-wrap: break-word;
+  }
+
+  .risk-lo { color: var(--brand); font-weight: 600; }
+  .risk-mid { color: var(--warn); font-weight: 600; }
+  .risk-hi { color: var(--danger); font-weight: 600; }
+
+  /* ---------- 折叠 ---------- */
+
+  details.fold {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card);
+    margin: 14px 0;
+    overflow: hidden;
+  }
+
+  details.fold > summary {
+    cursor: pointer;
+    padding: 13px 18px;
+    font-size: 14.5px;
+    font-weight: 600;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #f9fbfa;
+  }
+
+  details.fold > summary::-webkit-details-marker { display: none; }
+
+  details.fold > summary::before {
+    content: "▸";
+    color: var(--brand);
+    font-size: 12px;
+    transition: transform .18s ease;
+    display: inline-block;
+    width: 12px;
+  }
+
+  details.fold[open] > summary::before { transform: rotate(90deg); }
+
+  details.fold > summary:hover { background: #f3f8f5; }
+
+  details.fold .fold-body {
+    padding: 6px 18px 18px;
+    border-top: 1px solid var(--line-soft);
+    font-size: 14px;
+  }
+
+  details.fold .fold-body > :first-child { margin-top: 12px; }
+
+  /* ---------- 列表 ---------- */
+
+  ul.clean, ol.clean {
+    margin: 12px 0;
+    padding-left: 22px;
+  }
+
+  ul.clean li, ol.clean li {
+    margin-bottom: 9px;
+    line-height: 1.7;
+  }
+
+  ul.clean li::marker { color: var(--brand); }
+  ol.clean li::marker { color: var(--brand); font-weight: 600; }
+
+  .checklist {
+    list-style: none;
+    padding: 0;
+    margin: 14px 0;
+  }
+
+  .checklist li {
+    position: relative;
+    padding-left: 26px;
+    margin-bottom: 11px;
+    line-height: 1.7;
+    font-size: 14.5px;
+  }
+
+  .checklist li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 7px;
+    width: 13px;
+    height: 13px;
+    border: 1.5px solid var(--brand-line);
+    border-radius: 3px;
+    background: #fff;
+  }
+
+  /* ---------- 收尾 ---------- */
+
+  .closing {
+    background: var(--card);
+    border: 1px solid var(--brand-line);
+    border-radius: var(--r);
+    padding: 26px 28px;
+    margin-top: 10px;
+  }
+
+  .closing h2 {
+    font-size: 19px;
+    margin: 0 0 12px;
+  }
+
+  .closing p { font-size: 14.5px; color: var(--ink-2); }
+
+  footer.page-foot {
+    margin-top: 60px;
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+    font-size: 12.5px;
+    color: var(--ink-3);
+    line-height: 1.8;
+  }
+
+  a { color: var(--blue); }
+
+  a:focus-visible,
+  summary:focus-visible,
+  button:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* ---------- 响应式 ---------- */
+
+  @media (max-width: 720px) {
+    body { font-size: 15px; }
+    .shell { padding: 0 15px 60px; }
+    header.page-head { padding: 36px 0 24px; }
+    nav.toc ol { columns: 1; }
+    .issue { padding: 18px 16px; }
+    .kv { grid-template-columns: 1fr; gap: 2px 0; }
+    .kv dt { margin-top: 8px; }
+    .wire-wrap { grid-template-columns: 1fr; }
+    .closing { padding: 20px 18px; }
+    h2.sec-title { font-size: 20px; }
+  }
+
+  /* ---------- 打印 ---------- */
+
+  @media print {
+    body { background: #fff; font-size: 11pt; }
+    .shell { max-width: none; padding: 0; }
+    nav.toc { break-inside: avoid; }
+    section { break-inside: auto; }
+    .issue, figure.wire-fig, .tbl-wrap { break-inside: avoid; }
+    details.fold { break-inside: avoid; }
+    details.fold > summary { background: transparent; }
+    details.fold:not([open]) .fold-body { display: block; }
+    a { color: #000; text-decoration: underline; }
+    footer.page-foot { break-before: avoid; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+<header class="page-head">
+  <div class="eyebrow">需求文档 · 待确认</div>
+  <h1>小作坊交互重构与桌面端适配</h1>
+  <p class="lede">
+    这份文档只做一件事：把小作坊现在「哪里不对劲」和「改成什么样」摊开讲清楚。
+    确认之后再动代码。六个交互问题里，有一个已经查到确切原因——不是图片坏了，是团过期了。
+  </p>
+  <div class="meta-row">
+    <span class="meta-chip">项目 <strong>米米宇宙 AI-little-phone</strong></span>
+    <span class="meta-chip">线上 <strong>mimicosmos.com</strong></span>
+    <span class="meta-chip">代码位置 <strong>public/mimi/mimi_university_new1/</strong></span>
+    <span class="meta-chip">文档版本 <strong>v1 · 待确认</strong></span>
+  </div>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <h2>目录</h2>
+  <ol>
+    <li><a href="#overview">一页看清改什么</a></li>
+    <li><a href="#desktop">桌面端：拆掉手机壳</a></li>
+    <li><a href="#ia">小作坊信息架构重排</a></li>
+    <li><a href="#issue-image">问题一：演示团图片不见了</a></li>
+    <li><a href="#issue-scroll">问题二：分类左栏固定 + 独立滚动</a></li>
+    <li><a href="#issue-search">问题三：按编号搜索物品</a></li>
+    <li><a href="#issue-related">问题四：制品下的同团制品</a></li>
+    <li><a href="#issue-fold">问题五：折叠代替全铺</a></li>
+    <li><a href="#issue-leader">问题六：团长设置表述</a></li>
+    <li><a href="#changelist">改动清单</a></li>
+    <li><a href="#confirm">需要你拍板的四件事</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<!-- ============ 一页看清 ============ -->
+
+<section id="overview">
+  <h2 class="sec-title"><span class="num">00</span>一页看清改什么</h2>
+  <p class="sec-sub">
+    七件事。两条是硬伤（现在就是坏的），三条是结构问题（能用但难用），两条是表述问题（信息没传达对）。
+  </p>
+
+  <div class="overview">
+    <div class="ov-card p0">
+      <span class="ov-tag">P0 硬伤</span>
+      <h3>演示团图片「消失」</h3>
+      <p>图片没坏。是演示团的结束日期停在 10 月 24 日，已过期 36 天，商品被过滤掉了，而团状态又没推进到「已完成」，所以连「已下架」区都不收——彻底蒸发。</p>
+    </div>
+
+    <div class="ov-card p0">
+      <span class="ov-tag">P0 硬伤</span>
+      <h3>电脑端被压成手机框</h3>
+      <p>1920 宽的屏幕上，整个应用只有 460px，两边全空。小作坊自己写了桌面铺满的样式，但外层容器把它压窄了，那些样式永远命中不到。</p>
+    </div>
+
+    <div class="ov-card p1">
+      <span class="ov-tag">P1 结构</span>
+      <h3>分类栏不是独立滚动</h3>
+      <p>现在是整页一个滚动条，左栏靠 sticky 粘着。滚右边时左边虽然粘住了，但整体还是一个流——你想要的「各滚各的」现在做不到。</p>
+    </div>
+
+    <div class="ov-card p1">
+      <span class="ov-tag">P1 结构</span>
+      <h3>信息一股脑全摆出来</h3>
+      <p>分类树默认全收起、团标签横排铺开、制品网格无限延长、团长后台六个按钮并排。第一眼看到的东西太多，反而找不到重点。</p>
+    </div>
+
+    <div class="ov-card p1">
+      <span class="ov-tag">P1 功能</span>
+      <h3>管理员不能按编号找东西</h3>
+      <p>编号系统是有的（<code>WS-10001</code> 这种），按编号查找的函数也写好了，但只用在「配置轮播」一个地方，全局搜不到。</p>
+    </div>
+
+    <div class="ov-card p2">
+      <span class="ov-tag">P2 功能</span>
+      <h3>同团制品藏在详情最底下</h3>
+      <p>功能存在，但只在点开制品后的弹窗底部横排一行，列表页完全看不到。而且同团商品被过滤时，根本进不去详情。</p>
+    </div>
+
+    <div class="ov-card p2">
+      <span class="ov-tag">P2 表述</span>
+      <h3>团长后台按钮看不懂</h3>
+      <p>「改状态」「改周期」「开下一轮」「标记流团」并排放，看不出区别，也不知道点了会发生什么。流团是不可逆的，跟其他按钮长得一样。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 桌面端 ============ -->
+
+<section id="desktop">
+  <h2 class="sec-title"><span class="num">01</span>桌面端：拆掉手机壳</h2>
+  <p class="sec-sub">
+    你要的是「不要做成手机框，弄大一点」。这句话拆开是两件事：去掉手机外形，以及让内容真的用满屏幕。
+  </p>
+
+  <div class="wire-wrap">
+    <figure class="wire-fig">
+      <div class="wire-label"><span>现在</span><span class="tag-now">460px 居中</span></div>
+      <div class="wdesk" style="min-height:230px;">
+        <div class="wbox ghost" style="flex:1; display:flex; align-items:center; justify-content:center; padding:0;">
+          <div class="wphone" style="width:100%;">
+            <div class="wbox small">顶部状态栏</div>
+            <div class="wbox small solid">内容区</div>
+            <div class="wbox small solid">内容区</div>
+            <div class="wbox small">底部 tab</div>
+          </div>
+        </div>
+        <div class="wbox ghost small">1920px 屏幕上两侧全部空着</div>
+      </div>
+      <figcaption><b>问题：</b>手机壳造型 <code>max-width:460px</code> + 10px 黑色边框 + 44px 圆角。宽屏上只用了 24% 的宽度，而且是「假装在手机上」。</figcaption>
+    </figure>
+
+    <figure class="wire-fig">
+      <div class="wire-label"><span>目标</span><span class="tag-goal">满屏三段式</span></div>
+      <div class="wdesk" style="min-height:230px;">
+        <div class="wrow" style="flex:1;">
+          <div class="wbox accent" style="flex:0 0 26%; display:flex; flex-direction:column; justify-content:center; gap:4px;">
+            <span>侧边导航</span>
+            <span style="font-size:10px; font-weight:400;">首页 / 小作坊 / 我的</span>
+          </div>
+          <div style="flex:1; display:flex; flex-direction:column; gap:6px;">
+            <div class="wbox small">顶栏：搜索 · 通知 · 头像</div>
+            <div class="wbox solid" style="flex:1; display:flex; align-items:center; justify-content:center;">主内容区（自适应）</div>
+          </div>
+        </div>
+      </div>
+      <figcaption><b>目标：</b>桌面端变成正常网页应用——左侧竖排导航，右侧内容区随窗口伸缩。平板保留卡片感但撑满，手机端体验一个字不动。</figcaption>
+    </figure>
+  </div>
+
+  <h3 class="sub-title">三段式断点方案</h3>
+
+  <div class="tbl-wrap">
+    <table>
+      <caption>宽度断点与对应布局，手机端保持现有体验不变</caption>
+      <thead>
+        <tr>
+          <th scope="col">断点</th>
+          <th scope="col">设备</th>
+          <th scope="col">布局</th>
+          <th scope="col">具体尺寸</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>&lt; 768px</code></td>
+          <td>手机</td>
+          <td>全屏单列（现状不动）</td>
+          <td>100% 宽高，无圆角，底部 tab 导航</td>
+        </tr>
+        <tr>
+          <td><code>768 – 1023px</code></td>
+          <td>平板</td>
+          <td>满屏卡片</td>
+          <td>左右各留 24px 边距，圆角 20px，轻投影，无黑边框</td>
+        </tr>
+        <tr>
+          <td><code>≥ 1024px</code></td>
+          <td>桌面</td>
+          <td>满屏应用壳</td>
+          <td>100% 宽高，无圆角无边框，左侧 240px 竖导航</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout note">
+    <span class="co-label">为什么改了外层就够了</span>
+    <p>
+      小作坊是 iframe，它自己的 CSS 里已经写好了 <code>@media (min-width: 769px)</code> 的铺满规则（侧栏 176px、网格 <code>auto-fill minmax(180px, 1fr)</code>）。
+      问题是外层容器把它压到 460px，iframe 内部永远认为自己在手机上。所以只要把外层的手机壳规则换掉，小作坊会自己铺开——不用重写它的布局。
+    </p>
+  </div>
+
+  <h3 class="sub-title">桌面端要顺手处理的两件事</h3>
+  <ul class="clean">
+    <li><b>底部 tab 移到左边。</b>手机底部 4 个 tab（首页 / 小作坊 / 消息 / 我的）在桌面横排铺在底部很奇怪，改成左侧竖排，图标 + 文字。</li>
+    <li><b>隐藏手机专属元素。</b>状态栏时间、Home 指示条、刘海装饰这些在桌面全部隐藏——现在写了 <code>display:none</code>，但只在手机壳方案里生效，拆壳后要重新挂到桌面断点上。</li>
+  </ul>
+</section>
+
+<!-- ============ 信息架构 ============ -->
+
+<section id="ia">
+  <h2 class="sec-title"><span class="num">02</span>小作坊信息架构重排</h2>
+  <p class="sec-sub">
+    你要「分类始终放左边侧拉栏，滑动右侧不影响左侧，滑动左侧不影响右侧」。这需要把「一个长页面」改成「两个独立滚动区」。
+  </p>
+
+  <div class="wire-wrap">
+    <figure class="wire-fig">
+      <div class="wire-label"><span>现在</span><span class="tag-now">整页一个滚动条</span></div>
+      <div class="wire" style="min-height:240px;">
+        <div class="wbox small">轮播 banner（260px 高）</div>
+        <div class="wrow" style="flex:1;">
+          <div class="wcol-side" style="display:flex; flex-direction:column; gap:6px;">
+            <div class="wbox small solid">分类标题</div>
+            <div class="wbox small">▸ 娃娃</div>
+            <div class="wbox small">▸ 饰品</div>
+            <div class="wbox small">▸ 挂件</div>
+            <div class="wbox small ghost" style="margin-top:auto;">按钮 × 7</div>
+          </div>
+          <div style="flex:1; display:flex; flex-direction:column; gap:6px;">
+            <div class="wbox small">逛团 / 排行榜</div>
+            <div class="wbox small">团标签 横排 →</div>
+            <div class="wgrid">
+              <div class="wbox small">制品</div>
+              <div class="wbox small">制品</div>
+              <div class="wbox small">制品</div>
+              <div class="wbox small">制品</div>
+              <div class="wbox small">制品</div>
+              <div class="wbox small">制品</div>
+            </div>
+          </div>
+        </div>
+        <div class="scroll-hint">↑ 全页共用一个滚动条</div>
+      </div>
+      <figcaption><b>问题：</b>左栏 <code>position: sticky</code> 只是「粘住」，不是「独立」。滚到底部时两栏一起停，分类栏放不下就整页拉长。</figcaption>
+    </figure>
+
+    <figure class="wire-fig">
+      <div class="wire-label"><span>目标</span><span class="tag-goal">双栏各滚各的</span></div>
+      <div class="wire" style="min-height:240px;">
+        <div class="wbox small solid">顶栏：编号搜索框</div>
+        <div class="wrow" style="flex:1; min-height:0;">
+          <div class="wcol-side" style="display:flex; flex-direction:column; gap:5px; border-right:1px dashed #c2d1c8; padding-right:7px;">
+            <div class="wbox small accent">分类（固定）</div>
+            <div class="wbox small">▾ 娃娃</div>
+            <div class="wbox small" style="margin-left:10px;">10cm娃</div>
+            <div class="wbox small" style="margin-left:10px;">15cm娃</div>
+            <div class="wbox small">▸ 饰品</div>
+            <div class="wbox small">▸ 挂件</div>
+            <div class="scroll-hint">↕ 左栏滚动</div>
+            <div class="wbox small ghost" style="margin-top:auto;">团长申请 / 我的想要 / 我要上架</div>
+          </div>
+          <div style="flex:1; display:flex; flex-direction:column; gap:5px; min-width:0;">
+            <div class="wbox small">▾ 团A · 打样中 · 还剩 12 天 · 3 件</div>
+            <div class="wgrid two" style="padding-left:8px;">
+              <div class="wbox small">制品</div>
+              <div class="wbox small">制品</div>
+            </div>
+            <div class="wbox small">▸ 团B · 大货中 · 还剩 20 天 · 5 件</div>
+            <div class="wbox small">▸ 团C · 宣传中 · 还剩 5 天 · 2 件</div>
+            <div class="scroll-hint">↕ 右栏滚动</div>
+          </div>
+        </div>
+      </div>
+      <figcaption><b>目标：</b>页面本身不滚，左栏和右栏各自 <code>overflow-y: auto</code>。左栏固定在 220px，右栏吃掉剩余宽度。滚右边时左边纹丝不动。</figcaption>
+    </figure>
+  </div>
+
+  <h3 class="sub-title">实现要点（一句话版）</h3>
+  <div class="tbl-wrap">
+    <table>
+      <caption>布局改造涉及的 CSS 属性变化</caption>
+      <thead>
+        <tr>
+          <th scope="col">元素</th>
+          <th scope="col">现在</th>
+          <th scope="col">改成</th>
+          <th scope="col">为什么</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>.ws-page</code></td>
+          <td><code>min-height: 100vh</code></td>
+          <td><code>height: 100vh</code> + <code>overflow: hidden</code></td>
+          <td>页面本身不许滚，滚动权交给两个子栏</td>
+        </tr>
+        <tr>
+          <td><code>.ws-layout</code></td>
+          <td><code>grid</code> + <code>align-items: start</code></td>
+          <td><code>grid</code> + <code>min-height: 0</code> + <code>flex: 1</code></td>
+          <td><code>min-height:0</code> 是让 grid 子项能内部滚动的关键，不加就会撑破</td>
+        </tr>
+        <tr>
+          <td><code>.ws-cat-side</code></td>
+          <td><code>position: sticky</code> + <code>top: 16px</code></td>
+          <td><code>height: 100%</code> + <code>overflow-y: auto</code></td>
+          <td>从「粘住」变成「自己的滚动容器」</td>
+        </tr>
+        <tr>
+          <td><code>.ws-main-col</code></td>
+          <td><code>min-width: 0</code></td>
+          <td>加 <code>height: 100%</code> + <code>overflow-y: auto</code></td>
+          <td>右栏独立滚动</td>
+        </tr>
+        <tr>
+          <td>侧栏宽度</td>
+          <td>176px</td>
+          <td>220px（桌面） / 176px（平板） / 单列（手机）</td>
+          <td>分类名 + 小类缩进需要更多横向空间</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout plan">
+    <span class="co-label">手机端不受影响</span>
+    <p>
+      手机断点（<code>max-width: 768px</code>）保持现在的单列布局：分类栏变成横向滚动的分类条，页面正常整页滚。双栏独立滚动只在 ≥769px 生效。
+    </p>
+  </div>
+</section>
+
+<!-- ============ 问题一 ============ -->
+
+<section id="issue-image">
+  <h2 class="sec-title"><span class="num">03</span>问题一：演示团图片不见了</h2>
+
+  <article class="issue">
+    <div class="issue-head">
+      <span class="pill p0">P0</span>
+      <h3>不是图片坏了，是团过期了</h3>
+    </div>
+    <div class="issue-meta">已定位 · 可直接修</div>
+
+    <div class="callout find">
+      <span class="co-label">真正原因</span>
+      <p>
+        「演示团·米米好物」的结束日期是 <b>2026-10-24</b>，今天 11 月 29 日，<b>已经过期 36 天</b>。
+        商品列表的过滤逻辑里有一条：团结束时间一过，商品就不显示。
+        而「已下架」区块只收状态是「已完成」或「流团」的团——这个团的状态还停在「打样中」，两头都不收，商品就彻底消失了。
+      </p>
+    </div>
+
+    <h4 class="mini-title">证据链</h4>
+    <div class="tbl-wrap">
+      <table>
+        <caption>数据库实际数据与代码判断的对照</caption>
+        <thead>
+          <tr>
+            <th scope="col">检查项</th>
+            <th scope="col">实际情况</th>
+            <th scope="col">结论</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>商品图片地址</td>
+            <td><code>.../public-uploads/product/.../1795853897064_hunkye.jpg</code></td>
+            <td>存在</td>
+          </tr>
+          <tr>
+            <td>图片能否打开</td>
+            <td>HTTP 200，image/jpeg，33,603 字节</td>
+            <td class="risk-lo">完全正常</td>
+          </tr>
+          <tr>
+            <td>商品状态</td>
+            <td>3 件都是 <code>active</code>（在售）</td>
+            <td>正常</td>
+          </tr>
+          <tr>
+            <td>所属团结束时间</td>
+            <td><code>2026-10-24T08:52:38Z</code></td>
+            <td class="risk-hi">过期 36 天</td>
+          </tr>
+          <tr>
+            <td>所属团状态</td>
+            <td><code>sample</code>（打样中）</td>
+            <td class="risk-hi">没推进到已完成</td>
+          </tr>
+          <tr>
+            <td>过滤逻辑</td>
+            <td>团结束时间 &lt; 当前时间 → 商品不显示</td>
+            <td class="risk-hi">被过滤</td>
+          </tr>
+          <tr>
+            <td>已下架区收录条件</td>
+            <td>只收 <code>done</code> / <code>cancelled</code></td>
+            <td class="risk-hi">不收</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h4 class="mini-title">为什么会出现这种「两头空」</h4>
+    <p>
+      团的状态是按周期自动推进的（宣传中 → 打样中 → 大货中 → 结团 → 发货中 → 已完成），
+      但「结束日期」是建团时算死的一个硬边界。两者没有联动：
+      日期到了，状态没到，就卡在中间。这次是打样中卡住，理论上任何阶段都可能卡。
+    </p>
+
+    <h4 class="mini-title">三个修法（建议全做，成本都很低）</h4>
+    <ol class="clean">
+      <li>
+        <b>状态自动收口。</b>团结束日期过了、状态却还在「占用中」的阶段，自动推到「已完成」。
+        这样它会正常落进「已下架」区，用户还能看到、还能点「想要重开」。
+      </li>
+      <li>
+        <b>过期不再静默隐藏。</b>就算状态没推进，只要日期过了，商品也应该出现在「已下架」区，而不是从两处都消失。
+        宁可显示「这团结束了」，也不能让人以为东西丢了。
+      </li>
+      <li>
+        <b>演示团自动续期。</b>「加载演示数据」时把结束日期设成「现在 + 30 天」，重复执行时自动往后延。
+        演示数据本来就该一直能用，不该放几天就过期。
+      </li>
+    </ol>
+
+    <div class="callout note">
+      <span class="co-label">顺带说一句</span>
+      <p>
+        现有演示团里那 3 件商品（「吃！」「9999」「我要拉粑粑」）是 9 月和 11 月陆续加的，图片都正常。
+        修好过滤逻辑后它们会重新出现——不需要重新上传。
+      </p>
+    </div>
+  </article>
+</section>
+
+<!-- ============ 问题二 ============ -->
+
+<section id="issue-scroll">
+  <h2 class="sec-title"><span class="num">04</span>问题二：分类左栏固定 + 独立滚动</h2>
+  <p class="sec-sub">
+    这条和第 02 节是同一件事的两面。放在这里是为了说清楚「滑动右侧不影响左侧」到底怎么做到。
+  </p>
+
+  <article class="issue">
+    <div class="issue-head">
+      <span class="pill p1">P1</span>
+      <h3>从「粘住」升级成「各滚各的」</h3>
+    </div>
+    <div class="issue-meta">CSS 改动 · 无需改 JS 逻辑</div>
+
+    <div class="kv">
+      <dt>现在</dt>
+      <dd>整页一个滚动条。左栏 <code>position: sticky; top: 16px</code>，视觉上粘住，但滚到底部两栏一起停，分类多了会把页面拉长。</dd>
+      <dt>目标</dt>
+      <dd>页面本身不滚。左栏 220px 固定，自己滚；右栏吃剩余宽度，自己滚。滚右边时左边完全静止。</dd>
+      <dt>手机端</dt>
+      <dd>不适用。手机改成横向分类条，页面正常整页滚。</dd>
+    </div>
+
+    <h4 class="mini-title">左栏内部怎么排</h4>
+    <div class="wire-wrap">
+      <figure class="wire-fig">
+        <div class="wire-label"><span>左栏结构</span><span class="tag-goal">固定 220px</span></div>
+        <div class="wire" style="min-height:250px; max-width:240px;">
+          <div class="wbox small accent">分类</div>
+          <div class="wbox small">全部分类</div>
+          <div class="wbox small solid">▾ 娃娃</div>
+          <div class="wbox small" style="margin-left:12px;">全部娃娃</div>
+          <div class="wbox small accent" style="margin-left:12px;">10cm娃 ← 选中</div>
+          <div class="wbox small" style="margin-left:12px;">15cm娃</div>
+          <div class="wbox small">▸ 饰品</div>
+          <div class="wbox small">▸ 挂件</div>
+          <div class="scroll-hint">↕ 只有这里滚</div>
+          <div class="wbox small ghost">─────</div>
+          <div class="wbox small">团长申请</div>
+          <div class="wbox small">我的想要</div>
+          <div class="wbox small accent">我要上架</div>
+        </div>
+        <figcaption><b>分区：</b>上面是可滚动的分类树，下面是一组固定按钮。按钮区不跟着滚，永远在底部。</figcaption>
+      </figure>
+
+      <figure class="wire-fig">
+        <div class="wire-label"><span>右栏结构</span><span class="tag-goal">自适应宽度</span></div>
+        <div class="wire" style="min-height:250px;">
+          <div class="wbox small">逛团 / 排行榜</div>
+          <div class="wbox small">▾ 演示团·米米好物 · 打样中 · 还剩 12 天 · 3 件</div>
+          <div class="wgrid two" style="padding-left:10px;">
+            <div class="wbox small">制品卡片</div>
+            <div class="wbox small">制品卡片</div>
+          </div>
+          <div class="wbox small">▸ 团B · 大货中 · 5 件</div>
+          <div class="wbox small">▸ 团C · 宣传中 · 2 件</div>
+          <div class="wbox small ghost">已下架（折叠）</div>
+          <div class="scroll-hint">↕ 只有这里滚</div>
+        </div>
+        <figcaption><b>结构：</b>团改成折叠分组，每组标题带状态和件数。默认只展开第一个，其余收起。</figcaption>
+      </figure>
+    </div>
+
+    <div class="callout plan">
+      <span class="co-label">按钮区不滚的好处</span>
+      <p>
+        「我要上架」「团长申请」这些是操作入口，不该因为分类树长就滚出视野。
+        现在它们用 <code>margin-top: auto</code> 推到底部，但整页滚动时照样会滚走。改成左栏内部固定底部之后就一直在。
+      </p>
+    </div>
+  </article>
+</section>
+
+<!-- ============ 问题三 ============ -->
+
+<section id="issue-search">
+  <h2 class="sec-title"><span class="num">05</span>问题三：按编号搜索物品</h2>
+  <p class="sec-sub">
+    编号系统早就有了，查找函数也写好了，就差一个入口。
+  </p>
+
+  <article class="issue">
+    <div class="issue-head">
+      <span class="pill p1">P1</span>
+      <h3>顶栏加一个编号搜索框</h3>
+    </div>
+    <div class="issue-meta">复用现有函数 · 改动量小</div>
+
+    <h4 class="mini-title">现在的情况</h4>
+    <div class="kv">
+      <dt>编号格式</dt>
+      <dd><code>WS-10001</code>、<code>WS-10002</code>，后端自动分配，建制品时弹窗告诉团长</dd>
+      <dt>谁能看到</dt>
+      <dd>只有管理员和团长。普通用户看到的卡片上不显示编号</dd>
+      <dt>查找函数</dt>
+      <dd>已经有了，输入 <code>10001</code> 或 <code>WS-10001</code> 都能认，但只在「配置精品推荐」里能用</dd>
+      <dt>缺什么</dt>
+      <dd>缺一个能随时用的搜索入口</dd>
+    </div>
+
+    <h4 class="mini-title">设计</h4>
+    <div class="wire-wrap">
+      <figure class="wire-fig">
+        <div class="wire-label"><span>顶栏搜索</span><span class="tag-goal">常驻</span></div>
+        <div class="wire" style="min-height:130px;">
+          <div class="wrow">
+            <div class="wbox" style="flex:1; text-align:left;">🔍 输入编号查找，如 10001</div>
+            <div class="wbox accent wfix" style="flex:0 0 60px;">查找</div>
+          </div>
+          <div class="wbox small ghost" style="text-align:left;">按回车也能查</div>
+          <div class="wbox small" style="text-align:left; background:#fff;">
+            <b>找到：</b>WS-10001 · 手工玉米挂件<br>
+            <span style="font-size:10.5px; color:#7b8d82;">演示团·米米好物 · 饰品 / 挂件 · 在售</span>
+          </div>
+        </div>
+        <figcaption><b>命中时：</b>直接弹出制品详情，不用先找到它在哪个团。</figcaption>
+      </figure>
+
+      <figure class="wire-fig">
+        <div class="wire-label"><span>异常状态</span><span class="tag-goal">要说清楚</span></div>
+        <div class="wire" style="min-height:130px;">
+          <div class="wbox small bad" style="text-align:left;">
+            <b>没找到编号 10009</b><br>
+            <span style="font-size:10.5px;">确认一下是不是少打了一位。编号是 5 位数字，前面可以带 WS-。</span>
+          </div>
+          <div class="wbox small ghost" style="text-align:left;">输入空 → 搜索框恢复默认，不报错</div>
+          <div class="wbox small ghost" style="text-align:left;">输入非数字 → 提示「编号是数字」</div>
+          <div class="wbox small ghost" style="text-align:left;">无权限 → 搜索框不显示</div>
+        </div>
+        <figcaption><b>失败时：</b>说明发生了什么、怎么改，不要只弹一个「未找到」。</figcaption>
+      </figure>
+    </div>
+
+    <h4 class="mini-title">几个细节</h4>
+    <ul class="clean">
+      <li><b>权限跟着现有规则走。</b>只有管理员和团长能看到搜索框，跟「谁能看到编号」保持一致，不另开一套判断。</li>
+      <li><b>搜的是全量商品，不受当前分类筛选影响。</b>否则用户在「娃娃」分类下搜一个「饰品」的编号会找不到，以为是 bug。</li>
+      <li><b>也能搜团名。</b>顺手的事——同一个输入框，输数字查编号，输文字查团名。</li>
+      <li><b>已下架、待审核的也能搜到。</b>管理员找东西往往就是找这些。</li>
+    </ul>
+  </article>
+</section>
+
+<!-- ============ 问题四 ============ -->
+
+<section id="issue-related">
+  <h2 class="sec-title"><span class="num">06</span>问题四：制品下的同团制品</h2>
+  <p class="sec-sub">
+    功能其实已经做了，但位置太深，而且被问题一牵连——商品都看不见，自然也进不去详情。
+  </p>
+
+  <article class="issue">
+    <div class="issue-head">
+      <span class="pill p2">P2</span>
+      <h3>从「详情最底下一行」提到「一眼能看到」</h3>
+    </div>
+    <div class="issue-meta">功能已存在 · 加强露出</div>
+
+    <h4 class="mini-title">现在是什么样</h4>
+    <p>
+      点开制品 → 弹窗底部有一块「同团制品」，横向排几张小图。功能是对的，问题是：
+    </p>
+    <ul class="clean">
+      <li>只在详情弹窗里，列表页完全看不出「这个制品属于一个有 5 件东西的团」。</li>
+      <li>位置在最底下，要滚过描述、问答、联系方式才看得到。</li>
+      <li>没有说明这团一共几件、还有几件没看。</li>
+    </ul>
+
+    <h4 class="mini-title">改成两层露出</h4>
+    <div class="wire-wrap">
+      <figure class="wire-fig">
+        <div class="wire-label"><span>第一层：列表卡片</span><span class="tag-goal">一眼知道</span></div>
+        <div class="wire" style="min-height:200px; max-width:210px;">
+          <div class="wbox small" style="text-align:left; background:#fff; padding:8px;">
+            <div style="background:#e8eef0; height:52px; border-radius:4px; margin-bottom:5px;"></div>
+            <b style="font-size:11px;">手工玉米挂件</b><br>
+            <span style="font-size:10px; color:#7b8d82;">饰品 · 挂件</span><br>
+            <span style="font-size:10px; color:#2f7d4f; background:#e6f2ea; padding:1px 5px; border-radius:3px;">打样中</span>
+            <div style="font-size:10px; color:#53665c; margin-top:5px; border-top:1px dashed #dde5df; padding-top:4px;">
+              同团还有 2 件 →
+            </div>
+          </div>
+        </div>
+        <figcaption><b>卡片底部：</b>一行小字「同团还有 N 件」，点进去就是详情。</figcaption>
+      </figure>
+
+      <figure class="wire-fig">
+        <div class="wire-label"><span>第二层：详情弹窗</span><span class="tag-goal">提到上半部</span></div>
+        <div class="wire" style="min-height:200px;">
+          <div class="wbox small" style="text-align:left; background:#fff; padding:8px;">
+            <b style="font-size:11px;">手工玉米挂件</b>
+            <div style="background:#e8eef0; height:44px; border-radius:4px; margin:5px 0;"></div>
+            <div style="font-size:10px; color:#7b8d82; margin-bottom:5px;">所属团：演示团·米米好物 · 编号 WS-10001</div>
+            <div style="border-top:1px dashed #dde5df; padding-top:5px;">
+              <b style="font-size:10.5px;">这个团还有 2 件</b>
+              <div style="display:flex; gap:4px; margin-top:4px;">
+                <div style="flex:1; background:#edf3ef; border-radius:4px; height:34px;"></div>
+                <div style="flex:1; background:#edf3ef; border-radius:4px; height:34px;"></div>
+              </div>
+            </div>
+            <div class="wbox small ghost" style="margin-top:6px; font-size:10px;">描述 / 问答 / 联系方式</div>
+          </div>
+        </div>
+        <figcaption><b>详情里：</b>「同团制品」从最底部移到图片下面、描述上面。点任意一件，原地切换详情，不关闭弹窗。</figcaption>
+      </figure>
+    </div>
+
+    <div class="callout plan">
+      <span class="co-label">原地切换</span>
+      <p>
+        现在点同团制品会重新走一遍「打开详情」，弹窗闪一下。改成原地替换内容，视觉上不中断——像翻卡片一样。
+      </p>
+    </div>
+  </article>
+</section>
+
+<!-- ============ 问题五 ============ -->
+
+<section id="issue-fold">
+  <h2 class="sec-title"><span class="num">07</span>问题五：折叠代替全铺</h2>
+  <p class="sec-sub">
+    你说「多放一点展开关闭的东西，不要一股脑全摆出来」。这条不是加功能，是重新分配「第一眼看到什么」。
+  </p>
+
+  <article class="issue">
+    <div class="issue-head">
+      <span class="pill p1">P1</span>
+      <h3>定一条规则：首屏只给一层</h3>
+    </div>
+    <div class="issue-meta">贯穿全站 · 影响观感最大</div>
+
+    <div class="callout plan">
+      <span class="co-label">规则</span>
+      <p>
+        每个区域默认只展示<b>最上面一层</b>：团只显示标题行（团名 + 状态 + 剩余天数 + 件数），分类只展开有内容的那个，制品卡片只给图 + 名 + 状态。
+        第二层信息（制品列表、小类、描述、问答）全部靠点击展开。
+      </p>
+    </div>
+
+    <h4 class="mini-title">逐个区域怎么折</h4>
+    <div class="tbl-wrap">
+      <table>
+        <caption>折叠策略：现状、改法、默认状态</caption>
+        <thead>
+          <tr>
+            <th scope="col">区域</th>
+            <th scope="col">现在</th>
+            <th scope="col">改成</th>
+            <th scope="col">默认</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>轮播 banner</td>
+            <td>固定 260px，一直占着</td>
+            <td>可收起，滚动后自动缩成一条</td>
+            <td>展开</td>
+          </tr>
+          <tr>
+            <td>团列表</td>
+            <td>横排标签，15 个团会溢出</td>
+            <td>纵向折叠分组，每组标题一行</td>
+            <td>只展开第一个</td>
+          </tr>
+          <tr>
+            <td>分类树</td>
+            <td>有折叠，但全部收起</td>
+            <td>保留折叠，默认展开第一个有商品的分类</td>
+            <td>展开第一个</td>
+          </tr>
+          <tr>
+            <td>制品卡片</td>
+            <td>图 + 名 + 分类 + 状态 + 编号 + 想要数</td>
+            <td>图 + 名 + 状态。分类和编号收进详情</td>
+            <td>精简</td>
+          </tr>
+          <tr>
+            <td>已下架区</td>
+            <td>已有折叠，默认收起</td>
+            <td>保持，标题加件数</td>
+            <td>收起 ✓</td>
+          </tr>
+          <tr>
+            <td>团长后台制品清单</td>
+            <td>超过 2 件时用折叠，但默认全展开</td>
+            <td>按分组折叠，全部默认收起</td>
+            <td>全部收起</td>
+          </tr>
+          <tr>
+            <td>管理后台各区块</td>
+            <td>7 个区块平铺，一屏塞不下</td>
+            <td>改成折叠面板，标题带待办数</td>
+            <td>全部收起</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h4 class="mini-title">团分组长什么样</h4>
+    <div class="wire-wrap">
+      <figure class="wire-fig">
+        <div class="wire-label"><span>折叠态</span><span class="tag-goal">一行一个团</span></div>
+        <div class="wire" style="min-height:180px;">
+          <div class="wbox small" style="text-align:left; display:flex; justify-content:space-between; gap:8px; background:#fff;">
+            <span><b>▾ 演示团·米米好物</b><br><span style="font-size:10px; color:#7b8d82;">打样中 · 还剩 12 天</span></span>
+            <span style="font-size:10px; color:#53665c; white-space:nowrap;">3 件</span>
+          </div>
+          <div class="wbox small" style="text-align:left; display:flex; justify-content:space-between; background:#fafcfb;">
+            <span><b>▸ 团B · 校园文创</b><br><span style="font-size:10px; color:#7b8d82;">大货中 · 还剩 20 天</span></span>
+            <span style="font-size:10px;">5 件</span>
+          </div>
+          <div class="wbox small" style="text-align:left; display:flex; justify-content:space-between; background:#fafcfb;">
+            <span><b>▸ 团C · 冬季挂件</b><br><span style="font-size:10px; color:#7b8d82;">宣传中 · 还剩 5 天</span></span>
+            <span style="font-size:10px;">2 件</span>
+          </div>
+        </div>
+        <figcaption><b>收起时：</b>一行说清「哪个团、什么阶段、还剩几天、几件东西」。扫一眼就知道该点哪个。</figcaption>
+      </figure>
+
+      <figure class="wire-fig">
+        <div class="wire-label"><span>展开态</span><span class="tag-goal">制品网格</span></div>
+        <div class="wire" style="min-height:180px;">
+          <div class="wbox small" style="text-align:left; background:#fff;">
+            <b>▾ 演示团·米米好物</b> <span style="font-size:10px; color:#7b8d82;">打样中 · 3 件</span>
+          </div>
+          <div class="wgrid" style="padding-left:8px;">
+            <div class="wbox small" style="padding:5px;"><div style="background:#e8eef0; height:28px; border-radius:3px; margin-bottom:3px;"></div><span style="font-size:9.5px;">挂件</span></div>
+            <div class="wbox small" style="padding:5px;"><div style="background:#e8eef0; height:28px; border-radius:3px; margin-bottom:3px;"></div><span style="font-size:9.5px;">徽章</span></div>
+            <div class="wbox small" style="padding:5px;"><div style="background:#e8eef0; height:28px; border-radius:3px; margin-bottom:3px;"></div><span style="font-size:9.5px;">娃娃</span></div>
+          </div>
+        </div>
+        <figcaption><b>展开时：</b>网格随容器宽度自适应，桌面一行 3–5 个，平板 2–3 个，手机 2 个。</figcaption>
+      </figure>
+    </div>
+
+    <div class="callout note">
+      <span class="co-label">折叠状态要不要记住</span>
+      <p>
+        建议记住。用户展开「团B」看了几张图，切到别的 tab 再回来，不该又收起。
+        存本地就够了，不用进数据库。
+      </p>
+    </div>
+  </article>
+</section>
+
+<!-- ============ 问题六 ============ -->
+
+<section id="issue-leader">
+  <h2 class="sec-title"><span class="num">08</span>问题六：团长设置表述</h2>
+  <p class="sec-sub">
+    你说「团长对自己团的设置有点表述不清」。现在的按钮不是不能点，是点之前不知道会发生什么。
+  </p>
+
+  <article class="issue">
+    <div class="issue-head">
+      <span class="pill p2">P2</span>
+      <h3>六个按钮并排，看不出区别</h3>
+    </div>
+    <div class="issue-meta">文案 + 分组重排</div>
+
+    <h4 class="mini-title">现在的问题</h4>
+    <div class="tbl-wrap">
+      <table>
+        <caption>现有按钮与实际含义的落差</caption>
+        <thead>
+          <tr>
+            <th scope="col">按钮</th>
+            <th scope="col">实际做什么</th>
+            <th scope="col">团长看到的困惑</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>改状态</td>
+            <td>把团从当前阶段推到下一阶段</td>
+            <td>「改」是改成什么？能跳着改吗？</td>
+          </tr>
+          <tr>
+            <td>改周期</td>
+            <td>换快团/标准/长团，影响各阶段天数</td>
+            <td>和「改状态」什么区别？改完日期会变吗？</td>
+          </tr>
+          <tr>
+            <td>开下一轮</td>
+            <td>团结束后再开一轮，轮次 +1</td>
+            <td>什么时候能点？现在点了会怎样？</td>
+          </tr>
+          <tr>
+            <td>标记流团</td>
+            <td>整个团作废，不可逆</td>
+            <td>看起来跟别的按钮一样，误点怎么办</td>
+          </tr>
+          <tr>
+            <td>看重开意愿</td>
+            <td>看有多少人想重开这个团</td>
+            <td>还算清楚</td>
+          </tr>
+          <tr>
+            <td>标签按钮组</td>
+            <td>给团打「现货」「限量」等标记</td>
+            <td>看不出哪些已生效</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h4 class="mini-title">改成三组 + 一句话说明</h4>
+    <div class="wire-wrap">
+      <figure class="wire-fig">
+        <div class="wire-label"><span>现在的排布</span><span class="tag-now">六个并排</span></div>
+        <div class="wire" style="min-height:190px;">
+          <div class="wbox small" style="text-align:left;"><b>演示团·米米好物</b> <span style="font-size:10px;">打样中</span></div>
+          <div class="wrow" style="flex-wrap:wrap;">
+            <div class="wbox small">改状态</div>
+            <div class="wbox small">改周期</div>
+            <div class="wbox small">开下一轮</div>
+          </div>
+          <div class="wrow" style="flex-wrap:wrap;">
+            <div class="wbox small bad">标记流团</div>
+            <div class="wbox small">看重开意愿</div>
+          </div>
+          <div class="wbox small ghost">标签：现货 / 限量 / 补款中 / 售后中</div>
+        </div>
+        <figcaption><b>问题：</b>不可逆的「流团」和日常操作长得一样，没有分组，没有说明。</figcaption>
+      </figure>
+
+      <figure class="wire-fig">
+        <div class="wire-label"><span>改成三组</span><span class="tag-goal">按后果分组</span></div>
+        <div class="wire" style="min-height:190px;">
+          <div class="wbox small" style="text-align:left; background:#fff;">
+            <b>演示团·米米好物</b><br>
+            <span style="font-size:10px; color:#2f7d4f;">现在：打样中 · 还剩 12 天 · 下一步是「大货中」</span>
+          </div>
+          <div class="wbox small" style="text-align:left; background:#f9fbfa;">
+            <span style="font-size:9.5px; color:#8a9a91; letter-spacing:.05em;">日常</span><br>
+            <span style="font-size:10.5px;">+ 加制品</span>
+          </div>
+          <div class="wbox small" style="text-align:left; background:#f9fbfa;">
+            <span style="font-size:9.5px; color:#8a9a91; letter-spacing:.05em;">推进</span><br>
+            <span style="font-size:10.5px;">推进到大货中 →</span><br>
+            <span style="font-size:9.5px; color:#8a9a91;">提前进入下一阶段，日期会重算</span>
+          </div>
+          <div class="wbox small bad" style="text-align:left;">
+            <span style="font-size:9.5px; letter-spacing:.05em;">危险</span><br>
+            <span style="font-size:10.5px;">标记为流团</span><br>
+            <span style="font-size:9.5px;">团作废，不可撤销，需二次确认</span>
+          </div>
+        </div>
+        <figcaption><b>目标：</b>按「会发生什么」分组。每个按钮带一句说明，危险的单独一栏加红。</figcaption>
+      </figure>
+    </div>
+
+    <h4 class="mini-title">具体文案怎么改</h4>
+    <div class="tbl-wrap">
+      <table>
+        <caption>按钮文案与说明对照</caption>
+        <thead>
+          <tr>
+            <th scope="col">原按钮</th>
+            <th scope="col">改成</th>
+            <th scope="col">下面那行小字</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>改状态</td>
+            <td>推进到「大货中」→</td>
+            <td>提前进入下一阶段，剩余天数按周期重算</td>
+          </tr>
+          <tr>
+            <td>改周期</td>
+            <td>调整周期</td>
+            <td>换成快团 25 天 / 标准 42 天 / 长团 70 天，会改变各阶段长度</td>
+          </tr>
+          <tr>
+            <td>开下一轮</td>
+            <td>开第 2 轮</td>
+            <td>这一轮结束后重新开团，老制品可以选择带过去</td>
+          </tr>
+          <tr>
+            <td>标记流团</td>
+            <td>标记为流团</td>
+            <td>整团作废，不能撤销。团里的制品会一起下架</td>
+          </tr>
+          <tr>
+            <td>看重开意愿</td>
+            <td>N 人想重开</td>
+            <td>点开看具体是谁、什么时候点的</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h4 class="mini-title">还有两处表述要补</h4>
+    <ul class="clean">
+      <li>
+        <b>阶段进度条加文字。</b>现在是一排彩色小方块，鼠标悬停才有提示。改成下面直接写「宣传中 7 天 · 打样中 10 天 · 大货中 15 天……」，当前阶段高亮。
+      </li>
+      <li>
+        <b>标签按钮要能看出已生效。</b>现在生效的标签只是颜色变了一点。改成勾选样式：<code>✓ 现货</code>，未生效的不带勾。
+      </li>
+    </ul>
+  </article>
+</section>
+
+<!-- ============ 改动清单 ============ -->
+
+<section id="changelist">
+  <h2 class="sec-title"><span class="num">09</span>改动清单</h2>
+  <p class="sec-sub">
+    按文件列，方便确认工作量。所有改动都在现有文件里，不新建模块、不引新依赖。
+  </p>
+
+  <div class="tbl-wrap">
+    <table>
+      <caption>文件级改动与风险等级</caption>
+      <thead>
+        <tr>
+          <th scope="col">文件</th>
+          <th scope="col">改什么</th>
+          <th scope="col">风险</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>src/app/globals.css</code></td>
+          <td>删掉 768/1024 的手机壳规则，换成三段式（手机全屏 / 平板满屏卡片 / 桌面应用壳 + 左侧竖导航）</td>
+          <td class="risk-lo">低</td>
+        </tr>
+        <tr>
+          <td><code>public/mimi/mimi_university_new1/css/workshop.css</code></td>
+          <td>
+            <code>.ws-page</code> 改固定高 + 隐藏溢出；<code>.ws-layout</code> 加 <code>min-height:0</code>；
+            <code>.ws-cat-side</code> 从 sticky 改独立滚动；<code>.ws-main-col</code> 加独立滚动；侧栏 220px；
+            新增团分组折叠样式；新增搜索框样式
+          </td>
+          <td class="risk-mid">中</td>
+        </tr>
+        <tr>
+          <td><code>public/mimi/mimi_university_new1/index.html</code></td>
+          <td>
+            顶栏加编号搜索框；团标签区换成折叠分组容器；轮播加收起按钮；
+            管理后台 7 个区块包成折叠面板；版本号 <code>v=11</code> → <code>v=12</code>
+          </td>
+          <td class="risk-lo">低</td>
+        </tr>
+        <tr>
+          <td><code>public/mimi/mimi_university_new1/js/workshop.js</code></td>
+          <td>
+            新增按编号/团名搜索；新增团分组折叠渲染（替代横排标签）；
+            修 <code>wsVisibleProducts</code> 的过期逻辑；修 <code>wsAutoAdvanceGroup</code> 补状态收口；
+            演示团 seed 改成自动续期；<code>wsRenderLeaderPanel</code> 按钮分组 + 文案；
+            制品卡片加「同团还有 N 件」；详情里同团制品上移 + 原地切换
+          </td>
+          <td class="risk-mid">中</td>
+        </tr>
+        <tr>
+          <td>数据库 <code>workshop_groups</code></td>
+          <td>演示团 <code>end_at</code> 从 2026-10-24 改成当前 + 30 天（一次性修数据）</td>
+          <td class="risk-lo">低</td>
+        </tr>
+        <tr>
+          <td>后端 API</td>
+          <td>不需要改。现有接口已经返回全部需要的字段</td>
+          <td class="risk-lo">无</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <details class="fold">
+    <summary>建议的实施顺序</summary>
+    <div class="fold-body">
+      <ol class="clean">
+        <li><b>先修问题一。</b>这是唯一的「现在就是坏的」——演示团商品重新出现后，其他改动的效果才看得出来。</li>
+        <li><b>再改桌面端布局。</b>拆掉手机壳，确认小作坊能自己铺满。这一步能立刻看到「变大了」。</li>
+        <li><b>然后做双栏独立滚动。</b>依赖上一步的满屏布局，顺序不能反。</li>
+        <li><b>接着做折叠化。</b>团分组、分类默认展开、后台面板折叠——这条改动面最广，放中间。</li>
+        <li><b>最后补功能细节。</b>编号搜索、同团制品露出、团长按钮分组。都是独立的小改动，可以分批上。</li>
+      </ol>
+      <p style="margin-bottom:0;">
+        每一步做完都能单独部署验证，不用等全部做完。中间任何一步想改方向，前面的成果都还在。
+      </p>
+    </div>
+  </details>
+
+  <details class="fold">
+    <summary>不做什么（避免范围膨胀）</summary>
+    <div class="fold-body">
+      <ul class="clean">
+        <li><b>不重写小作坊。</b>它是纯 JS 静态页，能改就不重写。重写的收益远小于风险。</li>
+        <li><b>不动数据表结构。</b>现有 7 张表够用，加字段解决不了这次的问题。</li>
+        <li><b>不改上传链路。</b>图片上传走 Supabase Storage，链路是通的，这次的问题不在这里。</li>
+        <li><b>不做深色模式。</b>不在这次范围里。</li>
+        <li><b>不动排行榜逻辑。</b>排序规则和上榜条件保持现状。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<!-- ============ 待确认 ============ -->
+
+<section id="confirm">
+  <h2 class="sec-title"><span class="num">10</span>需要你拍板的四件事</h2>
+  <p class="sec-sub">
+    这四点会明显影响最终长相，定了我就照着做。
+  </p>
+
+  <article class="issue">
+    <ul class="checklist">
+      <li>
+        <b>桌面端左侧导航要放什么？</b><br>
+        <span style="color:var(--ink-2); font-size:14px;">
+          现在是手机底部 4 个 tab（首页 / 小作坊 / 消息 / 我的）。桌面竖排到左边，是照搬这 4 个，还是加上「个人主页」「设置」之类的？
+        </span>
+      </li>
+      <li>
+        <b>团列表用折叠分组，还是保留横排标签？</b><br>
+        <span style="color:var(--ink-2); font-size:14px;">
+          我建议折叠分组——15 个团横排会溢出，而且看不出每个团什么状态。但如果你更习惯横向滑动找团，也可以保留标签 + 只在下面折叠制品。
+        </span>
+      </li>
+      <li>
+        <b>编号搜索给谁用？</b><br>
+        <span style="color:var(--ink-2); font-size:14px;">
+          现在编号只有管理员和团长能看见。搜索框是跟着这个权限走（只给管理端），还是所有登录用户都能用？
+        </span>
+      </li>
+      <li>
+        <b>演示团怎么处理？</b><br>
+        <span style="color:var(--ink-2); font-size:14px;">
+          修数据把结束日期往后延（保留现有 3 件商品），还是清掉重来一套干净的演示数据？
+        </span>
+      </li>
+    </ul>
+  </article>
+
+  <div class="closing">
+    <h2>确认之后</h2>
+    <p>
+      你回一句「按这个来」或者指出要改的地方，我就按第 09 节的顺序动手。
+      第一步修演示团会最快见效——改完刷新页面，那 3 件商品就回来了。
+    </p>
+    <p style="margin-bottom:0;">
+      如果某条你觉得不必要，直接说砍掉，不用解释理由。
+    </p>
+  </div>
+</section>
+
+</main>
+
+<footer class="page-foot">
+  <p>
+    文档基于 2026-11-29 的代码与线上数据核查。涉及的关键位置：
+    小作坊前端 <code>public/mimi/mimi_university_new1/js/workshop.js</code>（2474 行）、
+    样式 <code>css/workshop.css</code>、
+    桌面适配 <code>src/app/globals.css</code>。
+    文中所有「现在」的描述均来自实际代码与数据库查询，不是推测。
+  </p>
+</footer>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+  try {
+    var links = document.querySelectorAll('nav.toc a[href^="#"]');
+    for (var i = 0; i < links.length; i++) {
+      links[i].addEventListener("click", function (e) {
+        var href = this.getAttribute("href");
+        if (!href || href === "#") return;
+        var target = document.getElementById(href.slice(1));
+        if (!target) return;
+        e.preventDefault();
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (history.replaceState) history.replaceState(null, "", href);
+      });
+    }
+  } catch (err) {
+    /* 导航失败时保留原生锚点跳转 */
+  }
+})();
+</script>
+
+</body>
+</html>

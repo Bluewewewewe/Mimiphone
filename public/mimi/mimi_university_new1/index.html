@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="css/schedule.css?v=10">
 <link rel="stylesheet" href="css/teacher.css?v=10">
 <link rel="stylesheet" href="css/extra.css?v=10">
-<link rel="stylesheet" href="css/workshop.css?v=11">
+<link rel="stylesheet" href="css/workshop.css?v=16">
 <style>
     /* 按钮被点击时的样式：绿色背景，白色文字，持续300ms（不影响登录页切换按钮） */
     .btn-active:not(.auth-tab) {
@@ -303,20 +303,28 @@
             </div>
         </section>
         <div class="ws-layout">
-            <aside class="ws-cat-side">
+            <aside class="ws-cat-side" id="wsCatSide">
+                <div class="ws-more-block">
+                    <button type="button" class="ws-more-toggle" id="wsMoreToggle" onclick="wsToggleMore()" aria-expanded="false" aria-controls="wsMoreList">
+                        <span>更多</span><i class="ws-more-arrow">▾</i>
+                    </button>
+                    <div class="ws-more-list" id="wsMoreList" hidden>
+                        <button type="button" class="ws-sidebar-btn" onclick="wsReShowDisclaimer()">免责声明</button>
+                        <button type="button" class="ws-sidebar-btn" onclick="wsOpenLeaderApply()">团长申请</button>
+                        <button type="button" id="wsLeaderBtn" class="ws-sidebar-btn" style="display:none;" onclick="wsOpenLeaderPanel()">团长后台</button>
+                        <button type="button" id="wsAdminBtn" class="ws-sidebar-btn" style="display:none;" onclick="wsOpenAdmin()">管理后台</button>
+                        <button type="button" id="wsNoticeBtn" class="ws-sidebar-btn" style="display:none;" onclick="wsOpenNoticeList()">通知<span class="ws-sidebar-badge" id="wsNoticeBadge" style="display:none;">0</span></button>
+                    </div>
+                </div>
                 <b class="ws-cat-side-title">分类</b>
                 <div id="wsCatTree" class="ws-cat-tree"></div>
                 <div class="ws-sidebar-actions">
-                    <button type="button" class="ws-sidebar-btn" onclick="wsReShowDisclaimer()">免责声明</button>
-                    <button type="button" class="ws-sidebar-btn" onclick="wsOpenLeaderApply()">团长申请</button>
-                    <button type="button" class="ws-sidebar-btn" onclick="wsOpenWantedList()">我的想要</button>
                     <button type="button" id="wsListBtn" class="ws-sidebar-btn ws-sidebar-btn-primary" style="display:none;" onclick="wsOpenListModal()">我要上架</button>
-                    <button type="button" id="wsLeaderBtn" class="ws-sidebar-btn ws-sidebar-btn-primary" style="display:none;" onclick="wsOpenLeaderPanel()">团长后台</button>
-                    <button type="button" id="wsAdminBtn" class="ws-sidebar-btn ws-sidebar-btn-primary" style="display:none;" onclick="wsOpenAdmin()">管理后台</button>
-                    <button type="button" id="wsCookieBtn" class="ws-sidebar-btn" style="display:none;" onclick="wsAdminSetCookie()">微博Cookie</button>
                 </div>
             </aside>
             <div class="ws-main-col">
+                <!-- 手机端：左边点了大类之后，这里横向列出它的小类 -->
+                <div class="ws-subcat-bar" id="wsSubCatBar"></div>
                 <div class="ws-view-bar">
                     <button type="button" class="ws-view-btn active" id="wsViewGridBtn" onclick="wsSwitchView('grid')">逛团</button>
                     <button type="button" class="ws-view-btn" id="wsViewRankBtn" onclick="wsSwitchView('rank')">排行榜</button>
@@ -708,6 +716,14 @@
         <div id="wsNewGroupPreview" class="ws-admin-hint"></div>
         <label>结束日期（留空按周期自动算）</label>
         <input type="date" id="wsNewGroupEnd">
+        <label>团标签（选一个，可留空）</label>
+        <select id="wsNewGroupTag">
+            <option value="">无</option>
+            <option value="instock">现货 · 开团即可发</option>
+            <option value="limited">限量</option>
+            <option value="balance">补款中</option>
+            <option value="aftersale">售后中</option>
+        </select>
         <div style="display:flex;gap:8px;margin-top:12px;">
             <button class="btn-ui-secondary" style="flex:1;" onclick="closeM('modalWsNewGroup')">取消</button>
             <button class="btn-ui-primary" style="flex:1;" onclick="wsSubmitNewGroup()">开团</button>
@@ -781,11 +797,15 @@
                 <div id="wsAdminGroups"></div>
             </div>
             <div class="ws-admin-section" data-ws-perm="workshop_content_manage">
-                <b>分类管理（大类 + 小类，逗号分隔小类）</b>
-                <input id="wsAdminCatName" placeholder="大类名，如：娃娃">
-                <input id="wsAdminCatSubs" placeholder="小类：10cm娃,15cm娃">
-                <button class="btn-ui-secondary" style="width:100%;margin-top:6px;" onclick="wsAdminAddCategory()">添加分类</button>
-                <div id="wsAdminCats" style="margin-top:8px;"></div>
+                <b>分类管理</b>
+                <p class="ws-admin-hint">每个大类下面直接加小分类；要开新的大类，点最下面那个按钮。</p>
+                <div id="wsAdminCats"></div>
+                <button type="button" class="btn-ui-secondary" style="width:100%;margin-top:8px;" onclick="wsToggleNewCat()">＋ 新建大分类</button>
+                <div id="wsNewCatBox" hidden style="margin-top:8px;">
+                    <input id="wsAdminCatName" placeholder="新大分类名，如：娃娃">
+                    <input id="wsAdminCatSubs" placeholder="小类：10cm娃,15cm娃（可留空）">
+                    <button type="button" class="btn-ui-primary" style="width:100%;margin-top:6px;" onclick="wsAdminAddCategory()">创建</button>
+                </div>
             </div>
             <div class="ws-admin-section" data-ws-perm="workshop_content_manage">
                 <b>精品推荐（共 5 个，可混搭）</b>
@@ -827,7 +847,17 @@
             </div>
             <div class="ws-admin-section">
                 <b>制品管理（下架/变灰/推荐）</b>
-                <div id="wsAdminProducts"></div>
+                <div class="ws-admin-prod-tools">
+                    <input type="search" id="wsAdminProdSearch" placeholder="搜名字或编号，如 玉米 或 WS-10001" oninput="wsRenderAdminProducts()">
+                    <select id="wsAdminProdFilter" onchange="wsRenderAdminProducts()">
+                        <option value="all">全部状态</option>
+                        <option value="active">上架中</option>
+                        <option value="gray">变灰</option>
+                        <option value="offline">已下架</option>
+                    </select>
+                </div>
+                <div id="wsAdminProdCount" class="ws-admin-hint"></div>
+                <div id="wsAdminProducts" class="ws-admin-prod-list"></div>
             </div>
         </div>
     </div>
@@ -865,14 +895,14 @@
 ========================================= -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-<script src="js/api.js?v=10"></script>
+<script src="js/api.js?v=14"></script>
 <script src="js/core.js?v=10"></script>
 <script src="js/quiz-data.js?v=10"></script>
 <script src="js/auth.js?v=10"></script>
 <script src="js/schedule.js?v=10"></script>
 <script src="js/teacher.js?v=10"></script>
 <script src="js/extra.js?v=10"></script>
-<script src="js/workshop.js?v=11"></script>
+<script src="js/workshop.js?v=16"></script>
 
 </body>
 </html>

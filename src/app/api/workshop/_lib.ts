@@ -151,6 +151,25 @@ export function wsMapProduct(row: Record<string, unknown>) {
     };
 }
 
+/** 分类表初始为空时先铺两个默认大类，否则前端拿到的是本地兜底假 id，改不动 */
+const WS_DEFAULT_CATEGORIES = [
+    { name: "娃娃", subs: ["10cm娃", "15cm娃", "20cm娃"], sort_order: 0 },
+    { name: "饰品", subs: ["发饰", "挂件", "其他"], sort_order: 1 },
+];
+
+export async function wsEnsureDefaultCategories(
+    supabase: { from: (table: string) => any }
+) {
+    try {
+        const { data, error } = await supabase.from("workshop_categories").select("id").limit(1);
+        if (error) return;
+        if (data && data.length > 0) return;
+        await supabase.from("workshop_categories").insert(WS_DEFAULT_CATEGORIES);
+    } catch {
+        /* 表还没建好就跳过，不影响其他数据 */
+    }
+}
+
 export function wsMapCategory(row: Record<string, unknown>) {
     return {
         id: row.id as string,

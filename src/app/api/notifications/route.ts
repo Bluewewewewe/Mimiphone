@@ -8,6 +8,7 @@ import {
   type AdminPermission,
 } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
+import { ensureChangelogSynced } from "@/lib/changelog-sync";
 
 const DEFAULT_PAGE_SIZE = 20;
 
@@ -67,6 +68,8 @@ export async function GET(request: NextRequest) {
   // 版本更新内容面向全体用户（含未登录时的开屏弹窗），这两个只读 action 免鉴权
   if (action === "latest_version" || action === "versions_list") {
     const supabase = await getSupabaseClient();
+    // 顺手把代码里新写的更新日志补进库（幂等，进程内只跑一次）
+    await ensureChangelogSynced(supabase);
     try {
       if (action === "latest_version") {
         const { data, error } = await supabase

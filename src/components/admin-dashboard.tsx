@@ -9,14 +9,18 @@ import { AdminPermissions } from "./admin/admin-permissions";
 import { AdminAuditLog } from "./admin/admin-audit-log";
 import { AdminRedeem } from "./admin/admin-redeem";
 import AdminChangelog from "./admin/admin-changelog";
+import { AdminPasswordResets } from "./admin/admin-password-resets";
+import { AdminEmailStats } from "./admin/admin-email-stats";
 
 interface AdminDashboardProps {
   token: string;
   username: string;
   onClose: () => void;
+  /** 打开时直接停在哪个页面。设置页的「密码重置」用它一步跳到对应 tab。 */
+  initialTab?: string;
 }
 
-type Tab = "overview" | "users" | "tree" | "review" | "invites" | "redeem" | "forum" | "announce" | "bugs" | "changelog" | "permissions" | "audit_log" | "settings";
+type Tab = "overview" | "users" | "tree" | "review" | "invites" | "redeem" | "forum" | "announce" | "bugs" | "changelog" | "permissions" | "audit_log" | "password_reset" | "email_stats" | "settings";
 
 interface InviteCode {
   code: string;
@@ -41,8 +45,8 @@ interface ForumPost {
   author_name: string;
 }
 
-export default function AdminDashboard({ token,  onClose }: AdminDashboardProps) {
-  const [activeTab, setActiveTab] = useState<Tab>("overview");
+export default function AdminDashboard({ token, onClose, initialTab }: AdminDashboardProps) {
+  const [activeTab, setActiveTab] = useState<Tab>((initialTab as Tab) || "overview");
   const [inviteCodes, setInviteCodes] = useState<InviteCode[]>([]);
   const [posts, setPosts] = useState<ForumPost[]>([]);
   const [loading, setLoading] = useState(false);
@@ -64,10 +68,11 @@ export default function AdminDashboard({ token,  onClose }: AdminDashboardProps)
 
   useEffect(() => {
     if (!token) return;
-    fetch("/api/admin/permissions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "get_my_permissions", authToken: token }),
+    // 用 my-permissions：这个接口只要求「是管理员」，不要求某一项具体权限。
+    // 以前走 permissions 接口的 get_my_permissions，普通管理员因为没 permissions
+    // 权限被挡在外面，权限数组是空的，整个侧边栏就一项都不显示。
+    fetch("/api/admin/my-permissions", {
+      headers: { Authorization: `Bearer ${token}` },
     })
       .then((res) => res.json())
       .then((res) => {
@@ -168,6 +173,8 @@ export default function AdminDashboard({ token,  onClose }: AdminDashboardProps)
   const tabs: { id: Tab; label: string; icon: string; permission: string }[] = [
     { id: "overview", label: "总览", icon: "📊", permission: "stats_view" },
     { id: "users", label: "用户管理", icon: "👤", permission: "user_manage" },
+    { id: "password_reset", label: "密码重置", icon: "🔑", permission: "user_manage" },
+    { id: "email_stats", label: "邮件发送", icon: "✉️", permission: "user_manage" },
     { id: "tree", label: "邀请树", icon: "🌳", permission: "tree_view" },
     { id: "review", label: "用户审核", icon: "👥", permission: "user_review" },
     { id: "invites", label: "邀请码", icon: "🎟️", permission: "invite_manage" },
@@ -186,6 +193,16 @@ export default function AdminDashboard({ token,  onClose }: AdminDashboardProps)
     return tabs.filter((t) => userPermissions.includes(t.permission));
   }, [currentUserRole, userPermissions]);
 
+  // 权限加载完后，如果当前停的 tab 自己看不到，就跳到第一个能看的
+  useEffect(() => {
+    if (visibleTabs.length === 0) return;
+    if (!visibleTabs.some((t) => t.id === activeTab)) {
+      setActiveTab(visibleTabs[0].id);
+    }
+    // activeTab 不进依赖，否则用户手动切换会被这里拽回去
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleTabs]);
+
   const renderSidebar = () => (
     <nav className="admin-sidebar">
       <div className="admin-brand">米米宇宙管理后台</div>
@@ -202,6 +219,13 @@ export default function AdminDashboard({ token,  onClose }: AdminDashboardProps)
           <span>{t.label}</span>
         </button>
       ))}
+      {visibleTabs.length === 0 && (
+        <div className="admin-nav-empty">
+          还没有后台权限
+          <br />
+          找超级管理员开一下
+        </div>
+      )}
       <button className="admin-close" onClick={onClose}>退出</button>
     </nav>
   );
@@ -344,6 +368,8 @@ export default function AdminDashboard({ token,  onClose }: AdminDashboardProps)
         <AdminPermissions token={token} currentUserRole={currentUserRole} currentUserId={currentAdminId || ""} />
       );
       case "audit_log": return <AdminAuditLog token={token} />;
+      case "password_reset": return <AdminPasswordResets token={token} />;
+      case "email_stats": return <AdminEmailStats token={token} />;
       case "settings": return renderSettings();
       default: return null;
     }
@@ -387,6 +413,8 @@ export default function AdminDashboard({ token,  onClose }: AdminDashboardProps)
           display: flex;
           flex-direction: column;
           padding: 16px;
+          overflow-y: auto;
+          overscroll-behavior: contain;
         }
         .admin-brand {
           font-size: 18px;
@@ -410,6 +438,16 @@ export default function AdminDashboard({ token,  onClose }: AdminDashboardProps)
           font-size: 15px;
           transition: background 0.2s;
           min-height: 44px;
+        }
+        .admin-nav-empty {
+          padding: 12px;
+          border-radius: 10px;
+          background: rgba(139, 92, 246, 0.1);
+          color: #c4b5fd;
+          font-size: 13px;
+          line-height: 1.6;
+          text-align: center;
+          margin-bottom: 8px;
         }
         .admin-nav-item:hover,
         .admin-nav-item.active {
@@ -575,6 +613,10 @@ export default function AdminDashboard({ token,  onClose }: AdminDashboardProps)
           transform: translateX(-100%);
           transition: transform 0.25s;
           z-index: 100003;
+          overflow-y: auto;
+          overscroll-behavior: contain;
+          -webkit-overflow-scrolling: touch;
+          padding-bottom: env(safe-area-inset-bottom, 16px);
         }
         .admin-mobile-sidebar.open {
           transform: translateX(0);

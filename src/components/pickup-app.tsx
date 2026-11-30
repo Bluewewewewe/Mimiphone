@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, type CSSProperties } from "react";
 
 // ============================================================
 // 米米请就位（pickup）演绎楼 App
@@ -29,9 +29,16 @@ interface Post {
   pickup_tags?: { id: string; name: string }[];
   identity_required: boolean;
   host_label: string;
+  host_display?: string;
+  host_emoji?: string;
+  post_status?: "ongoing" | "finished";
   replies_count: number;
   likes_count: number;
+  favorites_count?: number;
   created_at: string;
+  // 个人主页用：我读到第几层、还有多少条没看
+  last_read_floor?: number;
+  unread?: number;
 }
 
 interface Reply {
@@ -46,6 +53,7 @@ interface Reply {
   likes_count: number;
   sub_replies_count: number;
   has_host_reply: boolean;
+  is_host_reply?: boolean;
   created_at: string;
 }
 
@@ -75,6 +83,8 @@ interface Identity {
   id: string;
   display_name: string;
   emoji: string;
+  is_host?: boolean;
+  is_anonymous?: boolean;
 }
 
 interface Notification {
@@ -179,7 +189,8 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
     | { kind: "post"; post: Post }
     | { kind: "replyPage"; post: Post; reply: Reply }
     | { kind: "create" }
-    | { kind: "notif" };
+    | { kind: "notif" }
+    | { kind: "mypage" };
 
   const [view, setView] = useState<View>({ kind: "home" });
   const [posts, setPosts] = useState<Post[]>([]);
@@ -196,7 +207,13 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
   const [subRepliesPage, setSubRepliesPage] = useState(1);
   const [subRepliesTotal, setSubRepliesTotal] = useState(0);
   const [tags, setTags] = useState<Tag[]>([]);
-  const [, setIdentity] = useState<Identity | null>(null);
+  // 我在这栋楼里的所有身份（楼主身份 + 马甲 + 匿名）
+  const [myIdentities, setMyIdentities] = useState<Identity[]>([]);
+  const [favorited, setFavorited] = useState(false);
+  const [favoriting, setFavoriting] = useState(false);
+  // 个人主页：我开的楼 / 我参与的楼（参与的只有自己能看到）
+  const [myRooms, setMyRooms] = useState<{ hosted: Post[]; joined: Post[]; unreadTotal: number }>({ hosted: [], joined: [], unreadTotal: 0 });
+  const [myRoomTab, setMyRoomTab] = useState<"hosted" | "joined">("hosted");
   const [loading, setLoading] = useState(false);
   const [homeNotice, setHomeNotice] = useState("");
 
@@ -217,17 +234,19 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
   const [newContent, setNewContent] = useState("");
   const [newTagIds, setNewTagIds] = useState<string[]>([]);
   const [newIdentityRequired, setNewIdentityRequired] = useState(true);
-  const [newHostLabel, setNewHostLabel] = useState("");
-  const [, ] = useState("🐰");
-  const [, ] = useState("");
+  const [newHostDisplay, setNewHostDisplay] = useState("");
+  const [newHostEmoji, setNewHostEmoji] = useState("🐰");
 
-  // 首次回复身份弹层
+  // 发言身份弹层
   const [showIdentitySheet, setShowIdentitySheet] = useState(false);
+  /** 这次弹层是「为了把手上这句话发出去」，还是单纯先挑个身份（挑完不打字也不发） */
+  const [identityPickForSend, setIdentityPickForSend] = useState(false);
+  /** 这一楼当前要用的身份。选过之后发言直接用，不再每次都弹窗问 */
+  const [activeIdentityId, setActiveIdentityId] = useState("");
   const [, setPendingReplyText] = useState("");
+  const [identityNewMode, setIdentityNewMode] = useState(false);
   const [pendingIdentityName, setPendingIdentityName] = useState("");
   const [pendingIdentityEmoji, setPendingIdentityEmoji] = useState("🐰");
-  const [useAccountName, setUseAccountName] = useState(false);
-  const [useHostIdentity, setUseHostIdentity] = useState(false);
 
   // 举报
   const [showReportSheet, setShowReportSheet] = useState(false);
@@ -239,6 +258,8 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
   const [showTagSearch, setShowTagSearch] = useState(false);
   // 开楼页标签选择弹层
   const [showCreateTagPicker, setShowCreateTagPicker] = useState(false);
+  // 标签由管理员统一维护，只有管理员能看到「上架新标签」
+  const [canCreateTags, setCanCreateTags] = useState(false);
   const [createTagQ, setCreateTagQ] = useState("");
   const [createTagResults, setCreateTagResults] = useState<Tag[]>([]);
   const [creatingTag, setCreatingTag] = useState(false);
@@ -246,8 +267,6 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
   const [tagSearchResults, setTagSearchResults] = useState<Tag[]>([]);
 
   // 我的帖子（推米）
-  const [myPosts, setMyPosts] = useState<Post[]>([]);
-  const [showMyPosts, setShowMyPosts] = useState(false);
 
   // 通知中心
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -336,7 +355,10 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
   // -------- 加载标签 --------
   useEffect(() => {
     apiGet("tags", {}, token).then((res) => {
-      if (res.success) setTags(res.tags || []);
+      if (res.success) {
+        setTags(res.tags || []);
+        setCanCreateTags(!!res.canCreate);
+      }
     });
   }, [token]);
 
@@ -358,11 +380,52 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
     return () => clearInterval(timer);
   }, [fetchUnreadCount]);
 
-  // -------- 加载身份 --------
-  const loadIdentity = useCallback(async (postId: string) => {
-    const res = await apiGet("identity", { postId }, token);
-    if (res.success) setIdentity(res.identity || null);
+  // -------- 加载我在这一楼的所有身份 --------
+  const loadIdentities = useCallback(async (postId: string) => {
+    try {
+      const res = await apiGet("my_identities", { postId }, token);
+      if (res.success) {
+        const list: Identity[] = res.identities || [];
+        setMyIdentities(list);
+        // 换了楼之后，原来选的身份就不属于这栋楼了，得清掉，
+        // 不然拿着别的楼的身份去发言，后端会直接拒。
+        setActiveIdentityId((prev) => (list.some((i) => i.id === prev) ? prev : ""));
+      }
+    } catch {
+      /* 没登录或网络抖动，忽略 */
+    }
   }, [token]);
+
+  // 进到帖子详情就拉一次，发言时才知道有哪些身份可选
+  useEffect(() => {
+    if (view.kind === "post") loadIdentities(view.post.id);
+  }, [view, loadIdentities]);
+
+  // 进帖子时同步「我点过赞没有 / 收藏没有」，并把服务端的真实计数覆盖上来
+  const currentPostId = view.kind === "post" ? view.post.id : "";
+  useEffect(() => {
+    if (!currentPostId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await apiGet("get", { postId: currentPostId }, token);
+        if (cancelled || !res.success) return;
+        setFavorited(!!res.favorited);
+        setLikedPostIds((prev) => {
+          const next = new Set(prev);
+          if (res.likedPost) next.add(currentPostId);
+          else next.delete(currentPostId);
+          return next;
+        });
+        setView((v) => (v.kind === "post" && v.post.id === currentPostId ? { kind: "post", post: res.post } : v));
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPostId, token]);
 
   const toggleLikeReply = async (replyId: string) => {
     if (likingIds.has(replyId)) return;
@@ -404,6 +467,55 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
       alert("网络错误，请重试");
     } finally {
       setLikingIds((prev) => { const n = new Set(prev); n.delete(replyId); return n; });
+    }
+  };
+
+  /** 收藏 / 取消收藏（收藏的楼会进个人主页，仅自己可见） */
+  const toggleFavorite = async (post: any) => {
+    if (favoriting) return;
+    setFavoriting(true);
+    const was = favorited;
+    setFavorited(!was);
+    setPosts((prev) => prev.map((p) => p.id === post.id
+      ? { ...p, favorites_count: Math.max(0, (p.favorites_count || 0) + (was ? -1 : 1)) } : p));
+    if (view.kind === "post" && view.post.id === post.id) {
+      setView({ ...view, post: { ...view.post, favorites_count: Math.max(0, (view.post.favorites_count || 0) + (was ? -1 : 1)) } });
+    }
+    try {
+      const res = await apiPost({ action: "toggle_favorite", token, postId: post.id });
+      if (res.success) {
+        setFavorited(!!res.favorited);
+        setPosts((prev) => prev.map((p) => p.id === post.id ? { ...p, favorites_count: res.favoritesCount ?? p.favorites_count } : p));
+        if (view.kind === "post" && view.post.id === post.id) {
+          setView({ ...view, post: { ...view.post, favorites_count: res.favoritesCount ?? view.post.favorites_count } });
+        }
+      } else {
+        setFavorited(was);
+        alert(res.error || "操作失败");
+      }
+    } catch (e) {
+      setFavorited(was);
+      alert((e as Error).message || "操作失败");
+    } finally {
+      setFavoriting(false);
+    }
+  };
+
+  /** 楼主切换楼状态：进行中 / 已完结 */
+  const togglePostStatus = async (post: any) => {
+    const next = post.post_status === "finished" ? "ongoing" : "finished";
+    try {
+      const res = await apiPost({ action: "set_post_status", token, postId: post.id, status: next });
+      if (res.success) {
+        const patched = { ...post, post_status: next };
+        setPosts((prev) => prev.map((p) => p.id === post.id ? { ...p, post_status: next } : p));
+        if (view.kind === "post" && view.post.id === post.id) setView({ kind: "post", post: patched });
+        if (view.kind === "replyPage") setView({ kind: "replyPage", post: patched, reply: view.reply });
+      } else {
+        alert(res.error || "操作失败");
+      }
+    } catch (e) {
+      alert((e as Error).message || "操作失败");
     }
   };
 
@@ -469,6 +581,8 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
   const handleCreatePost = async () => {
     if (!newTitle.trim()) return alert("请填写标题");
     if (!newContent.trim()) return alert("请填写内容");
+    const hostName = newHostDisplay.trim() || me.name;
+    if (hostName.length < 2) return alert("给自己起个楼主名字，至少 2 个字");
     setLoading(true);
     try {
       const res = await apiPost({
@@ -478,10 +592,11 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
         content: newContent.trim(),
         tagIds: newTagIds,
         identityRequired: newIdentityRequired,
-        hostLabel: newHostLabel || me.name,
+        hostDisplay: hostName,
+        hostEmoji: newHostEmoji,
       });
       if (res.success) {
-        setNewTitle(""); setNewContent(""); setNewTagIds([]);
+        setNewTitle(""); setNewContent(""); setNewTagIds([]); setNewHostDisplay("");
         if (res.pendingReview) {
           // 待审：回到广场，显示提示横幅
           setView({ kind: "home" });
@@ -501,7 +616,40 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
   };
 
   // -------- 楼层回复 --------
-  const handleReply = async (forceIdentityName?: string, forceEmoji?: string, forceMode?: string) => {
+  /** 用哪个身份发言：identityId 用已有身份，identityName 建新角色，mode=anonymous 匿名，mode=host 楼主身份 */
+  type IdentityChoice = { identityId?: string; identityName?: string; identityEmoji?: string; mode?: string };
+
+  /** 这一楼当前发言用的身份，输入框左边那个小胶囊就是它 */
+  const currentIdentity = myIdentities.find((i) => i.id === activeIdentityId) || null;
+
+  /** 这栋楼要不要演绎身份。免身份的楼直接用账号名说话 */
+  const needIdentity =
+    view.kind === "post" || view.kind === "replyPage" ? !!view.post.identity_required : true;
+
+  /** 我是不是这栋楼的楼主 */
+  const isPostOwner =
+    (view.kind === "post" || view.kind === "replyPage") && !!myId && view.post.owner_id === myId;
+
+  /** 还能不能再建角色：楼主随便建，普通用户一栋楼只能有一个角色 */
+  const canCreateMore = isPostOwner || myIdentities.length === 0;
+
+  // 已经有身份但还没选的时候，默认沿用第一个（跟后端「沿用已有身份」的口径一致），
+  // 胶囊上显示的就是真正会用的那个身份，不会出现「显示选身份、实际用别的」。
+  useEffect(() => {
+    if (!needIdentity) return;
+    if (activeIdentityId) return;
+    if (myIdentities.length === 0) return;
+    setActiveIdentityId(myIdentities[0].id);
+  }, [needIdentity, activeIdentityId, myIdentities]);
+
+  /** 点输入框左边的身份胶囊：先挑身份，挑完不发送，回来继续打字 */
+  const openIdentityPicker = (postId: string) => {
+    loadIdentities(postId);
+    setIdentityPickForSend(false);
+    setShowIdentitySheet(true);
+  };
+
+  const handleReply = async (choice?: IdentityChoice) => {
     if (!(view.kind === "post")) return;
     if (!replyText.trim()) return;
     setLoading(true);
@@ -511,9 +659,10 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
         token,
         postId: view.post.id,
         content: replyText.trim(),
-        identityName: forceIdentityName,
-        identityEmoji: forceEmoji,
-        identityMode: forceMode,
+        identityId: choice?.identityId ?? (activeIdentityId || undefined),
+        identityName: choice?.identityName,
+        identityEmoji: choice?.identityEmoji,
+        identityMode: choice?.mode,
       });
       if (res.success) {
         setReplyText("");
@@ -521,8 +670,12 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
         // 刷新帖子信息
         const pg = await apiGet("get", { postId: view.post.id }, token);
         if (pg.success) setView({ kind: "post", post: pg.post });
-      } else if (res.error && res.error.includes("演绎身份")) {
+        loadIdentities(view.post.id);
+      } else if (res.error && res.error.includes("身份")) {
+        // 还没设身份 / 身份有问题 → 弹身份选择
         setPendingReplyText(replyText);
+        loadIdentities(view.post.id);
+        setIdentityPickForSend(true);
         setShowIdentitySheet(true);
       } else {
         alert(res.error);
@@ -532,25 +685,24 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
     }
   };
 
-  const handleConfirmIdentity = async () => {
-    const name = useAccountName ? user.name : pendingIdentityName.trim();
-    const emoji = useAccountName ? ((user.emoji || "")) : pendingIdentityEmoji;
-    if (!useAccountName && (!name || name.length < 2)) {
-      return alert("角色名至少 2 字");
-    }
+  /** 选好身份后，接着把刚才那句话发出去 */
+  const handleConfirmIdentity = async (choice: IdentityChoice) => {
     setShowIdentitySheet(false);
-    setPendingReplyText("");
     setPendingIdentityName("");
-    // 根据当前视图类型决定重试哪个发送函数
+    setIdentityNewMode(false);
+    // 选中的身份记下来，后面发言一直用它，不用每句都问一次
+    if (choice.identityId) setActiveIdentityId(choice.identityId);
+    if (!identityPickForSend) return;
+    setIdentityPickForSend(false);
     if (view.kind === "post") {
-      await handleReply(name, emoji);
+      await handleReply(choice);
     } else if (view.kind === "replyPage") {
-      await handleSubReply(name, emoji);
+      await handleSubReply(choice);
     }
   };
 
   // -------- 子回复 --------
-  const handleSubReply = async (forceIdentityName?: string, forceEmoji?: string) => {
+  const handleSubReply = async (choice?: IdentityChoice) => {
     if (!(view.kind === "replyPage")) return;
     if (!subReplyText.trim()) return;
     setLoading(true);
@@ -563,17 +715,20 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
         content: subReplyText.trim(),
         replyToUsername: replyTo?.username,
         replyToDisplay: replyTo?.display,
-        identityMode: useHostIdentity ? "host" : undefined,
-        identityName: forceIdentityName,
-        identityEmoji: forceEmoji,
+        identityId: choice?.identityId ?? (activeIdentityId || undefined),
+        identityName: choice?.identityName,
+        identityEmoji: choice?.identityEmoji,
+        identityMode: choice?.mode,
       });
       if (res.success) {
         setSubReplyText("");
         setReplyTo(null);
         loadSubReplies(view.reply.id, 1);
-      } else if (res.error && res.error.includes("演绎身份")) {
-        // 弹出身份设置框（和楼层回复一样）
+        loadIdentities(view.post.id);
+      } else if (res.error && res.error.includes("身份")) {
         setPendingSubReplyText(subReplyText);
+        loadIdentities(view.post.id);
+        setIdentityPickForSend(true);
         setShowIdentitySheet(true);
       } else {
         alert(res.error);
@@ -630,14 +785,25 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
     }
   };
 
-  // -------- 我的帖子（推米） --------
-  const loadMyPosts = async () => {
-    const res = await apiGet("my_posts", {}, token);
-    if (res.success) {
-      setMyPosts(res.posts || []);
-      setShowMyPosts(true);
+  // -------- 个人主页：我开的楼 / 我参与的楼 --------
+  const loadMyRooms = useCallback(async () => {
+    try {
+      const res = await apiGet("my_rooms", {}, token);
+      if (res.success) {
+        setMyRooms({
+          hosted: res.hosted || [],
+          joined: res.joined || [],
+          unreadTotal: res.unreadTotal || 0,
+        });
+      }
+    } catch {
+      /* ignore */
     }
-  };
+  }, [token]);
+
+  useEffect(() => {
+    if (view.kind === "mypage") loadMyRooms();
+  }, [view, loadMyRooms]);
 
   // -------- 通知中心 --------
   const loadNotifs = useCallback(async (page = 1) => {
@@ -709,6 +875,71 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
   // 渲染
   // ============================================================
 
+  // --- 个人主页（我开的楼 / 我参与的楼，仅自己可见） ---
+  if (view.kind === "mypage") {
+    const list = myRoomTab === "hosted" ? myRooms.hosted : myRooms.joined;
+    const tabStyle = (active: boolean): CSSProperties => ({
+      flex: 1, padding: "12px 8px", border: "none", background: "transparent",
+      fontSize: 13.5, fontWeight: active ? 700 : 500,
+      color: active ? "#0f1419" : "#8899a6", cursor: "pointer", position: "relative",
+    });
+    return (
+      <div style={{ display: "flex", flexDirection: "column", height: "100%", background: "#f7f9f9" }}>
+        <div style={{ padding: "12px 16px", background: "#fff", borderBottom: "1px solid #eff3f4", display: "flex", alignItems: "center", gap: 10 }}>
+          <button onClick={() => setView({ kind: "home" })} style={{ fontSize: 22, background: "none", border: "none", color: "#0f1419", cursor: "pointer" }}>‹</button>
+          <div style={{ flex: 1, fontSize: 16, fontWeight: 800, color: "#0f1419" }}>我的演绎</div>
+          <span style={{ fontSize: 11, color: "#8899a6" }}>仅自己可见</span>
+        </div>
+
+        <div style={{ display: "flex", background: "#fff", borderBottom: "1px solid #eff3f4" }}>
+          <button onClick={() => setMyRoomTab("hosted")} style={tabStyle(myRoomTab === "hosted")}>
+            我开的楼 <span style={{ color: "#8899a6", fontWeight: 400 }}>{myRooms.hosted.length}</span>
+            {myRoomTab === "hosted" && <span style={{ position: "absolute", left: "30%", right: "30%", bottom: 0, height: 3, background: "#f91880", borderRadius: 2 }} />}
+          </button>
+          <button onClick={() => setMyRoomTab("joined")} style={tabStyle(myRoomTab === "joined")}>
+            我参与的楼 <span style={{ color: "#8899a6", fontWeight: 400 }}>{myRooms.joined.length}</span>
+            {myRooms.unreadTotal > 0 && (
+              <span style={{ marginLeft: 4, background: "#ef4444", color: "#fff", fontSize: 9.5, fontWeight: 700, borderRadius: 9, padding: "1px 5px" }}>{myRooms.unreadTotal > 99 ? "99+" : myRooms.unreadTotal}</span>
+            )}
+            {myRoomTab === "joined" && <span style={{ position: "absolute", left: "30%", right: "30%", bottom: 0, height: 3, background: "#f91880", borderRadius: 2 }} />}
+          </button>
+        </div>
+
+        <div style={{ flex: 1, overflowY: "auto", padding: "8px 0" }}>
+          {list.length === 0 ? (
+            <div style={{ textAlign: "center", padding: "60px 24px", color: "#8899a6", fontSize: 13, lineHeight: 1.8 }}>
+              {myRoomTab === "hosted"
+                ? "你还没开过楼，开一栋试试，用你自己的演绎名字。"
+                : "你还没参与过别人的楼，在楼里回一句，这里就会记下你。"}
+            </div>
+          ) : list.map((p) => (
+            <div
+              key={p.id}
+              onClick={() => { setView({ kind: "post", post: p }); loadReplies(p.id, 1); }}
+              style={{ padding: "13px 16px", background: "#fff", borderBottom: "1px solid #eff3f4", cursor: "pointer" }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 5 }}>
+                <span style={{ fontSize: 15 }}>{p.host_emoji || "🐰"}</span>
+                <span style={{ fontSize: 12, color: "#536471", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.host_display || p.owner_display}</span>
+                {(p.unread || 0) > 0 && myRoomTab === "joined" && (
+                  <span style={{ background: "#ef4444", color: "#fff", fontSize: 9.5, fontWeight: 700, borderRadius: 9, padding: "1px 6px" }}>{p.unread || 0} 条新回复</span>
+                )}
+                {p.post_status === "finished" && (
+                  <span style={{ background: "#eef1f3", color: "#8899a6", fontSize: 9.5, padding: "1px 6px", borderRadius: 4, fontWeight: 600 }}>已完结</span>
+                )}
+                <span style={{ marginLeft: "auto", fontSize: 11, color: "#8899a6", flexShrink: 0 }}>{timeAgo(p.created_at)}</span>
+              </div>
+              <div style={{ fontSize: 14.5, fontWeight: 700, color: "#0f1419", lineHeight: 1.4 }}>{p.title}</div>
+              <div style={{ fontSize: 11.5, color: "#8899a6", marginTop: 5 }}>
+                💬 {p.replies_count} · ♡ {p.likes_count} · 🔖 {p.favorites_count || 0}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   // --- 广场 ---
   if (view.kind === "home") {
     return (
@@ -745,8 +976,9 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
           <button onClick={() => setSort(sort === "heat" ? "new" : "heat")} style={{ fontSize: 12, color: "#536471", background: "#eef1f3", border: "none", borderRadius: 12, padding: "6px 10px" }}>
             {sort === "heat" ? "🔥 热度" : "🕐 最新"}
           </button>
-          <button onClick={loadMyPosts} style={{ fontSize: 12, color: "#f91880", background: "#fff0f6", border: "none", borderRadius: 12, padding: "6px 10px", fontWeight: 600 }}>
-            🌽 推米
+          <button onClick={() => setView({ kind: "mypage" })} style={{ position: "relative", fontSize: 12, color: "#f91880", background: "#fff0f6", border: "none", borderRadius: 12, padding: "6px 10px", fontWeight: 600 }}>
+            我的
+            {myRooms.unreadTotal > 0 && <span style={{ position: "absolute", top: -4, right: -4, background: "#ef4444", color: "#fff", fontSize: 9, fontWeight: 700, borderRadius: "50%", minWidth: 14, height: 14, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 3px" }}>{myRooms.unreadTotal > 99 ? "99+" : myRooms.unreadTotal}</span>}
           </button>
         </div>
 
@@ -763,7 +995,6 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
               style={{ fontSize: 12, padding: "4px 12px", borderRadius: 12, border: "none", background: selectedTag === t.id ? "#f91880" : "#eef1f3", color: selectedTag === t.id ? "#fff" : "#536471", fontWeight: selectedTag === t.id ? 600 : 400, whiteSpace: "nowrap", cursor: "pointer" }}
             >{t.name}</button>
           ))}
-          <button onClick={() => setShowTagSearch(true)} style={{ fontSize: 12, padding: "4px 12px", borderRadius: 12, border: "none", background: "#e8f5fe", color: "#1d9bf0", whiteSpace: "nowrap", cursor: "pointer" }}>搜索/自建标签</button>
         </div>
 
         {/* 帖子列表 */}
@@ -779,14 +1010,23 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
               style={{ padding: "14px 16px", background: "#fff", borderBottom: "1px solid #eff3f4", cursor: "pointer" }}
             >
               <div style={{ display: "flex", gap: 10 }}>
-                <div style={{ width: 40, height: 40, borderRadius: "50%", background: "#ffe4ec", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>{p.owner_emoji || "🐰"}</div>
+                <div style={{ width: 40, height: 40, borderRadius: "50%", background: "#ffe4ec", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>{p.host_emoji || p.owner_emoji || "🐰"}</div>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: "#0f1419" }}>{p.owner_display}</div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0 }}>
+                    <span style={{ fontSize: 14, fontWeight: 700, color: "#0f1419", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.host_display || p.owner_display}</span>
+                    <span style={{ background: "#f91880", color: "#fff", fontSize: 9.5, padding: "1px 6px", borderRadius: 4, fontWeight: 600, flexShrink: 0 }}>楼主</span>
+                    <span style={{
+                      fontSize: 9.5, padding: "1px 6px", borderRadius: 4, fontWeight: 600, flexShrink: 0,
+                      background: p.post_status === "finished" ? "#eef1f3" : "#e8f5e9",
+                      color: p.post_status === "finished" ? "#8899a6" : "#16a34a",
+                    }}>{p.post_status === "finished" ? "已完结" : "进行中"}</span>
+                  </div>
                   <div style={{ fontSize: 11, color: "#8899a6", marginTop: 1 }}>{timeAgo(p.created_at)}</div>
                 </div>
-                <div style={{ display: "flex", gap: 16, fontSize: 12, color: "#8899a6", flexShrink: 0 }}>
+                <div style={{ display: "flex", gap: 12, fontSize: 12, color: "#8899a6", flexShrink: 0 }}>
                   <button onClick={(e) => { e.stopPropagation(); toggleLikePost(p); }} style={{ background: "none", border: "none", color: likedPostIds.has(p.id) ? "#f91880" : "#8899a6", cursor: likingPostIds.has(p.id) ? "default" : "pointer", fontWeight: likedPostIds.has(p.id) ? 700 : 400, padding: 0, opacity: likingPostIds.has(p.id) ? 0.6 : 1 }}>{likedPostIds.has(p.id) ? "♥" : "♡"} {p.likes_count}</button>
                   <span>💬 {p.replies_count}</span>
+                  <span>🔖 {p.favorites_count || 0}</span>
                 </div>
               </div>
               <div style={{ fontSize: 16, fontWeight: 700, color: "#0f1419", marginTop: 8, lineHeight: 1.4 }}>{p.title}</div>
@@ -806,26 +1046,6 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
             </div>
           )}
         </div>
-
-        {/* 推米弹层 */}
-        {showMyPosts && (
-          <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,.3)", zIndex: 100, display: "flex", flexDirection: "column" }}>
-            <div style={{ background: "#fff", borderRadius: "16px 16px 0 0", maxHeight: "80%", overflowY: "auto", marginTop: "auto" }}>
-              <div style={{ padding: "14px 16px", borderBottom: "1px solid #eff3f4", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: 16, fontWeight: 700 }}>🌽 我的推米</span>
-                <button onClick={() => setShowMyPosts(false)} style={{ fontSize: 20, background: "none", border: "none", cursor: "pointer" }}>×</button>
-              </div>
-              {myPosts.length === 0 ? (
-                <div style={{ padding: 40, textAlign: "center", color: "#536471" }}>你还没有开过楼</div>
-              ) : myPosts.map((p) => (
-                <div key={p.id} onClick={() => { setShowMyPosts(false); setView({ kind: "post", post: p }); loadReplies(p.id, 1); }} style={{ padding: "12px 16px", borderBottom: "1px solid #eff3f4", cursor: "pointer" }}>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: "#0f1419" }}>{p.title}</div>
-                  <div style={{ fontSize: 11, color: "#8899a6", marginTop: 4 }}>{timeAgo(p.created_at)} · {p.replies_count} 回复</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
 
         {/* 标签搜索弹层 */}
         {showTagSearch && (
@@ -905,7 +1125,7 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
               >＋ 选择标签</button>
             </div>
             {newTagIds.length === 0 ? (
-              <div style={{ fontSize: 12, color: "#8899a6" }}>暂未选择标签，点击右上角选择或自建（自建需审核，你本人可立即使用）</div>
+              <div style={{ fontSize: 12, color: "#8899a6" }}>标签由管理员统一维护，从已上架的里面挑一个就行</div>
             ) : (
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {newTagIds.map((id) => {
@@ -961,7 +1181,7 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
                     );
                   })}
                   {/* 创建新标签 */}
-                  {createTagQ.trim() && !createTagResults.some((t) => t.name === (createTagQ.startsWith("#") ? createTagQ : `#${createTagQ}`)) && (
+                  {canCreateTags && createTagQ.trim() && !createTagResults.some((t) => t.name === (createTagQ.startsWith("#") ? createTagQ : `#${createTagQ}`)) && (
                     <button
                       disabled={creatingTag}
                       onClick={async () => {
@@ -981,7 +1201,7 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
                         } else alert(r.error || "创建失败");
                       }}
                       style={{ marginTop: 14, width: "100%", background: "#f91880", color: "#fff", border: "none", borderRadius: 20, padding: "11px", fontSize: 14, fontWeight: 600, cursor: "pointer", opacity: creatingTag ? 0.6 : 1 }}
-                    >{creatingTag ? "提交中..." : `创建「${createTagQ.startsWith("#") ? createTagQ : "#" + createTagQ}」（需审核）`}</button>
+                    >{creatingTag ? "上架中..." : `上架标签「${createTagQ.startsWith("#") ? createTagQ : "#" + createTagQ}」`}</button>
                   )}
                 </div>
                 <div style={{ padding: "10px 16px", borderTop: "1px solid #eff3f4" }}>
@@ -998,17 +1218,24 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
               <input type="checkbox" checked={newIdentityRequired} onChange={(e) => setNewIdentityRequired(e.target.checked)} />
               <span>本楼需要演绎身份</span>
             </label>
-            <div style={{ fontSize: 12, color: "#536471", marginBottom: 6 }}>你在这栋楼的角色名</div>
-            <div style={{ fontSize: 11, color: "#8899a6", marginBottom: 8 }}>默认为你的论坛昵称，也可以改成剧中角色名</div>
-            <input
-              value={newHostLabel}
-              onChange={(e) => setNewHostLabel(e.target.value)}
-              placeholder={me.name}
-              maxLength={10}
-              style={{ width: 140, border: "1px solid #eff3f4", borderRadius: 8, padding: "6px 10px", fontSize: 13, outline: "none" }}
-            />
-            <span style={{ marginLeft: 8, background: "#f91880", color: "#fff", fontSize: 10, padding: "2px 8px", borderRadius: 4, fontWeight: 600 }}>楼主</span>
-            <div style={{ fontSize: 11, color: "#8899a6", marginTop: 6 }}>发帖后你将以「<b>{newHostLabel || me.name}</b>」的名字出现在楼内，旁边标注「楼主」</div>
+            <div style={{ fontSize: 12, color: "#536471", marginBottom: 6 }}>你在这栋楼的名字（楼主名字）</div>
+            <div style={{ fontSize: 11, color: "#8899a6", marginBottom: 8 }}>和你的账号昵称无关，别人在楼里只看到这个名字。发帖后不能再改。</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <input
+                value={newHostDisplay}
+                onChange={(e) => setNewHostDisplay(e.target.value)}
+                placeholder={me.name}
+                maxLength={20}
+                style={{ flex: 1, minWidth: 0, border: "1px solid #eff3f4", borderRadius: 8, padding: "8px 10px", fontSize: 13, outline: "none" }}
+              />
+              <span style={{ background: "#f91880", color: "#fff", fontSize: 10, padding: "3px 8px", borderRadius: 4, fontWeight: 600, flexShrink: 0 }}>楼主</span>
+            </div>
+            <div style={{ display: "flex", gap: 4, marginTop: 8, flexWrap: "wrap" }}>
+              {["🐰", "🦊", "🐻", "🐼", "🐯", "🦄", "👑", "🌸", "⭐", "🎭"].map((e) => (
+                <button key={e} onClick={() => setNewHostEmoji(e)} style={{ width: 30, height: 30, borderRadius: "50%", border: newHostEmoji === e ? "2px solid #f91880" : "1px solid #eff3f4", background: "#fff", fontSize: 15, cursor: "pointer", lineHeight: 1 }}>{e}</button>
+              ))}
+            </div>
+            <div style={{ fontSize: 11, color: "#8899a6", marginTop: 8 }}>发帖后你将以「<b>{newHostDisplay || me.name}</b>」的名字出现，旁边标注「楼主」。之后想用别的身份说话，可以再建角色。</div>
           </div>
         </div>
       </div>
@@ -1045,13 +1272,35 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
               {!post.identity_required && <span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 4, background: "#ebfbee", color: "#2f9e44", fontWeight: 600 }}>本楼免身份</span>}
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, paddingTop: 10, borderTop: "1px solid #f5f8fa" }}>
-              <div style={{ width: 32, height: 32, borderRadius: "50%", background: "#ffe4ec", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>{post.owner_emoji || "🐰"}</div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 13, fontWeight: 700 }}>{post.host_label || post.owner_display} <span style={{ background: "#f91880", color: "#fff", fontSize: 10, padding: "1px 6px", borderRadius: 4, fontWeight: 600 }}>楼主</span></div>
+              <div style={{ width: 32, height: 32, borderRadius: "50%", background: "#ffe4ec", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>{post.host_emoji || post.owner_emoji || "🐰"}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 130 }}>{post.host_display || post.owner_display}</span>
+                  <span style={{ background: "#f91880", color: "#fff", fontSize: 10, padding: "1px 6px", borderRadius: 4, fontWeight: 600 }}>楼主</span>
+                  {post.owner_id === myId ? (
+                    <button
+                      onClick={() => togglePostStatus(post)}
+                      style={{
+                        fontSize: 10, padding: "2px 8px", borderRadius: 4, fontWeight: 600, border: "none", cursor: "pointer",
+                        background: post.post_status === "finished" ? "#eef1f3" : "#e8f5e9",
+                        color: post.post_status === "finished" ? "#8899a6" : "#16a34a",
+                      }}
+                    >{post.post_status === "finished" ? "已完结 · 点此重启" : "进行中 · 点此完结"}</button>
+                  ) : (
+                    <span style={{
+                      fontSize: 10, padding: "2px 6px", borderRadius: 4, fontWeight: 600,
+                      background: post.post_status === "finished" ? "#eef1f3" : "#e8f5e9",
+                      color: post.post_status === "finished" ? "#8899a6" : "#16a34a",
+                    }}>{post.post_status === "finished" ? "已完结" : "进行中"}</span>
+                  )}
+                </div>
                 <div style={{ fontSize: 11, color: "#8899a6" }}>{timeAgo(post.created_at)}</div>
               </div>
-              <button onClick={() => toggleLikePost(post)} style={{ background: "none", border: "none", color: likedPostIds.has(post.id) ? "#f91880" : "#8899a6", cursor: likingPostIds.has(post.id) ? "default" : "pointer", fontWeight: likedPostIds.has(post.id) ? 700 : 400, opacity: likingPostIds.has(post.id) ? 0.6 : 1, fontSize: 13, padding: "6px 10px" }}>
+              <button onClick={() => toggleLikePost(post)} style={{ background: "none", border: "none", color: likedPostIds.has(post.id) ? "#f91880" : "#8899a6", cursor: likingPostIds.has(post.id) ? "default" : "pointer", fontWeight: likedPostIds.has(post.id) ? 700 : 400, opacity: likingPostIds.has(post.id) ? 0.6 : 1, fontSize: 13, padding: "6px 8px" }}>
                 {likedPostIds.has(post.id) ? "♥" : "♡"} {post.likes_count || 0}
+              </button>
+              <button onClick={() => toggleFavorite(post)} disabled={favoriting} style={{ background: "none", border: "none", color: favorited ? "#f59e0b" : "#8899a6", cursor: favoriting ? "default" : "pointer", fontWeight: favorited ? 700 : 400, opacity: favoriting ? 0.6 : 1, fontSize: 13, padding: "6px 8px" }}>
+                {favorited ? "🔖" : "☆"} {post.favorites_count || 0}
               </button>
             </div>
           </div>
@@ -1078,12 +1327,13 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                   <span style={{ fontSize: 14, fontWeight: 700, color: "#0f1419" }}>{r.author_display}</span>
+                  {r.is_host_reply && <span style={{ background: "#f91880", color: "#fff", fontSize: 9.5, padding: "1px 6px", borderRadius: 4, fontWeight: 600 }}>楼主</span>}
                   <span style={{ fontSize: 12, color: "#536471" }}>{replySort === "floor" ? r.floor_no + "楼" : ((repliesPage - 1) * PER_PAGE + idx + 1) + "楼"} · {timeAgo(r.created_at)}</span>
                 </div>
                 <div style={{ fontSize: 14, color: "#0f1419", lineHeight: 1.55, marginTop: 3, whiteSpace: "pre-wrap" }}>{r.content}</div>
                 {r.sub_replies_count > 0 && (
                   <button
-                    onClick={() => { setView({ kind: "replyPage", post, reply: r }); loadSubReplies(r.id, 1); loadIdentity(post.id); }}
+                    onClick={() => { setView({ kind: "replyPage", post, reply: r }); loadSubReplies(r.id, 1); loadIdentities(post.id); }}
                     style={{ marginTop: 10, background: "#eef1f3", border: "none", borderRadius: 16, padding: "7px 14px", fontSize: 13, color: "#536471", fontWeight: 500, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}
                   >
                     查看 <span style={{ color: "#f91880", fontWeight: 700 }}>{r.sub_replies_count}</span> 条回复 ›
@@ -1096,7 +1346,7 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
                     disabled={likingIds.has(r.id)}
                     style={{ background: "none", border: "none", color: likedReplyIds.has(r.id) ? "#f91880" : "#8899a6", cursor: likingIds.has(r.id) ? "default" : "pointer", padding: 0, fontWeight: likedReplyIds.has(r.id) ? 700 : 400, opacity: likingIds.has(r.id) ? 0.6 : 1 }}
                   >{likedReplyIds.has(r.id) ? "♥" : "♡"} {r.likes_count}</button>
-                  <button onClick={() => { setView({ kind: "replyPage", post, reply: r }); loadSubReplies(r.id, 1); loadIdentity(post.id); }} style={{ background: "none", border: "none", color: "#8899a6", cursor: "pointer", padding: 0 }}>回复</button>
+                  <button onClick={() => { setView({ kind: "replyPage", post, reply: r }); loadSubReplies(r.id, 1); loadIdentities(post.id); }} style={{ background: "none", border: "none", color: "#8899a6", cursor: "pointer", padding: 0 }}>回复</button>
                   <button onClick={() => { setReportTarget({ type: "reply", id: r.id, postId: post.id, replyId: r.id, floorNo: r.floor_no }); setShowReportSheet(true); }} style={{ background: "none", border: "none", color: "#8899a6", cursor: "pointer", padding: 0 }}>举报</button>
                 </div>
               </div>
@@ -1134,66 +1384,165 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
           )}
         </div>
 
-        {/* 回复输入框 */}
-        <div style={{ height: 56, borderTop: "1px solid #eff3f4", background: "#fff", display: "flex", alignItems: "center", padding: "0 14px", gap: 10 }}>
+        {/* 回复输入框：没选角色之前，这里整条是「选个角色」入口，不给打字 */}
+        <div style={{ height: 56, borderTop: "1px solid #eff3f4", background: "#fff", display: "flex", alignItems: "center", padding: "0 14px", gap: 8 }}>
           {replyTo && (
             <div style={{ position: "absolute", bottom: 60, left: 14, right: 14, background: "#fff", border: "1px solid #eff3f4", borderRadius: 8, padding: "6px 10px", fontSize: 12, color: "#1d9bf0", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <span>回复 {replyTo.display}</span>
               <button onClick={() => setReplyTo(null)} style={{ background: "none", border: "none", cursor: "pointer" }}>×</button>
             </div>
           )}
-          <input
-            value={replyText}
-            onChange={(e) => setReplyText(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleReply()}
-            placeholder={replyTo ? `回复 ${replyTo.display}...` : "说点什么..."}
-            style={{ flex: 1, background: "#eef1f3", border: "none", borderRadius: 18, height: 38, padding: "0 14px", fontSize: 13, outline: "none" }}
-          />
-          <button onClick={() => handleReply()} disabled={loading || !replyText.trim()} style={{ width: 38, height: 38, borderRadius: "50%", background: "#f91880", color: "#fff", border: "none", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, cursor: "pointer", opacity: loading || !replyText.trim() ? 0.5 : 1 }}>↑</button>
+          {needIdentity && !currentIdentity ? (
+            <button
+              onClick={() => openIdentityPicker(post.id)}
+              style={{
+                flex: 1, height: 40, borderRadius: 20, border: "none",
+                background: "#f91880", color: "#fff", fontSize: 14, fontWeight: 600, cursor: "pointer",
+                display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+              }}
+            >
+              🎭 选个角色，再发言
+            </button>
+          ) : (
+            <>
+              <input
+                value={replyText}
+                onChange={(e) => setReplyText(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleReply()}
+                placeholder={
+                  replyTo
+                    ? `回复 ${replyTo.display}...`
+                    : currentIdentity
+                      ? `以 ${currentIdentity.emoji || "🐰"} ${currentIdentity.display_name} 的身份说点什么...`
+                      : "说点什么..."
+                }
+                style={{ flex: 1, background: "#eef1f3", border: "none", borderRadius: 18, height: 38, padding: "0 14px", fontSize: 13, outline: "none" }}
+              />
+              {needIdentity && (
+                <button
+                  onClick={() => openIdentityPicker(post.id)}
+                  title="换角色"
+                  style={{ flexShrink: 0, width: 32, height: 32, borderRadius: "50%", border: "1px solid #eff3f4", background: "#fff", fontSize: 15, cursor: "pointer", lineHeight: 1 }}
+                >🎭</button>
+              )}
+              <button onClick={() => handleReply()} disabled={loading || !replyText.trim()} style={{ width: 38, height: 38, borderRadius: "50%", background: "#f91880", color: "#fff", border: "none", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, cursor: "pointer", opacity: loading || !replyText.trim() ? 0.5 : 1 }}>↑</button>
+            </>
+          )}
         </div>
 
-        {/* 首次身份弹层 */}
+        {/* 发言身份弹层 */}
         {showIdentitySheet && (
           <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,.3)", zIndex: 100, display: "flex", flexDirection: "column" }}>
-            <div style={{ background: "#fff", borderRadius: "16px 16px 0 0", marginTop: "auto", padding: 20 }}>
-              <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 14 }}>设置演绎身份</div>
-              {view.kind === "post" && post.owner_id === user.id && (
-                <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 14, cursor: "pointer", padding: "10px 12px", background: "#fff0f6", borderRadius: 10 }}>
-                  <input type="checkbox" checked={useHostIdentity} onChange={(e) => {
-                    setUseHostIdentity(e.target.checked);
-                    if (e.target.checked) setUseAccountName(false);
-                  }} />
-                  <span>🏠 作为楼主发言（{post.host_label || post.owner_display || user.name}）</span>
-                </label>
+            <div style={{ background: "#fff", borderRadius: "16px 16px 0 0", marginTop: "auto", padding: 20, maxHeight: "80%", overflowY: "auto" }}>
+              <div style={{ fontSize: 16, fontWeight: 700 }}>选个角色，再发言</div>
+              <div style={{ fontSize: 12, color: "#8899a6", margin: "4px 0 14px", lineHeight: 1.6 }}>
+                {isPostOwner
+                  ? "你是这栋楼的楼主，可以用楼主身份说话，也可以另外建几个角色演别的。"
+                  : myIdentities.length > 0
+                    ? "这栋楼里你已经有角色了，直接用它说话；想换个演法也行。"
+                    : "这栋楼里第一次发言要先起个角色名，之后一直用它。"}
+              </div>
+
+              {/* 楼主：直接用楼主身份 */}
+              {isPostOwner && !myIdentities.some((i) => i.is_host) && (
+                <button
+                  onClick={() => handleConfirmIdentity({ mode: "host" })}
+                  style={{
+                    width: "100%", display: "flex", alignItems: "center", gap: 10,
+                    padding: "11px 12px", marginBottom: 8, borderRadius: 12,
+                    border: "1px solid #ffd6e7", background: "#fff4f8", cursor: "pointer",
+                  }}
+                >
+                  <span style={{ fontSize: 20, lineHeight: 1 }}>{post.host_emoji || "👑"}</span>
+                  <span style={{ flex: 1, textAlign: "left", fontSize: 14, fontWeight: 600, color: "#0f1419", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {post.host_display || post.owner_display}
+                  </span>
+                  <span style={{ background: "#f91880", color: "#fff", fontSize: 10, padding: "2px 7px", borderRadius: 4, fontWeight: 600, flexShrink: 0 }}>楼主身份</span>
+                </button>
               )}
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 14, cursor: "pointer" }}>
-                <input type="checkbox" checked={useAccountName} onChange={(e) => {
-                  setUseAccountName(e.target.checked);
-                  if (e.target.checked) setUseHostIdentity(false);
-                }} />
-                <span>与账号同名（{user.name}）</span>
-              </label>
-              {!useAccountName && !useHostIdentity && (
-                <>
+
+              {/* 我已经有的身份 */}
+              {myIdentities.map((it) => (
+                <button
+                  key={it.id}
+                  onClick={() => handleConfirmIdentity({ identityId: it.id })}
+                  style={{
+                    width: "100%", display: "flex", alignItems: "center", gap: 10,
+                    padding: "11px 12px", marginBottom: 8, borderRadius: 12,
+                    border: "1px solid #eff3f4", background: "#fff", cursor: "pointer",
+                  }}
+                >
+                  <span style={{ fontSize: 20, lineHeight: 1 }}>{it.emoji || "🐰"}</span>
+                  <span style={{ flex: 1, textAlign: "left", fontSize: 14, fontWeight: 600, color: "#0f1419", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {it.display_name}
+                  </span>
+                  {it.is_host && (
+                    <span style={{ background: "#f91880", color: "#fff", fontSize: 10, padding: "2px 7px", borderRadius: 4, fontWeight: 600, flexShrink: 0 }}>楼主</span>
+                  )}
+                  {it.is_anonymous && (
+                    <span style={{ background: "#eef1f3", color: "#536471", fontSize: 10, padding: "2px 7px", borderRadius: 4, fontWeight: 600, flexShrink: 0 }}>匿名</span>
+                  )}
+                </button>
+              ))}
+
+              {/* 新建角色 */}
+              {(!identityNewMode && canCreateMore) ? (
+                <button
+                  onClick={() => setIdentityNewMode(true)}
+                  style={{ width: "100%", padding: "11px 12px", marginBottom: 8, borderRadius: 12, border: "1px dashed #cfd9de", background: "#fff", fontSize: 13.5, color: "#1d9bf0", fontWeight: 600, cursor: "pointer" }}
+                >
+                  {myIdentities.length === 0 ? "＋ 新建角色" : "＋ 再建一个角色"}
+                </button>
+              ) : !canCreateMore ? null : (
+                <div style={{ padding: 12, background: "#f7f9f9", borderRadius: 12, marginBottom: 8 }}>
                   <div style={{ fontSize: 12, color: "#536471", marginBottom: 6 }}>角色名</div>
                   <input
                     value={pendingIdentityName}
                     onChange={(e) => setPendingIdentityName(e.target.value)}
-                    placeholder="起一个角色名（至少2字）"
-                    style={{ width: "100%", border: "1px solid #eff3f4", borderRadius: 10, padding: "10px 12px", fontSize: 14, outline: "none", marginBottom: 12, boxSizing: "border-box" }}
+                    placeholder="起一个角色名（至少 2 字）"
+                    maxLength={20}
+                    style={{ width: "100%", border: "1px solid #eff3f4", borderRadius: 10, padding: "10px 12px", fontSize: 14, outline: "none", marginBottom: 10, boxSizing: "border-box" }}
                   />
-                  <div style={{ fontSize: 12, color: "#536471", marginBottom: 6 }}>Emoji</div>
-                  <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
-                    {["🐰", "🦊", "🐱", "", "🌸", "", "⚡", "🔥"].map((e) => (
-                      <button key={e} onClick={() => setPendingIdentityEmoji(e)} style={{ width: 36, height: 36, borderRadius: "50%", border: pendingIdentityEmoji === e ? "2px solid #f91880" : "1px solid #eff3f4", background: "#fff", fontSize: 18, cursor: "pointer" }}>{e}</button>
+                  <div style={{ display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
+                    {["🐰", "🦊", "🐻", "🐼", "🐯", "🦄", "🌸", "⚡", "🔥", "🎭"].map((e) => (
+                      <button key={e} onClick={() => setPendingIdentityEmoji(e)} style={{ width: 34, height: 34, borderRadius: "50%", border: pendingIdentityEmoji === e ? "2px solid #f91880" : "1px solid #eff3f4", background: "#fff", fontSize: 17, cursor: "pointer", lineHeight: 1 }}>{e}</button>
                     ))}
                   </div>
-                </>
+                  <div style={{ display: "flex", gap: 10 }}>
+                    {myIdentities.length > 0 && (
+                      <button onClick={() => { setIdentityNewMode(false); setPendingIdentityName(""); }} style={{ flex: 1, padding: 11, borderRadius: 20, border: "1px solid #eff3f4", background: "#fff", fontSize: 14, cursor: "pointer" }}>取消</button>
+                    )}
+                    <button
+                      onClick={() => {
+                        const name = pendingIdentityName.trim();
+                        if (name.length < 2) return alert("角色名至少 2 字");
+                        if (name === "匿名") return alert("「匿名」是保留名字，换一个");
+                        handleConfirmIdentity({ identityName: name, identityEmoji: pendingIdentityEmoji });
+                      }}
+                      style={{ flex: 1, padding: 11, borderRadius: 20, border: "none", background: "#f91880", color: "#fff", fontSize: 14, fontWeight: 600, cursor: "pointer" }}
+                    >
+                      用这个角色
+                    </button>
+                  </div>
+                </div>
               )}
-              <div style={{ display: "flex", gap: 10 }}>
-                <button onClick={() => setShowIdentitySheet(false)} style={{ flex: 1, padding: 12, borderRadius: 20, border: "1px solid #eff3f4", background: "#fff", fontSize: 14, cursor: "pointer" }}>取消</button>
-                <button onClick={handleConfirmIdentity} style={{ flex: 1, padding: 12, borderRadius: 20, border: "none", background: "#f91880", color: "#fff", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>确认</button>
-              </div>
+
+              {/* 匿名 */}
+              {!myIdentities.some((i) => i.is_anonymous) && (
+                <button
+                  onClick={() => handleConfirmIdentity({ mode: "anonymous" })}
+                  style={{ width: "100%", padding: "11px 12px", borderRadius: 12, border: "1px solid #eff3f4", background: "#fff", fontSize: 13.5, color: "#536471", cursor: "pointer" }}
+                >
+                  🎭 匿名发言（别人看不到你是谁）
+                </button>
+              )}
+
+              <button
+                onClick={() => { setShowIdentitySheet(false); setIdentityNewMode(false); setPendingIdentityName(""); }}
+                style={{ width: "100%", padding: 11, marginTop: 12, borderRadius: 20, border: "none", background: "transparent", fontSize: 13.5, color: "#8899a6", cursor: "pointer" }}
+              >
+                取消
+              </button>
             </div>
           </div>
         )}
@@ -1295,24 +1644,43 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
         </div>
 
         {/* 子回复输入框 */}
-        {view.kind === "replyPage" && view.post.owner_id === user.id && (
-          <div style={{ padding: "8px 16px", background: "#fff", borderBottom: "1px solid #eff3f4", display: "flex", alignItems: "center", gap: 8 }}>
-            <input type="checkbox" id="subHostReply" checked={useHostIdentity} onChange={(e) => {
-              setUseHostIdentity(e.target.checked);
-              if (e.target.checked) setUseAccountName(false);
-            }} style={{ accentColor: "#f91880", width: 16, height: 16 }} />
-            <label htmlFor="subHostReply" style={{ fontSize: 13, color: "#f91880", fontWeight: 600, cursor: "pointer" }}>🏠 以楼主身份回复（{view.post.host_label || view.post.owner_display || user.name}）</label>
-          </div>
-        )}
-        <div style={{ height: 56, borderTop: "1px solid #eff3f4", background: "#fff", display: "flex", alignItems: "center", padding: "0 14px", gap: 10 }}>
-          <input
-            value={subReplyText}
-            onChange={(e) => setSubReplyText(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleSubReply()}
-            placeholder={replyTo ? `回复 ${replyTo.display}...` : `回复 ${reply.floor_no}楼...`}
-            style={{ flex: 1, background: "#eef1f3", border: "none", borderRadius: 18, height: 38, padding: "0 14px", fontSize: 13, outline: "none" }}
-          />
-          <button onClick={() => handleSubReply()} disabled={loading || !subReplyText.trim()} style={{ width: 38, height: 38, borderRadius: "50%", background: "#f91880", color: "#fff", border: "none", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, cursor: "pointer", opacity: loading || !subReplyText.trim() ? 0.5 : 1 }}>↑</button>
+        <div style={{ height: 56, borderTop: "1px solid #eff3f4", background: "#fff", display: "flex", alignItems: "center", padding: "0 14px", gap: 8 }}>
+          {needIdentity && !currentIdentity ? (
+            <button
+              onClick={() => openIdentityPicker(post.id)}
+              style={{
+                flex: 1, height: 40, borderRadius: 20, border: "none",
+                background: "#f91880", color: "#fff", fontSize: 14, fontWeight: 600, cursor: "pointer",
+                display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+              }}
+            >
+              🎭 选个角色，再回复
+            </button>
+          ) : (
+            <>
+              <input
+                value={subReplyText}
+                onChange={(e) => setSubReplyText(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleSubReply()}
+                placeholder={
+                  replyTo
+                    ? `回复 ${replyTo.display}...`
+                    : currentIdentity
+                      ? `以 ${currentIdentity.emoji || "🐰"} ${currentIdentity.display_name} 的身份回复...`
+                      : `回复 ${reply.floor_no}楼...`
+                }
+                style={{ flex: 1, background: "#eef1f3", border: "none", borderRadius: 18, height: 38, padding: "0 14px", fontSize: 13, outline: "none" }}
+              />
+              {needIdentity && (
+                <button
+                  onClick={() => openIdentityPicker(post.id)}
+                  title="换角色"
+                  style={{ flexShrink: 0, width: 32, height: 32, borderRadius: "50%", border: "1px solid #eff3f4", background: "#fff", fontSize: 15, cursor: "pointer", lineHeight: 1 }}
+                >🎭</button>
+              )}
+              <button onClick={() => handleSubReply()} disabled={loading || !subReplyText.trim()} style={{ width: 38, height: 38, borderRadius: "50%", background: "#f91880", color: "#fff", border: "none", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, cursor: "pointer", opacity: loading || !subReplyText.trim() ? 0.5 : 1 }}>↑</button>
+            </>
+          )}
         </div>
 
         {/* 举报弹层（复用） */}

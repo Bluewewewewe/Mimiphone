@@ -10,12 +10,17 @@ interface TreeUser {
   id: string;
   username: string;
   nickname?: string;
+  role?: string;
   verify_status?: string;
   ban_status?: string;
   referrer_id?: string | null;
+  invite_code?: string;
   violation_count: number;
   invite_count: number;
 }
+
+/** 邮箱注册那批人的虚拟根节点 id */
+const EMAIL_GROUP_ID = "__email_signup_group__";
 
 interface TreeNode {
   user: TreeUser;
@@ -23,6 +28,7 @@ interface TreeNode {
 }
 
 const statusEmoji = (u: TreeUser) => {
+  if (u.id === EMAIL_GROUP_ID) return "📧";
   if (u.ban_status === "temp_banned" || u.ban_status === "perma_banned") return "❌";
   if (u.ban_status === "muted" || u.ban_status === "restricted") return "⚠️";
   if (u.verify_status === "verified") return "✅";
@@ -68,8 +74,39 @@ function buildTree(users: TreeUser[]): TreeNode[] {
     node.user.invite_count = node.children.length;
     return count;
   };
-  roots.forEach(countChildren);
-  return roots;
+
+  // 没有邀请人、也没有用过邀请码的普通用户 = 邮箱注册进来的，
+  // 单独归到「邮箱注册」一个分类下面，别跟邀请树混在一起。
+  const emailRoots: TreeNode[] = [];
+  const normalRoots: TreeNode[] = [];
+  roots.forEach((n) => {
+    const u = n.user;
+    const isEmailSignup =
+      (u.role || "user") === "user" && !u.referrer_id && !u.invite_code;
+    if (isEmailSignup) emailRoots.push(n);
+    else normalRoots.push(n);
+  });
+
+  let result = normalRoots;
+  if (emailRoots.length > 0) {
+    emailRoots.sort(
+      (a, b) => b.children.length - a.children.length
+    );
+    const group: TreeNode = {
+      user: {
+        id: EMAIL_GROUP_ID,
+        username: `邮箱注册（${emailRoots.length}）`,
+        role: "group",
+        violation_count: 0,
+        invite_count: emailRoots.length,
+      },
+      children: emailRoots,
+    };
+    result = [group, ...normalRoots];
+  }
+
+  result.forEach(countChildren);
+  return result;
 }
 
 function findPath(nodes: TreeNode[], targetId: string): TreeNode[] | null {
@@ -186,12 +223,14 @@ export default function AdminTree({ token }: AdminTreeProps) {
               违规{user.violation_count}
             </span>
           )}
-          <button
-            onClick={() => setDetailUser(user)}
-            className="ml-auto min-h-[32px] rounded bg-cyan-600/20 px-2 py-1 text-xs text-cyan-300"
-          >
-            操作
-          </button>
+          {user.id !== EMAIL_GROUP_ID && (
+            <button
+              onClick={() => setDetailUser(user)}
+              className="ml-auto min-h-[32px] rounded bg-cyan-600/20 px-2 py-1 text-xs text-cyan-300"
+            >
+              操作
+            </button>
+          )}
         </div>
         {isExpanded && node.children.map((c) => renderNode(c, depth + 1))}
       </div>

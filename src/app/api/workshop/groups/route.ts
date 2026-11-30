@@ -12,7 +12,9 @@ import {
     wsCycleTotal,
     WS_GROUP_CYCLES,
     WS_GROUP_STATUS_FLOW,
+    WS_GROUP_TAGS,
     WS_MAX_GROUPS_PER_LEADER,
+    type WSGroupTag,
 } from "@/lib/workshop";
 
 export async function GET(request: NextRequest) {
@@ -67,6 +69,17 @@ export async function POST(request: NextRequest) {
                 ? new Date(new Date(startAt).getTime() + totalDays * 86400000).toISOString()
                 : null;
 
+        // 建团时挂的标签（如「现货」= 开团即可发货）；自动标签不接受手动设置
+        const initialTags: WSGroupTag[] = [];
+        if (Array.isArray(body.tags)) {
+            (body.tags as unknown[]).forEach((t) => {
+                if (typeof t !== "string") return;
+                const def = WS_GROUP_TAGS[t as WSGroupTag];
+                if (!def || def.auto) return;
+                if (!initialTags.includes(t as WSGroupTag)) initialTags.push(t as WSGroupTag);
+            });
+        }
+
         if (!name || !leaderName || !startAt) {
             return wsError("请填写团名、团长、开始日期");
         }
@@ -111,7 +124,7 @@ export async function POST(request: NextRequest) {
             cycle,
             phases,
             round: 1,
-            tags: [],
+            tags: initialTags,
             status_changed_at: startAt,
             history: [],
             reopen_wants: 0,

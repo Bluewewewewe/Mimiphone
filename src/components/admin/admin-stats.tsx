@@ -79,9 +79,25 @@ export default function AdminStats({ token, onNavigate }: AdminStatsProps) {
 
   const maxCount = Math.max(...stats.weeklyRegistrations.map((d) => d.count), 1);
 
+  // 人多到该考虑升级了：单日新增超过这个数就提一句（阈值按 20 定的，好改）
+  const DAILY_SIGNUP_WARN = 20;
+  const todayCount = stats.todayNewUsers || 0;
+
   return (
     <div className="space-y-6">
       <h2 className="text-xl font-bold text-cyan-300">📊 数据总览</h2>
+
+      {todayCount >= DAILY_SIGNUP_WARN && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
+          <div className="text-sm font-semibold text-amber-200">
+            ⚠️ 今天已经来了 {todayCount} 个人
+          </div>
+          <div className="mt-1 text-xs leading-relaxed text-amber-100/80">
+            这个量级可以留意一下服务器和邮件额度了。邮件每天只有 100 封，
+            注册的人多了要提前想好是升级额度还是让人等第二天。
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
         {statCards.map((card) => (

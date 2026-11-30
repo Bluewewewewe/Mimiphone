@@ -52,6 +52,146 @@ function checkBan(user: VerifiedUser): NextResponse | null {
   return null;
 }
 
+/**
+ * 决定这条发言用哪个身份。
+ *
+ * 规则：
+ * - 楼主可以用「楼主身份」发言，带楼主标
+ * - 楼主也可以另起马甲，用普通身份发言
+ * - 普通人第一次发言必须建一个身份（或选匿名），之后一直沿用
+ * - 一栋楼里同一个角色名只能有一个人占着
+ */
+interface ResolvedIdentity {
+  id: string | null;
+  displayName: string;
+  emoji: string;
+  isHost: boolean;
+}
+
+async function resolveIdentity(
+  supabase: Awaited<ReturnType<typeof getSupabaseClient>>,
+  opts: {
+    userId: string;
+    postId: string;
+    isOwner: boolean;
+    identityRequired: boolean;
+    fallbackName: string;
+    identityId?: string;
+    identityName?: string;
+    identityEmoji?: string;
+    mode?: string;
+  }
+): Promise<{ ok: ResolvedIdentity } | { error: string }> {
+  const { userId, postId, isOwner, identityRequired, fallbackName } = opts;
+  const wantedName = (opts.identityName || "").trim();
+  const wantedEmoji = (opts.identityEmoji || "").trim().slice(0, 8) || "🐰";
+
+  const { data: mine } = await supabase
+    .from("pickup_identities")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("post_id", postId);
+  const list: any[] = mine || [];
+  const hostIdentity = list.find((i) => i.is_host);
+  const normalIdentity = list.find((i) => !i.is_host && !i.is_anonymous);
+
+  // 1. 点名用楼主身份
+  if (opts.mode === "host") {
+    if (!isOwner) return { error: "只有楼主可以用楼主身份发言" };
+    if (!hostIdentity) return { error: "这栋楼还没设楼主名字，先设一个" };
+    return {
+      ok: {
+        id: hostIdentity.id,
+        displayName: hostIdentity.display_name,
+        emoji: hostIdentity.emoji || "🐰",
+        isHost: true,
+      },
+    };
+  }
+
+  // 2. 点名用某个已有身份
+  if (opts.identityId) {
+    const hit = list.find((i) => i.id === opts.identityId);
+    if (!hit) return { error: "身份不存在，刷新试试" };
+    return {
+      ok: {
+        id: hit.id,
+        displayName: hit.display_name,
+        emoji: hit.emoji || "🐰",
+        isHost: !!hit.is_host && isOwner,
+      },
+    };
+  }
+
+  // 3. 匿名
+  if (opts.mode === "anonymous") {
+    const anon = list.find((i) => i.is_anonymous);
+    if (anon) {
+      return { ok: { id: anon.id, displayName: anon.display_name, emoji: anon.emoji || "🎭", isHost: false } };
+    }
+    const { data: created, error } = await supabase
+      .from("pickup_identities")
+      .insert({
+        user_id: userId,
+        post_id: postId,
+        display_name: "匿名",
+        emoji: wantedEmoji === "🐰" ? "🎭" : wantedEmoji,
+        is_anonymous: true,
+      })
+      .select()
+      .single();
+    if (error) return { error: "匿名身份创建失败：" + error.message };
+    return { ok: { id: created.id, displayName: "匿名", emoji: created.emoji || "🎭", isHost: false } };
+  }
+
+  // 4. 报一个新角色名 → 建身份
+  if (wantedName) {
+    if (wantedName.length < 2) return { error: "角色名至少 2 字" };
+    if (wantedName.length > 20) return { error: "角色名最多 20 字" };
+    if (wantedName === "匿名") return { error: "「匿名」是保留名字，换一个" };
+
+    const { data: taken } = await supabase
+      .from("pickup_identities")
+      .select("id")
+      .eq("post_id", postId)
+      .eq("display_name", wantedName)
+      .maybeSingle();
+    if (taken) return { error: "这个角色名在这栋楼里已经有人用了" };
+
+    const { data: created, error } = await supabase
+      .from("pickup_identities")
+      .insert({
+        user_id: userId,
+        post_id: postId,
+        display_name: wantedName,
+        emoji: wantedEmoji,
+        is_host: false,
+      })
+      .select()
+      .single();
+    if (error) return { error: "身份创建失败：" + error.message };
+    return { ok: { id: created.id, displayName: wantedName, emoji: wantedEmoji, isHost: false } };
+  }
+
+  // 5. 没指定 → 沿用已有身份
+  const fallback = normalIdentity || (isOwner ? hostIdentity : null) || list[0];
+  if (fallback) {
+    return {
+      ok: {
+        id: fallback.id,
+        displayName: fallback.display_name,
+        emoji: fallback.emoji || "🐰",
+        isHost: !!fallback.is_host && isOwner,
+      },
+    };
+  }
+
+  if (identityRequired) return { error: "本楼需要演绎身份，请先设置角色名" };
+
+  // 免身份的楼：直接用账号名发言，不留身份记录
+  return { ok: { id: null, displayName: fallbackName, emoji: wantedEmoji, isHost: isOwner } };
+}
+
 async function buildUserInfoMap(
   supabase: Awaited<ReturnType<typeof getSupabaseClient>>,
   ids: any[]
@@ -199,6 +339,7 @@ export async function GET(request: NextRequest) {
           }
         }
         let likedPost = false;
+        let favorited = false;
         if (viewerId) {
           const { data: pl } = await supabase
             .from("pickup_post_likes")
@@ -207,8 +348,30 @@ export async function GET(request: NextRequest) {
             .eq("post_id", postId)
             .maybeSingle();
           likedPost = !!pl;
+
+          const { data: fav } = await supabase
+            .from("pickup_post_favorites")
+            .select("id")
+            .eq("user_id", viewerId)
+            .eq("post_id", postId)
+            .maybeSingle();
+          favorited = !!fav;
+
+          // 我参与过的楼，进来看过就把「读到第几层」推上去，个人主页的小红点才会消
+          const { data: part } = await supabase
+            .from("pickup_participations")
+            .select("id")
+            .eq("user_id", viewerId)
+            .eq("post_id", postId)
+            .maybeSingle();
+          if (part) {
+            await supabase
+              .from("pickup_participations")
+              .update({ last_read_floor: found.replies_count || 0 })
+              .eq("id", part.id);
+          }
         }
-        return NextResponse.json({ success: true, post: found, likedPost });
+        return NextResponse.json({ success: true, post: found, likedPost, favorited });
       }
 
       case "replies": {
@@ -277,43 +440,37 @@ export async function GET(request: NextRequest) {
       }
 
       case "tags": {
-        // 已登录用户：可见「已审核标签」+「自己创建的未审核标签」；被合并的不返回
-        let currentUserId: string | null = null;
-        if (getToken) {
-          try {
-            const meUser = await verifyToken(getToken);
-            if (meUser) currentUserId = meUser.id;
-          } catch { /* ignore */ }
-        }
+        // 标签由管理员统一维护，用户只能从已上架的标签里选，不能自己建
         const query = url.searchParams.get("q");
+        // 管理员才有「新建标签」入口，前端按这个决定要不要显示按钮
+        let canCreate = false;
+        if (viewerId) {
+          const { data: me } = await supabase.from("users").select("role").eq("id", viewerId).maybeSingle();
+          canCreate = !!me && (me.role === "admin" || me.role === "super_admin");
+        }
 
         if (query) {
           const { data, error } = await supabase
             .from("pickup_tags")
             .select("*")
+            .eq("approved", true)
             .ilike("name", `%${query}%`)
             .is("merged_into", null)
             .order("use_count", { ascending: false })
             .limit(30);
           if (error) throw error;
-          const visible = (data || []).filter((t: any) =>
-            t.approved || (currentUserId && t.creator_id === currentUserId)
-          );
-          return NextResponse.json({ success: true, tags: visible });
+          return NextResponse.json({ success: true, tags: data || [], canCreate });
         }
 
         const { data, error } = await supabase
           .from("pickup_tags")
           .select("*")
+          .eq("approved", true)
           .is("merged_into", null)
-          .order("approved", { ascending: false })
           .order("use_count", { ascending: false })
           .limit(50);
         if (error) throw error;
-        const visibleAll = (data || []).filter((t: any) =>
-          t.approved || (currentUserId && t.creator_id === currentUserId)
-        );
-        return NextResponse.json({ success: true, tags: visibleAll });
+        return NextResponse.json({ success: true, tags: data || [], canCreate });
       }
 
       case "identity": {
@@ -331,6 +488,77 @@ export async function GET(request: NextRequest) {
         }
         if (error) throw error;
         return NextResponse.json({ success: true, identity: data });
+      }
+
+      case "my_identities": {
+        // 我在这一楼的所有身份：楼主身份 + 若干马甲 + 匿名
+        const postId = url.searchParams.get("postId");
+        if (!postId) return badRequest("缺少 postId");
+        const me = await requirePickupAuth({ token: getToken });
+        const { data, error } = await supabase
+          .from("pickup_identities")
+          .select("*")
+          .eq("user_id", me.id)
+          .eq("post_id", postId)
+          .order("is_host", { ascending: false })
+          .order("created_at", { ascending: true });
+        if (error && error.code !== "PGRST116") throw error;
+        return NextResponse.json({ success: true, identities: data || [] });
+      }
+
+      case "my_rooms": {
+        // 个人主页：我开的楼 / 我参与的楼（参与的楼只有本人能看到）
+        const me = await requirePickupAuth({ token: getToken });
+
+        const { data: hostedRows } = await supabase
+          .from("pickup_posts")
+          .select("*")
+          .eq("owner_id", me.id)
+          .in("status", ["active", "pending"])
+          .order("created_at", { ascending: false });
+
+        const { data: parts } = await supabase
+          .from("pickup_participations")
+          .select("post_id, last_read_floor, last_active_at")
+          .eq("user_id", me.id)
+          .order("last_active_at", { ascending: false });
+
+        const readMap = new Map<string, number>();
+        (parts || []).forEach((p: any) => readMap.set(p.post_id, p.last_read_floor || 0));
+
+        const joinedIds = (parts || [])
+          .map((p: any) => p.post_id)
+          .filter((id: string) => (hostedRows || []).every((h: any) => h.id !== id));
+
+        let joined: any[] = [];
+        if (joinedIds.length > 0) {
+          const { data: jposts } = await supabase
+            .from("pickup_posts")
+            .select("*")
+            .in("id", joinedIds)
+            .eq("status", "active");
+          joined = (jposts || [])
+            .map((p: any) => {
+              const read = readMap.get(p.id) || 0;
+              return { ...p, last_read_floor: read, unread: Math.max(0, (p.replies_count || 0) - read) };
+            })
+            .sort((a, b) => (b.unread > 0 ? 1 : 0) - (a.unread > 0 ? 1 : 0));
+        }
+
+        const hosted = (hostedRows || []).map((p: any) => {
+          const read = readMap.get(p.id) || 0;
+          return { ...p, last_read_floor: read, unread: Math.max(0, (p.replies_count || 0) - read) };
+        });
+
+        const unreadTotal = joined.reduce((s: number, p: any) => s + (p.unread || 0), 0);
+
+        return NextResponse.json({
+          success: true,
+          hosted,
+          joined,
+          unreadTotal,
+          joinedCount: joined.length,
+        });
       }
 
       case "my_posts": {
@@ -514,40 +742,31 @@ export async function POST(request: NextRequest) {
         const content = (body.content || "").toString().trim();
         const tagIds: string[] = body.tagIds || [];
         const identityRequired = body.identityRequired !== false;
-        const hostLabel = (body.hostLabel || "").toString().trim().slice(0, 10);
+        // 楼主发帖时给自己的「楼主演绎名」，和账号昵称无关
+        const hostDisplay = (body.hostDisplay || "").toString().trim().slice(0, 20);
+        const hostEmoji = (body.hostEmoji || "🐰").toString().slice(0, 8);
 
         if (!title || title.length > TITLE_MAX) return badRequest(`标题 1~${TITLE_MAX} 字`);
         if (!content || content.length > CONTENT_MAX) return badRequest(`内容不超过 ${CONTENT_MAX} 字`);
+        if (!hostDisplay || hostDisplay.length < 2) return badRequest("给自己起个楼主名字（至少 2 字）");
 
-        // 校验标签：允许 ①已审核标签 ②本人创建的未审核/未合并标签
+        // 标签只认管理员上架的，用户不能自己造
         if (tagIds.length > 0) {
           const { data: foundTags } = await supabase
             .from("pickup_tags")
-            .select("id, approved, creator_id, merged_into")
+            .select("id, approved, merged_into")
             .in("id", tagIds);
           const list = foundTags || [];
           if (list.length !== tagIds.length) return badRequest("包含不存在的标签");
           for (const t of list) {
             if (t.merged_into) return badRequest("包含已被合并的标签，请改选新标签");
-            if (!t.approved && t.creator_id !== user.id) {
-              return badRequest("包含他人创建、尚未审核通过的标签");
-            }
+            if (!t.approved) return badRequest("包含还没上架的标签，请改选");
           }
         }
 
         // 从 users 表取 display_name
         const userMap = await buildUserInfoMap(supabase, [user.id]);
         const userInfo = userMap.get(user.id) || { name: user.username, avatar: "", username: user.username };
-
-        // 是否需要审核：带了「他人创建的未审核标签」才进 pending，自己创建的标签视为通过
-        let needReview = false;
-        if (tagIds.length > 0) {
-          const { data: checkTags } = await supabase
-            .from("pickup_tags")
-            .select("approved, creator_id")
-            .in("id", tagIds);
-          needReview = (checkTags || []).some((t: any) => !t.approved && t.creator_id !== user.id);
-        }
 
         const { data, error } = await supabase
           .from("pickup_posts")
@@ -556,20 +775,31 @@ export async function POST(request: NextRequest) {
             owner_username: user.username,
             owner_display: userInfo.name,
             owner_emoji: "",
+            host_display: hostDisplay,
+            host_emoji: hostEmoji,
+            host_label: "楼主",
+            post_status: "ongoing",
             title,
             content,
             tag_ids: tagIds,
             identity_required: identityRequired,
-            host_label: hostLabel || userInfo.name,
-            status: needReview ? "pending" : "active",
+            status: "active",
           })
           .select()
           .single();
 
         if (error) throw error;
 
-        // 已审核标签使用数 +1；未审核标签不加（审核通过时再加，避免虚假计数）
-        if (!needReview && tagIds.length > 0) {
+        // 楼主身份落地成一条 identity，之后发言就能直接选「以楼主身份」
+        await supabase.from("pickup_identities").insert({
+          user_id: user.id,
+          post_id: data.id,
+          display_name: hostDisplay,
+          emoji: hostEmoji,
+          is_host: true,
+        });
+
+        if (tagIds.length > 0) {
           for (const id of tagIds) {
             try { await supabase.rpc("pickup_tag_inc", { tag_id: id }); } catch { /* rpc 可能未定义 */ }
           }
@@ -578,7 +808,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({
           success: true,
           post: data,
-          pendingReview: needReview,
+          pendingReview: false,
         });
       }
 
@@ -599,49 +829,28 @@ export async function POST(request: NextRequest) {
 
         const userMap = await buildUserInfoMap(supabase, [user.id]);
         const userInfo = userMap.get(user.id) || { name: user.username, avatar: "", username: user.username };
-        let displayName = userInfo.name;
-        let displayEmoji = identityEmoji;
-        const { data: existingIdentity } = await supabase
-          .from("pickup_identities")
-          .select("*")
-          .eq("user_id", user.id)
-          .eq("post_id", postId)
-          .single();
 
-        const isHostReply = identityMode === "host" && post.owner_id === user.id;
-        if (isHostReply) {
-          // 楼主发言：使用 host_label，不创建演绎身份记录
-          displayName = post.host_label || post.owner_display || userInfo.name;
-          displayEmoji = identityEmoji || "🐰";
-        } else if (post.identity_required) {
-          if (existingIdentity) {
-            displayName = existingIdentity.display_name;
-            displayEmoji = existingIdentity.emoji;
-          } else {
-            if (!identityName || identityName.length < 2) {
-              return badRequest("本楼需要演绎身份，请填写角色名（至少2字）");
-            }
-            const { data: conflict } = await supabase
-              .from("pickup_identities")
-              .select("id")
-              .eq("post_id", postId)
-              .eq("display_name", identityName)
-              .single();
-            if (conflict) return badRequest("角色名已被占用，换一个");
+        const resolved = await resolveIdentity(supabase, {
+          userId: user.id,
+          postId,
+          isOwner: post.owner_id === user.id,
+          identityRequired: !!post.identity_required,
+          fallbackName: userInfo.name,
+          identityId: body.identityId,
+          identityName,
+          identityEmoji,
+          mode: identityMode,
+        });
+        if ("error" in resolved) return badRequest(resolved.error);
 
-            await supabase.from("pickup_identities").insert({
-              user_id: user.id,
-              post_id: postId,
-              display_name: identityName,
-              emoji: displayEmoji,
-            });
-            displayName = identityName;
-          }
-        }
+        const displayName = resolved.ok.displayName;
+        const displayEmoji = resolved.ok.emoji;
+        const isHostReply = resolved.ok.isHost;
 
         const { count } = await supabase
           .from("pickup_replies").select("*", { count: "exact", head: true })
-          .eq("post_id", postId);
+          .eq("post_id", postId)
+          .eq("status", "active");
         const floorNo = (count || 0) + 1;
 
         const { data, error } = await supabase
@@ -652,6 +861,7 @@ export async function POST(request: NextRequest) {
             author_username: user.username,
             author_display: displayName,
             author_emoji: displayEmoji,
+            identity_id: resolved.ok.id,
             floor_no: floorNo,
             content,
             is_host_reply: isHostReply,
@@ -660,7 +870,24 @@ export async function POST(request: NextRequest) {
           .single();
         if (error) throw error;
 
-        await supabase.rpc("pickup_post_inc_replies", { post_id: postId });
+        // 楼层数按真实楼层重算，列表页和详情页对得上
+        const { count: floorTotal } = await supabase
+          .from("pickup_replies").select("*", { count: "exact", head: true })
+          .eq("post_id", postId).eq("status", "active");
+        await supabase.from("pickup_posts").update({ replies_count: floorTotal || 0 }).eq("id", postId);
+
+        // 记一笔参与：个人主页的「我参与的楼」和未读小红点都靠它
+        await supabase
+          .from("pickup_participations")
+          .upsert(
+            {
+              user_id: user.id,
+              post_id: postId,
+              last_read_floor: floorNo,
+              last_active_at: new Date().toISOString(),
+            },
+            { onConflict: "user_id,post_id" }
+          );
 
         // 通知帖子楼主（不通知自己）
         if (post.owner_id !== user.id) {
@@ -690,41 +917,22 @@ export async function POST(request: NextRequest) {
 
         const userMap2 = await buildUserInfoMap(supabase, [user.id]);
         const userInfo2 = userMap2.get(user.id) || { name: user.username, avatar: "", username: user.username };
-        let displayName = userInfo2.name;
-        const { data: existingIdentity } = await supabase
-          .from("pickup_identities")
-          .select("*")
-          .eq("user_id", user.id)
-          .eq("post_id", postId)
-          .single();
 
-        if (post.identity_required) {
-          if (existingIdentity) {
-            displayName = existingIdentity.display_name;
-          } else {
-            const identityName = body.identityName;
-            const identityEmoji = body.identityEmoji || "";
-            if (!identityName || identityName.length < 2) {
-              return badRequest("本楼需要演绎身份，请填写角色名");
-            }
-            const { data: conflict } = await supabase
-              .from("pickup_identities")
-              .select("id")
-              .eq("post_id", postId)
-              .eq("display_name", identityName)
-              .single();
-            if (conflict) return badRequest("角色名已被占用");
-            await supabase.from("pickup_identities").insert({
-              user_id: user.id,
-              post_id: postId,
-              display_name: identityName,
-              emoji: identityEmoji,
-            });
-            displayName = identityName;
-          }
-        }
+        const resolvedSub = await resolveIdentity(supabase, {
+          userId: user.id,
+          postId,
+          isOwner: post.owner_id === user.id,
+          identityRequired: !!post.identity_required,
+          fallbackName: userInfo2.name,
+          identityId: body.identityId,
+          identityName: body.identityName,
+          identityEmoji: body.identityEmoji,
+          mode: body.identityMode,
+        });
+        if ("error" in resolvedSub) return badRequest(resolvedSub.error);
 
-        const isHostReply = user.id === post.owner_id;
+        const displayName = resolvedSub.ok.displayName;
+        const isHostReply = resolvedSub.ok.isHost;
 
         const { data, error } = await supabase
           .from("pickup_sub_replies")
@@ -734,7 +942,8 @@ export async function POST(request: NextRequest) {
             author_id: user.id,
             author_username: user.username,
             author_display: displayName,
-            author_emoji: existingIdentity?.emoji || "🐰",
+            author_emoji: resolvedSub.ok.emoji,
+            identity_id: resolvedSub.ok.id,
             reply_to_username: replyToUsername,
             reply_to_display: replyToDisplay,
             content,
@@ -769,23 +978,25 @@ export async function POST(request: NextRequest) {
       }
 
       case "create_tag": {
+        // 标签由管理员统一维护，用户不能自己建
+        await requirePickupAdmin(body);
         const name = (body.name || "").toString().trim();
         if (!name || name.length > 20) return badRequest("标签名 1~20 字");
         const normalizedName = name.startsWith("#") ? name : `#${name}`;
 
         const { data: existing } = await supabase
-          .from("pickup_tags").select("id, name, approved").eq("name", normalizedName).single();
+          .from("pickup_tags").select("id, name, approved").eq("name", normalizedName).maybeSingle();
         if (existing) {
           return NextResponse.json({ success: true, tag: existing, exists: true });
         }
 
         const { data, error } = await supabase
           .from("pickup_tags")
-          .insert({ name: normalizedName, approved: false, use_count: 0, creator_id: user.id })
+          .insert({ name: normalizedName, approved: true, use_count: 0, creator_id: user.id, admin_only: true })
           .select()
           .single();
         if (error) throw error;
-        return NextResponse.json({ success: true, tag: data, pending: true });
+        return NextResponse.json({ success: true, tag: data });
       }
 
       case "like_post": {
@@ -810,42 +1021,33 @@ export async function POST(request: NextRequest) {
         let liked: boolean;
         if (exist) {
           await supabase.from("pickup_post_likes").delete().eq("id", exist.id);
-          const { data: beforeDec } = await supabase
-            .from("pickup_posts").select("likes_count").eq("id", postId).single();
-          await supabase.from("pickup_posts")
-            .update({ likes_count: Math.max(0, (beforeDec?.likes_count ?? 1) - 1) })
-            .eq("id", postId);
           liked = false;
         } else {
           const { error: insErr } = await supabase
             .from("pickup_post_likes")
             .insert({ post_id: postId, user_id: user.id });
-          if (insErr) {
-            liked = true;
-          } else {
-            const { data: beforeInc } = await supabase
-              .from("pickup_posts").select("likes_count").eq("id", postId).single();
-            await supabase.from("pickup_posts")
-              .update({ likes_count: (beforeInc?.likes_count ?? 0) + 1 })
-              .eq("id", postId);
-            liked = true;
-            if (post.owner_id && post.owner_id !== user.id) {
-              insertNotification({
-                userId: post.owner_id,
-                type: "like_post",
-                title: `${user.username} 赞了你的帖子`,
-                content: (post.title || "").slice(0, 30),
-                relatedPostId: postId,
-                extra: { fromName: user.username },
-              });
-            }
+          liked = true;
+          if (!insErr && post.owner_id && post.owner_id !== user.id) {
+            insertNotification({
+              userId: post.owner_id,
+              type: "like_post",
+              title: `${user.username} 赞了你的帖子`,
+              content: (post.title || "").slice(0, 30),
+              relatedPostId: postId,
+              extra: { fromName: user.username },
+            });
           }
         }
 
-        const { data: updated } = await supabase
-          .from("pickup_posts").select("likes_count").eq("id", postId).single();
+        // 点赞数按真实记录重算，外面列表和里面详情永远一致
+        const { count: likeCount } = await supabase
+          .from("pickup_post_likes")
+          .select("*", { count: "exact", head: true })
+          .eq("post_id", postId);
+        const likesCount = likeCount || 0;
+        await supabase.from("pickup_posts").update({ likes_count: likesCount }).eq("id", postId);
 
-        return NextResponse.json({ success: true, liked, likesCount: updated?.likes_count ?? 0 });
+        return NextResponse.json({ success: true, liked, likesCount });
       }
 
       case "like_reply": {
@@ -947,36 +1149,185 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: true, report: data });
       }
 
-      case "set_identity": {
+      case "set_identity":
+      case "save_identity": {
+        // 一栋楼里我可以有多个身份：楼主身份 + 若干马甲 + 匿名
         const postId = body.postId;
+        const id = body.id as string | undefined;
         const displayName = (body.displayName || "").toString().trim();
-        const emoji = body.emoji || "";
-        if (!postId) return badRequest("缺少 postId");
-        if (!displayName || displayName.length < 2) return badRequest("角色名至少 2 字");
+        const emoji = (body.emoji || "").toString().trim().slice(0, 8);
+        const isHost = !!body.isHost;
+        const isAnonymous = !!body.isAnonymous;
 
-        const { data: existing } = await supabase
-          .from("pickup_identities")
-          .select("id")
-          .eq("user_id", user.id)
-          .eq("post_id", postId)
-          .single();
-        if (existing) return badRequest("身份已锁定，无法修改");
+        if (!postId) return badRequest("缺少 postId");
+
+        const { data: post } = await supabase
+          .from("pickup_posts").select("id, owner_id").eq("id", postId).single();
+        if (!post) return badRequest("帖子不存在");
+
+        // 改已有身份
+        if (id) {
+          const { data: mine } = await supabase
+            .from("pickup_identities").select("*").eq("id", id).eq("user_id", user.id).maybeSingle();
+          if (!mine) return badRequest("身份不存在");
+
+          const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+          if (displayName && displayName !== mine.display_name) {
+            if (displayName.length < 2) return badRequest("角色名至少 2 字");
+            if (displayName.length > 20) return badRequest("角色名最多 20 字");
+            const { data: conflict } = await supabase
+              .from("pickup_identities")
+              .select("id")
+              .eq("post_id", postId)
+              .eq("display_name", displayName)
+              .maybeSingle();
+            if (conflict) return badRequest("这个角色名已经有人用了");
+            patch.display_name = displayName;
+          }
+          if (emoji) patch.emoji = emoji;
+
+          const { data, error } = await supabase
+            .from("pickup_identities").update(patch).eq("id", id).select().single();
+          if (error) throw error;
+          return NextResponse.json({ success: true, identity: data });
+        }
+
+        // 新建
+        if (isAnonymous) {
+          const { data: anon } = await supabase
+            .from("pickup_identities").select("*")
+            .eq("user_id", user.id).eq("post_id", postId).eq("is_anonymous", true).maybeSingle();
+          if (anon) return NextResponse.json({ success: true, identity: anon, exists: true });
+          const { data, error } = await supabase
+            .from("pickup_identities")
+            .insert({
+              user_id: user.id, post_id: postId,
+              display_name: "匿名", emoji: emoji || "🎭", is_anonymous: true,
+            })
+            .select().single();
+          if (error) throw error;
+          return NextResponse.json({ success: true, identity: data });
+        }
+
+        if (!displayName || displayName.length < 2) return badRequest("角色名至少 2 字");
+        if (displayName.length > 20) return badRequest("角色名最多 20 字");
+        if (displayName === "匿名") return badRequest("「匿名」是保留名字，换一个");
+
+        if (isHost) {
+          if (post.owner_id !== user.id) return badRequest("只有楼主能设楼主名字");
+          const { data: hasHost } = await supabase
+            .from("pickup_identities").select("id")
+            .eq("post_id", postId).eq("is_host", true).maybeSingle();
+          if (hasHost) return badRequest("楼主名字已经设过了");
+        }
 
         const { data: conflict } = await supabase
           .from("pickup_identities")
           .select("id")
           .eq("post_id", postId)
           .eq("display_name", displayName)
-          .single();
-        if (conflict) return badRequest("角色名已被占用");
+          .maybeSingle();
+        if (conflict) return badRequest("这个角色名已经有人用了");
 
         const { data, error } = await supabase
           .from("pickup_identities")
-          .insert({ user_id: user.id, post_id: postId, display_name: displayName, emoji })
+          .insert({
+            user_id: user.id,
+            post_id: postId,
+            display_name: displayName,
+            emoji: emoji || "🐰",
+            is_host: isHost,
+          })
           .select()
           .single();
         if (error) throw error;
+
+        // 楼主名字同步到帖子上，列表页不用再查身份表
+        if (isHost) {
+          await supabase
+            .from("pickup_posts")
+            .update({ host_display: displayName, host_emoji: emoji || "🐰" })
+            .eq("id", postId);
+        }
+
         return NextResponse.json({ success: true, identity: data });
+      }
+
+      case "delete_identity": {
+        const id = body.id as string | undefined;
+        if (!id) return badRequest("缺少 id");
+        const { data: mine } = await supabase
+          .from("pickup_identities").select("*").eq("id", id).eq("user_id", user.id).maybeSingle();
+        if (!mine) return badRequest("身份不存在");
+        if (mine.is_host) return badRequest("楼主名字不能删");
+
+        // 已经用这个身份发过言的，删掉会让楼层作者变空，改成拒绝
+        const { count } = await supabase
+          .from("pickup_replies")
+          .select("*", { count: "exact", head: true })
+          .eq("identity_id", id);
+        if ((count || 0) > 0) return badRequest("这个身份已经发过言，不能删");
+
+        const { error } = await supabase.from("pickup_identities").delete().eq("id", id);
+        if (error) throw error;
+        return NextResponse.json({ success: true });
+      }
+
+      case "toggle_favorite": {
+        const postId = body.postId;
+        if (!postId) return badRequest("缺少 postId");
+
+        const { data: post } = await supabase
+          .from("pickup_posts").select("id, status, favorites_count").eq("id", postId).single();
+        if (!post) return badRequest("帖子不存在");
+
+        const { data: exist } = await supabase
+          .from("pickup_post_favorites")
+          .select("id").eq("user_id", user.id).eq("post_id", postId).maybeSingle();
+
+        let favorited: boolean;
+        if (exist) {
+          await supabase.from("pickup_post_favorites").delete().eq("id", exist.id);
+          favorited = false;
+        } else {
+          const { error: insErr } = await supabase
+            .from("pickup_post_favorites").insert({ post_id: postId, user_id: user.id });
+          if (insErr && insErr.code !== "23505") {
+            return badRequest("收藏失败：" + insErr.message);
+          }
+          favorited = true;
+        }
+
+        // 收藏数按真实记录重算，列表页和详情页永远对得上
+        const { count } = await supabase
+          .from("pickup_post_favorites")
+          .select("*", { count: "exact", head: true })
+          .eq("post_id", postId);
+        const favoritesCount = count || 0;
+        await supabase.from("pickup_posts").update({ favorites_count: favoritesCount }).eq("id", postId);
+
+        return NextResponse.json({ success: true, favorited, favoritesCount });
+      }
+
+      case "set_post_status": {
+        // 楼状态：进行中 / 已完结，只有楼主能改
+        const postId = body.postId;
+        const nextStatus = (body.postStatus || "").toString();
+        if (!postId) return badRequest("缺少 postId");
+        if (!["ongoing", "finished"].includes(nextStatus)) return badRequest("状态只能是 ongoing 或 finished");
+
+        const { data: post } = await supabase
+          .from("pickup_posts").select("id, owner_id, title").eq("id", postId).single();
+        if (!post) return badRequest("帖子不存在");
+        if (post.owner_id !== user.id) return badRequest("只有楼主能改楼状态");
+
+        const { error } = await supabase
+          .from("pickup_posts")
+          .update({ post_status: nextStatus, updated_at: new Date().toISOString() })
+          .eq("id", postId);
+        if (error) throw error;
+
+        return NextResponse.json({ success: true, postStatus: nextStatus });
       }
 
       // -------- 管理员 --------

@@ -7,12 +7,13 @@
 import { NextRequest } from "next/server";
 import { getSupabaseClient } from "@/storage/database/supabase-client";
 import { logAudit } from "@/lib/auth";
-import { wsOk, wsError, wsHandleError, wsRequireUser, wsRequirePerm, wsMapCategory } from "../_lib";
+import { wsOk, wsError, wsHandleError, wsRequireUser, wsRequirePerm, wsMapCategory, wsEnsureDefaultCategories } from "../_lib";
 
 export async function GET(request: NextRequest) {
     try {
         await wsRequireUser(request);
         const supabase = getSupabaseClient();
+        await wsEnsureDefaultCategories(supabase);
         const { data, error } = await supabase
             .from("workshop_categories")
             .select("*")
@@ -20,6 +21,81 @@ export async function GET(request: NextRequest) {
             .order("created_at", { ascending: true });
         if (error) throw error;
         return wsOk({ categories: (data || []).map(wsMapCategory) });
+    } catch (err) {
+        return wsHandleError(err);
+    }
+}
+
+export async function PATCH(request: NextRequest) {
+    try {
+        const admin = await wsRequirePerm(request, "workshop_content_manage");
+        const supabase = getSupabaseClient();
+        const body = await request.json();
+        const id = String(body.id || "").trim();
+        const name = String(body.name || "").trim();
+        if (!id && !name) return wsError("缺少分类 id 或分类名");
+
+        const subs = Array.isArray(body.subs)
+            ? body.subs.map((s: unknown) => String(s).trim()).filter(Boolean)
+            : String(body.subs || "")
+                  .split(/[,，]/)
+                  .map((s: string) => s.trim())
+                  .filter(Boolean);
+        const unique = Array.from(new Set(subs));
+
+        // 先按 id 找；id 不是库里的真 UUID（前端兜底数据）就退回按名字找
+        let targetId = "";
+        if (id) {
+            const { data: byId } = await supabase
+                .from("workshop_categories")
+                .select("id")
+                .eq("id", id)
+                .maybeSingle();
+            if (byId) targetId = byId.id as string;
+        }
+        if (!targetId && name) {
+            const { data: byName } = await supabase
+                .from("workshop_categories")
+                .select("id")
+                .eq("name", name)
+                .maybeSingle();
+            if (byName) targetId = byName.id as string;
+        }
+        if (!targetId && name) {
+            // 连名字都没落过库：直接建出来，把小类一起写进去
+            const { data: maxRow } = await supabase
+                .from("workshop_categories")
+                .select("sort_order")
+                .order("sort_order", { ascending: false })
+                .limit(1)
+                .maybeSingle();
+            const sortOrder = ((maxRow?.sort_order as number) || 0) + 1;
+            const { data: created, error: createErr } = await supabase
+                .from("workshop_categories")
+                .insert({ name, subs: unique, sort_order: sortOrder })
+                .select()
+                .single();
+            if (createErr) throw createErr;
+            await logAudit(admin.id, admin.username, "workshop_add_category", "workshop_category", created.id as string, { name, subs: unique });
+            return wsOk({ category: wsMapCategory(created) });
+        }
+        if (!targetId) return wsError("分类不存在", 404);
+
+        const { data: updated, error } = await supabase
+            .from("workshop_categories")
+            .update({ subs: unique })
+            .eq("id", targetId)
+            .select()
+            .maybeSingle();
+        if (error) throw error;
+        if (!updated) return wsError("分类不存在", 404);
+        const id2 = targetId;
+
+        await logAudit(admin.id, admin.username, "workshop_update_category", "workshop_category", id2, {
+            subs: unique,
+        });
+
+        return wsOk({ category: wsMapCategory(updated) });
     } catch (err) {
         return wsHandleError(err);
     }

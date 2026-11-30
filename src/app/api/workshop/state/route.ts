@@ -15,6 +15,7 @@ import {
     wsMapProduct,
     wsMapCategory,
     wsMapCarousel,
+    wsEnsureDefaultCategories,
 } from "../_lib";
 import { loadUserPermissions } from "@/lib/auth";
 import { wsCanViewProduct, wsLeaderIsActive, type WSProduct } from "@/lib/workshop";
@@ -26,6 +27,9 @@ export async function GET(request: NextRequest) {
         const user = await wsRequireUser(request);
         const supabase = getSupabaseClient();
         const now = Date.now();
+
+        // 分类表空着的话先铺默认大类，避免前端拿到本地兜底数据、改不动
+        await wsEnsureDefaultCategories(supabase);
 
         const [groupsRes, leadersRes, appsRes, catsRes, productsRes, carouselRes, wantsRes, myLeaderRes] =
             await Promise.all([

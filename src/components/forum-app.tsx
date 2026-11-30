@@ -1184,68 +1184,62 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                 </div>
             )}
 
-            {/* 官方通知置顶 */}
+            {/* 官方通知：压成一行紧凑条，手机端不再吃掉半个首屏 */}
             {(() => {
                 const pinnedAnnounce = posts.filter(p => p.section === "announce" && p.status === "normal").sort(
                     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
                 )[0];
                 if (!pinnedAnnounce) return null;
+                const shortDate = String(pinnedAnnounce.createdAt || "").slice(0, 10);
                 return (
-                    <div style={{ padding: "0 16px 12px", background: "#fff" }}>
+                    <div style={{ padding: "0 16px 8px", background: "#fff" }}>
                         <div
+                            className="forum-notice-bar"
+                            role="button"
+                            tabIndex={0}
                             onClick={async () => {
                                 setView("postDetail");
                                 const fresh = await fetchForumPostDetail(pinnedAnnounce.id);
                                 setCurrentPost(fresh || pinnedAnnounce);
                             }}
-                            style={{
-                                padding: "12px 14px",
-                                background: "linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%)",
-                                borderRadius: 12,
-                                border: "1px solid #b8dcc4",
-                                cursor: "pointer"
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    (e.currentTarget as HTMLDivElement).click();
+                                }
                             }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                                <span style={{ fontSize: 16 }}>📢</span>
-                                <span style={{ fontSize: 13, fontWeight: 600, color: "#2e5c33" }}>官方通知</span>
-                                <span style={{ fontSize: 11, color: "#888", marginLeft: "auto" }}>
-                                    {pinnedAnnounce.createdAt}
-                                </span>
-                            </div>
-                            <div style={{ fontSize: 15, fontWeight: 600, color: "#2e5c33", marginBottom: 4 }}>
-                                {pinnedAnnounce.title}
-                            </div>
-                            <div style={{ fontSize: 13, color: "#4a7c50", lineHeight: 1.5, whiteSpace: "pre-line" }}>
-                                {pinnedAnnounce.content.length > 80
-                                    ? pinnedAnnounce.content.slice(0, 80) + "..."
-                                    : pinnedAnnounce.content}
-                            </div>
+                            <span style={{ fontSize: 14, flexShrink: 0 }}>📢</span>
+                            <span className="forum-notice-bar-title">{pinnedAnnounce.title}</span>
+                            <span className="forum-notice-bar-date">{shortDate}</span>
+                            <span className="forum-notice-bar-arrow">›</span>
                         </div>
                     </div>
                 );
             })()}
 
-            {/* 管理员发布通知入口 */}
+            {/* 管理员快捷入口：一行两个小按钮，不再各自占一整行 */}
             {isAdmin && (
-                <div style={{ padding: "0 16px 12px", background: "#fff" }}>
-                    <button
-                        onClick={() => setShowNoticeForm(!showNoticeForm)}
-                        style={{
-                            width: "100%",
-                            padding: "10px 14px",
-                            background: showNoticeForm ? "#fff" : "#f5f0e8",
-                            border: "1px solid #d4c8b8",
-                            borderRadius: 12,
-                            fontSize: 14,
-                            color: "#5a4a3a",
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: 6
-                        }}>
-                        <span>{showNoticeForm ? "取消" : "✏️ 发布官方通知"}</span>
-                    </button>
+                <div style={{ padding: "0 16px 10px", background: "#fff" }}>
+                    <div className="forum-admin-quick">
+                        <button
+                            onClick={() => setShowNoticeForm(!showNoticeForm)}
+                            style={{
+                                background: showNoticeForm ? "#fff" : "#f5f0e8",
+                                border: "1px solid #d4c8b8",
+                                color: "#5a4a3a",
+                            }}>
+                            {showNoticeForm ? "取消" : "✏️ 发通知"}
+                        </button>
+                        <button
+                            onClick={() => setShowSectionForm(!showSectionForm)}
+                            style={{
+                                background: showSectionForm ? "#fff" : "#e8f5e9",
+                                border: "1px solid #b8dcc4",
+                                color: "#2e5c33",
+                            }}>
+                            {showSectionForm ? "取消" : "➕ 新板块"}
+                        </button>
+                    </div>
                 </div>
             )}
 
@@ -1304,29 +1298,6 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
 
             {/* 板块列表 */}
             <div style={{ flex: 1, overflow: "auto", padding: "12px 16px 68px 16px" }}>
-                {isAdmin && (
-                    <div style={{ marginBottom: 12 }}>
-                        <button
-                            onClick={() => setShowSectionForm(!showSectionForm)}
-                            style={{
-                                width: "100%",
-                                padding: "10px 14px",
-                                background: showSectionForm ? "#fff" : "#e8f5e9",
-                                border: "1px solid #b8dcc4",
-                                borderRadius: 12,
-                                fontSize: 14,
-                                color: "#2e5c33",
-                                cursor: "pointer",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                gap: 6
-                            }}>
-                            <span>{showSectionForm ? "取消" : "➕ 创建新板块"}</span>
-                        </button>
-                    </div>
-                )}
-
                 {showSectionForm && isAdmin && (
                     <div style={{ marginBottom: 12, padding: 12, background: "#fff", borderRadius: 12, border: "1px solid #eee" }}>
                         <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>

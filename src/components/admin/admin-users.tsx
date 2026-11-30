@@ -26,6 +26,11 @@ interface UserItem {
   violation_count: number;
   role?: string;
   created_at: string;
+  /** 邮箱注册的人会带上这几个字段，用来判断激活了没 */
+  email?: string;
+  signup_channel?: string;
+  email_verified?: boolean;
+  activation_expires_at?: string | null;
 }
 
 interface UserListResponse {
@@ -109,6 +114,36 @@ export default function AdminUsers({ token }: AdminUsersProps) {
   const showMessage = (msg: string) => {
     setMessage(msg);
     setTimeout(() => setMessage(""), 3000);
+  };
+
+  /** 邮箱注册、审核通过、但还没点激活链接的人 */
+  const needsActivation = (u: UserItem) =>
+    u.status === "approved" && u.signup_channel === "email" && !u.email_verified;
+
+  const [activationResult, setActivationResult] = useState<string>("");
+
+  const handleActivation = async (userId: string, mode: "resend_activation" | "manual_activate") => {
+    setActivationResult("");
+    try {
+      const res = await fetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: mode, authToken: token, targetUserId: userId }),
+      });
+      const json = await res.json();
+      if (!res.ok && !json.success) {
+        setActivationResult(json.error || "操作失败");
+        return;
+      }
+      if (json.mailFailed && json.activateUrl) {
+        setActivationResult(`${json.message}\n${json.activateUrl}`);
+      } else {
+        setActivationResult(json.message || "已处理");
+      }
+      load(page);
+    } catch {
+      setActivationResult("网络错误");
+    }
   };
 
   const handleBan = async () => {
@@ -236,6 +271,19 @@ export default function AdminUsers({ token }: AdminUsersProps) {
             <div><span className="text-cyan-200/70">微博昵称：</span>{detailUser.weibo_name || "-"}</div>
             <div><span className="text-cyan-200/70">超话等级：</span>{detailUser.weibo_level || "-"}</div>
             <div><span className="text-cyan-200/70">验证状态：</span>{statusEmoji[detailUser.status] || "-"} {detailUser.status}</div>
+            {detailUser.email && (
+              <div>
+                <span className="text-cyan-200/70">邮箱：</span>
+                {detailUser.email}
+                <span className={detailUser.email_verified ? "text-green-400" : "text-amber-400"}>
+                  {detailUser.email_verified ? "（已激活）" : "（未激活）"}
+                </span>
+              </div>
+            )}
+            <div>
+              <span className="text-cyan-200/70">注册通道：</span>
+              {detailUser.signup_channel === "email" ? "📧 邮箱注册" : "🎟️ 邀请码"}
+            </div>
             <div><span className="text-cyan-200/70">当前角色：</span>{detailUser.role || "user"}</div>
             <div><span className="text-cyan-200/70">封禁状态：</span>{banStatusMap[detailUser.ban_status || "none"]}</div>
             {detailUser.ban_until && (
@@ -253,6 +301,33 @@ export default function AdminUsers({ token }: AdminUsersProps) {
             <div><span className="text-cyan-200/70">违规次数：</span>{detailUser.violation_count}</div>
             <div><span className="text-cyan-200/70">注册时间：</span>{new Date(detailUser.created_at).toLocaleString()}</div>
           </div>
+          {needsActivation(detailUser) && (
+            <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
+              <div className="mb-2 text-sm font-semibold text-amber-200">📧 这人还没激活</div>
+              <div className="mb-2 text-xs text-amber-100/70">
+                审核已经通过了，但还没点邮件里的链接。可以重发一封，或者直接手动放行。
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => handleActivation(detailUser.id, "resend_activation")}
+                  className="min-h-[40px] rounded-lg border border-amber-500/40 bg-amber-600/20 text-xs text-amber-100 transition hover:bg-amber-600/40"
+                >
+                  ✉️ 重发激活邮件
+                </button>
+                <button
+                  onClick={() => handleActivation(detailUser.id, "manual_activate")}
+                  className="min-h-[40px] rounded-lg border border-green-500/40 bg-green-600/20 text-xs text-green-100 transition hover:bg-green-600/40"
+                >
+                  ✅ 手动激活
+                </button>
+              </div>
+              {activationResult && (
+                <div className="mt-2 whitespace-pre-wrap break-all rounded-lg bg-slate-900/80 p-2 text-xs text-amber-200">
+                  {activationResult}
+                </div>
+              )}
+            </div>
+          )}
           <div className="mt-4">
             <div className="mb-2 text-sm font-semibold text-cyan-200">🎭 角色任命</div>
             <div className="grid grid-cols-3 gap-2">
@@ -354,6 +429,9 @@ export default function AdminUsers({ token }: AdminUsersProps) {
                 <span className="text-xs">
                   {statusEmoji[u.status] || "-"} {u.status}
                 </span>
+                {needsActivation(u) && (
+                  <div className="text-xs text-amber-400">📧 待激活</div>
+                )}
                 {u.ban_status && u.ban_status !== "none" && (
                   <div className="text-xs text-red-400">
                     {banStatusMap[u.ban_status]}
@@ -400,6 +478,7 @@ export default function AdminUsers({ token }: AdminUsersProps) {
             <div className="font-semibold text-white">{u.username}</div>
             <div className="text-xs text-slate-400">
               {statusEmoji[u.status] || ""} {u.status}
+              {needsActivation(u) ? " · 📧 待激活" : ""}
             </div>
           </div>
           <div className="mt-2 text-xs text-slate-300">

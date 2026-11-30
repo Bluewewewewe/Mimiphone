@@ -41,6 +41,10 @@ const PERMISSION_GROUPS: { title: string; items: PermItem[] }[] = [
     ],
   },
   {
+    title: "售后客服",
+    items: [{ key: "support_manage", label: "客服私信（售后）" }],
+  },
+  {
     title: "系统",
     items: [
       { key: "system_setting", label: "系统设置" },
@@ -69,6 +73,7 @@ const DEFAULT_ADMIN_PERMISSIONS = [
   "workshop_group_manage",
   "workshop_product_review",
   "workshop_content_manage",
+  "support_manage",
 ];
 
 interface AdminUser {

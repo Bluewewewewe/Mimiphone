@@ -246,6 +246,11 @@
     align-items: start;
 }
 
+/* 手机端才有的东西：桌面端一律不显示 */
+.ws-mobile-bar,
+.ws-drawer-mask,
+.ws-subcat-bar { display: none; }
+
 .ws-cat-side {
     background: var(--glass);
     border-radius: 16px;
@@ -258,6 +263,147 @@
     top: 72px;
     display: flex;
     flex-direction: column;
+}
+
+/* 分类管理：一个大类一块，小类做成可单独删除的 chip */
+.ws-admin-cat-row {
+    padding: 10px 0;
+    border-bottom: 1px dashed rgba(200, 220, 240, 0.6);
+}
+
+.ws-admin-cat-row:last-child {
+    border-bottom: none;
+}
+
+.ws-admin-cat-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.ws-admin-cat-head b {
+    font-size: 13px;
+    color: #1a3a4a;
+}
+
+.ws-admin-cat-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.ws-cat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(232, 245, 233, 0.9);
+    border: 1px solid rgba(184, 220, 196, 0.9);
+    font-size: 12px;
+    color: #2e5c33;
+}
+
+.ws-cat-chip-x {
+    cursor: pointer;
+    font-size: 12px;
+    line-height: 1;
+    color: #8aa79b;
+    padding: 0 1px;
+}
+
+.ws-cat-chip-x:hover {
+    color: #d14a63;
+}
+
+/* 侧栏「更多」：免责声明 / 团长申请 / 团长后台 / 管理后台 / 通知 都收进下拉 */
+.ws-more-block {
+    margin-bottom: 12px;
+}
+
+.ws-more-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.6);
+    border: 1px solid rgba(200, 220, 240, 0.7);
+    font-size: 12px;
+    font-weight: 600;
+    color: #5a7f8a;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.ws-more-toggle:hover {
+    background: rgba(227, 242, 253, 0.85);
+    border-color: rgba(100, 181, 246, 0.45);
+}
+
+.ws-more-arrow {
+    font-style: normal;
+    font-size: 10px;
+    line-height: 1;
+    transition: transform 0.2s ease;
+}
+
+.ws-more-toggle.open .ws-more-arrow {
+    transform: rotate(180deg);
+}
+
+.ws-more-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.ws-more-list[hidden] {
+    display: none;
+}
+
+.ws-sidebar-badge {
+    display: inline-block;
+    min-width: 16px;
+    margin-left: 5px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #e5484d;
+    color: #fff;
+    font-size: 10px;
+    line-height: 16px;
+    text-align: center;
+    vertical-align: middle;
+}
+
+/* 淘宝式逛团：只有从团榜 / 想要通知跳进来筛选时，才显示这一条提示 */
+.ws-group-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(100, 181, 246, 0.35);
+    font-size: 12px;
+    color: #3f6a78;
+    box-shadow: 0 2px 10px rgba(66, 165, 245, 0.12);
+}
+
+.ws-group-chip-x {
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1;
+    color: #8aa7b3;
+    padding: 0 2px;
+}
+
+.ws-group-chip-x:hover {
+    color: #d14a63;
 }
 
 .ws-sidebar-actions {
@@ -518,6 +664,32 @@
     font-size: 11px;
     font-weight: bold;
     box-shadow: 0 2px 8px rgba(255, 152, 0, 0.3);
+    z-index: 2;
+}
+
+/* 过期团：不隐藏，沉到列表最底下，图片压暗，别让人误以为还在售 */
+.ws-product-card.expired {
+    opacity: 0.68;
+}
+
+.ws-product-card.expired:hover {
+    opacity: 0.88;
+}
+
+.ws-product-card.expired .ws-product-img {
+    filter: grayscale(0.6) brightness(0.88);
+}
+
+.ws-expired-badge {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    background: rgba(58, 70, 84, 0.82);
+    color: #fff;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    backdrop-filter: blur(6px);
     z-index: 2;
 }
 
@@ -849,16 +1021,147 @@
 .workshop-page.active { display: block; }
 
 @media (max-width: 768px) {
-    .ws-layout { grid-template-columns: 1fr; }
-    .ws-cat-side { position: static; }
-    .ws-sidebar-actions { 
-        flex-direction: row; 
-        flex-wrap: wrap; 
-        border-top: none; 
-        padding-top: 0;
-        margin-top: 0;
+    /* 手机端跟淘宝分类页一样：左边一条竖着的大类，右边是内容。
+       大类常驻不收起，点一下右边就换成这个大类的东西。 */
+    .ws-layout {
+        grid-template-columns: 88px minmax(0, 1fr);
+        gap: 10px;
+        align-items: start;
     }
-    .ws-sidebar-btn { flex: 1; min-width: 80px; }
+
+    .ws-cat-side {
+        position: sticky !important;
+        top: 8px !important;
+        max-height: calc(100vh - 24px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        padding: 6px 0 10px !important;
+        border-radius: 14px;
+        box-shadow: 0 6px 18px rgba(66, 165, 245, 0.1);
+    }
+    .ws-cat-side-title { display: none; }
+
+    /* 分类排最上面，「更多」和「我要上架」压到最底下，别挡着大类 */
+    .ws-cat-tree { font-size: 13px; order: 1; }
+    .ws-more-block { order: 2; }
+    .ws-sidebar-actions { order: 3; }
+
+    .ws-cat-item,
+    .ws-cat-major {
+        display: block;
+        text-align: center;
+        padding: 13px 4px;
+        margin: 0;
+        border-radius: 0;
+        font-size: 13px;
+        line-height: 1.3;
+        position: relative;
+        word-break: break-all;
+    }
+    .ws-cat-major .ws-cat-arrow { display: none; }
+    .ws-cat-item:hover,
+    .ws-cat-major:hover { background: transparent; }
+
+    .ws-cat-item.active,
+    .ws-cat-major.active {
+        background: rgba(227, 242, 253, 0.9);
+        color: #1565c0;
+        font-weight: 700;
+    }
+    .ws-cat-item.active::before,
+    .ws-cat-major.active::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 3px;
+        height: 18px;
+        border-radius: 0 3px 3px 0;
+        background: var(--gradient-brand);
+    }
+
+    /* 侧栏底下那几颗按钮在窄栏里塞不下，压成小字竖排 */
+    .ws-more-block { margin: 10px 6px 0; }
+    .ws-cat-side { justify-content: flex-start; }
+    .ws-more-toggle {
+        padding: 6px 2px;
+        font-size: 11px;
+        justify-content: center;
+    }
+    .ws-more-arrow { display: none; }
+    .ws-more-list { gap: 4px; margin-top: 4px; }
+    .ws-more-list .ws-sidebar-btn,
+    .ws-sidebar-actions .ws-sidebar-btn {
+        font-size: 11px;
+        padding: 7px 2px;
+        line-height: 1.25;
+        text-align: center;
+    }
+    .ws-sidebar-actions {
+        margin: 8px 6px 0;
+        padding-top: 8px;
+    }
+
+    /* 大类下面那一排小类 */
+    .ws-subcat-bar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        overflow-x: auto;
+        padding: 2px 2px 10px;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+    }
+    .ws-subcat-bar::-webkit-scrollbar { display: none; }
+    .ws-subcat-bar:empty { display: none; }
+    .ws-subcat-bar:not(:empty) { margin-bottom: 10px; }
+
+    /* 逛团 / 排行榜做成一个开关，跟上面那排小类区分开，别让人以为也是小类 */
+    .ws-view-bar {
+        display: inline-flex;
+        gap: 4px;
+        padding: 3px;
+        margin-bottom: 14px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.6);
+        border: 1px solid rgba(200, 220, 240, 0.8);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+    }
+    .ws-view-btn {
+        padding: 6px 16px;
+        font-size: 12.5px;
+        border: none;
+        background: transparent;
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+    .ws-view-btn.active {
+        background: var(--gradient-brand);
+        box-shadow: 0 3px 10px rgba(66, 165, 245, 0.22);
+    }
+    .ws-subchip {
+        flex: 0 0 auto;
+        height: 31px;
+        padding: 0 11px;
+        border-radius: 16px;
+        border: 1px solid rgba(200, 220, 240, 0.85);
+        background: #fff;
+        font-size: 12px;
+        color: #5a7f8a;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    .ws-subchip.active {
+        background: var(--gradient-brand-soft);
+        border-color: rgba(100, 181, 246, 0.5);
+        color: #1565c0;
+        font-weight: 700;
+    }
+
     .ws-featured-header { align-items: flex-start; }
     .ws-page-actions { width: 100%; }
     .ws-notice-card { height: 200px; }
@@ -1427,5 +1730,155 @@
 
     .ws-rank-meta {
         font-size: 10px;
+    }
+}
+
+/* ============ 分类管理：每个大类下面直接加小类 ============ */
+.ws-admin-cat-add {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.ws-cat-add-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 7px 10px;
+    font-size: 12.5px;
+    border-radius: 8px;
+    border: 1px solid rgba(200, 220, 240, 0.9);
+    background: #fff;
+    color: #1a3a4a;
+}
+
+.ws-cat-add-input::placeholder {
+    color: #9fb3c0;
+}
+
+.ws-admin-cat-add > button {
+    flex: 0 0 auto;
+    padding: 7px 14px;
+    font-size: 12.5px;
+    border-radius: 8px;
+    white-space: nowrap;
+}
+
+/* ============ 制品管理：搜索 / 筛选 / 列表 ============ */
+.ws-admin-prod-tools {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.ws-admin-prod-tools input[type="search"] {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 8px 10px;
+    font-size: 13px;
+    border-radius: 8px;
+    border: 1px solid rgba(200, 220, 240, 0.9);
+    background: #fff;
+    color: #1a3a4a;
+}
+
+.ws-admin-prod-tools select {
+    flex: 0 0 auto;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    border-radius: 8px;
+    border: 1px solid rgba(200, 220, 240, 0.9);
+    background: #fff;
+    color: #1a3a4a;
+}
+
+.ws-admin-prod-list {
+    max-height: 620px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.ws-admin-prod-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid rgba(230, 240, 248, 0.9);
+}
+
+.ws-admin-prod-row:last-child {
+    border-bottom: none;
+}
+
+.ws-admin-prod-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 4px 6px;
+    margin-left: -6px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.ws-admin-prod-name:hover {
+    background: rgba(232, 245, 233, 0.85);
+}
+
+.ws-admin-prod-name b {
+    font-size: 13px;
+    color: #1a3a4a;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+}
+
+.ws-admin-prod-meta {
+    font-size: 11.5px;
+    color: #8aa0ae;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+}
+
+.ws-admin-prod-actions {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.ws-admin-prod-actions > button {
+    padding: 5px 10px;
+    font-size: 12px;
+    border-radius: 8px;
+    white-space: nowrap;
+}
+
+.ws-admin-empty {
+    padding: 18px 0;
+    text-align: center;
+    font-size: 13px;
+    color: #9fb3c0;
+}
+
+@media (max-width: 560px) {
+    .ws-admin-prod-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+    }
+
+    .ws-admin-prod-actions {
+        justify-content: flex-start;
     }
 }

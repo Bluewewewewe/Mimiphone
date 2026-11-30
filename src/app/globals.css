@@ -704,35 +704,70 @@ html, body {
   flex-shrink: 0;
 }
 
-/* 电脑端：全屏显示，去掉手机外框和状态栏 */
+/* 平板/桌面：铺满屏幕，不要手机框
+   460px 手机壳在 1920 屏上只用了四分之一宽度，桌面端应该是「网页」而不是「模拟器」。
+   改成全屏铺开 + 主内容区限宽居中。 */
 @media (min-width: 768px) {
-  body {
+  /* 只对手机页面生效，不影响 /admin 等其他路由 */
+  body:has(.phone-page) {
     background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 50%, #a5d6a7 100%);
-    display: block;
     margin: 0;
-  }
-  .phone-page {
-    width: 100vw;
     height: 100vh;
     height: 100dvh;
-    display: block;
+    overflow: hidden;
+  }
+
+  .phone-page {
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: center;
     padding: 0;
     gap: 0;
     border-radius: 0;
-    box-shadow: none;
-    background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 50%, #a5d6a7 100%);
-  }
-  .phone-frame {
-    width: 100vw;
-    height: 100vh;
-    height: 100dvh;
-    border-radius: 0;
+    overflow: hidden;
+    position: relative;
     box-shadow: none;
   }
+
+  /* .phone-screen 和 .home-screen 的基础规则都写了 position:absolute;inset:0，
+     而且它们在文件里的位置比这段媒体查询更靠后，同优先级下会覆盖这里。
+     所以用 .phone-page .phone-screen.home-screen 提高优先级，把它拉回文档流，
+     否则它会铺满整页、盖住左侧信息栏，内容还会全部靠左、右边留一大片空白。 */
+  .phone-page .phone-screen,
+  .phone-page .phone-screen.home-screen {
+    position: relative;
+    inset: auto;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 880px;
+  }
+
+  /* status-bar 在 page.tsx 里是空占位，留着只会顶出一条 33px 空白 */
   .status-bar,
   .home-indicator,
   .app-header-time {
     display: none !important;
+  }
+}
+
+/* 桌面：加回左侧信息栏，主内容区再宽一点 */
+@media (min-width: 1024px) {
+  .info-panel {
+    display: flex;
+    width: 300px;
+    flex-shrink: 0;
+    max-height: none;
+    padding: 24px 18px;
+    overflow-y: auto;
+  }
+
+  .phone-page .phone-screen,
+  .phone-page .phone-screen.home-screen {
+    max-width: 960px;
   }
 }
 
@@ -1421,3 +1456,95 @@ html, body {
 @keyframes mimi-spin {
   to { transform: rotate(360deg); }
 }
+
+/* ---------- 论坛首页顶部：官方通知条 + 管理员快捷入口 ----------
+   原来是三层（通知卡带摘要 + 发布通知整宽按钮 + 创建板块整宽按钮），
+   手机端一进论坛半个屏幕就没了。压成一行通知 + 一行两个小按钮。 */
+.forum-notice-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  background: linear-gradient(135deg, #e8f5e9 0%, #d7ecd9 100%);
+  border: 1px solid #b8dcc4;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.forum-notice-bar:hover {
+  background: linear-gradient(135deg, #ddf0de 0%, #c8e3cb 100%);
+  border-color: #9fcdae;
+}
+
+.forum-notice-bar:focus-visible {
+  outline: 2px solid #2e7d32;
+  outline-offset: 2px;
+}
+
+.forum-notice-bar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #2e5c33;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.forum-notice-bar-date {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: #7aa383;
+  font-variant-numeric: tabular-nums;
+}
+
+.forum-notice-bar-arrow {
+  flex: 0 0 auto;
+  font-size: 14px;
+  line-height: 1;
+  color: #7aa383;
+}
+
+.forum-admin-quick {
+  display: flex;
+  gap: 8px;
+}
+
+.forum-admin-quick > button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.2;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+/* 手机端：日期藏掉，只留标题一行，通知条高度压到 34px 左右 */
+@media (max-width: 480px) {
+  .forum-notice-bar {
+    padding: 7px 10px;
+    gap: 6px;
+  }
+
+  .forum-notice-bar-title {
+    font-size: 12.5px;
+  }
+
+  .forum-notice-bar-date {
+    display: none;
+  }
+
+  .forum-admin-quick > button {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+}
+

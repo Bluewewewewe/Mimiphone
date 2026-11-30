@@ -483,7 +483,19 @@ function wsFormatDate(ts) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function wsVisibleProducts() {
+/** 团是否已过期：过了结束日，但状态机还没推到「已完成 / 流团」 */
+function wsIsGroupExpired(g) {
+    if (!g || !g.endAt) return false;
+    return Date.now() > g.endAt;
+}
+
+/**
+ * 在售制品。
+ * opts.includeExpired=true 时把过期团的制品也放出来（逛团页要用，沉底+变暗），
+ * 默认不含，轮播、想要榜这些推广位不该出现已经结束的团。
+ */
+function wsVisibleProducts(opts) {
+    opts = opts || {};
     const now = Date.now();
     return wsData.products.filter((p) => {
         if (p.status === "offline") return false;
@@ -494,8 +506,8 @@ function wsVisibleProducts() {
         const g = wsData.groups.find((x) => x.id === p.groupId);
         if (!g || !g.active) return false;
         if (g.startAt && now < g.startAt) return false;
-        if (g.endAt && now > g.endAt) return false;
         if (p.listedUntil && now > p.listedUntil) return false;
+        if (wsIsGroupExpired(g)) return !!opts.includeExpired;
         return true;
     });
 }
@@ -506,7 +518,8 @@ function wsProductWantCount(p) {
 
 function wsWantRankProducts(excludeIds, n) {
     const used = new Set(excludeIds || []);
-    return [...wsVisibleProducts()]
+    // 想要榜允许已结束的团上榜：制品过期了，大家还是可以「想要」它复刻
+    return [...wsVisibleProducts({ includeExpired: true })]
         .filter((p) => !used.has(p.id))
         .sort((a, b) => wsProductWantCount(b) - wsProductWantCount(a))
         .slice(0, n);
@@ -658,11 +671,23 @@ function wsUpdateToolbar() {
     const listBtn = document.getElementById("wsListBtn");
     const leaderBtn = document.getElementById("wsLeaderBtn");
     const adminBtn = document.getElementById("wsAdminBtn");
-    const cookieBtn = document.getElementById("wsCookieBtn");
-    if (listBtn) listBtn.style.display = wsIsLeader() ? "inline-block" : "none";
-    if (leaderBtn) leaderBtn.style.display = wsIsLeader() ? "inline-block" : "none";
-    if (adminBtn) adminBtn.style.display = wsHasAnyWorkshopPerm() ? "inline-block" : "none";
-    if (cookieBtn) cookieBtn.style.display = wsIsAdmin ? "inline-block" : "none";
+    // 团长后台只团长本人可见，管理后台只对有小作坊管理权限的管理员可见
+    if (listBtn) listBtn.style.display = wsIsLeader() ? "block" : "none";
+    if (leaderBtn) leaderBtn.style.display = wsIsLeader() ? "block" : "none";
+    if (adminBtn) adminBtn.style.display = wsHasAnyWorkshopPerm() ? "block" : "none";
+}
+
+/** 侧栏「更多」折叠：免责声明 / 团长申请 / 团长后台 / 管理后台 / 通知 */
+function wsToggleMore(force) {
+    const list = document.getElementById("wsMoreList");
+    const btn = document.getElementById("wsMoreToggle");
+    if (!list) return;
+    const open = typeof force === "boolean" ? force : list.hidden;
+    list.hidden = !open;
+    if (btn) {
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+        btn.classList.toggle("open", open);
+    }
 }
 
 /** 进入小作坊页面（core.js 在 workshopOnly 模式 / 切到 W 页时调用） */
@@ -831,17 +856,23 @@ function wsRenderCarousel() {
     }, 5000);
 }
 
+/**
+ * 淘宝式逛团：平时不铺一排团标签，页面只有商品。
+ * 只有从团榜 / 想要通知点进来需要「只看某个团」时，才冒出一条可关闭的提示。
+ */
 function wsRenderGroupTabs() {
     const wrap = document.getElementById("wsGroupTabs");
-    const groups = wsData.groups.filter((g) => g.active !== false);
-    let html = `<span class="ws-group-tab ${wsFilterGroupId === "all" ? "active" : ""}" onclick="wsSetGroupFilter('all')">全部</span>`;
-    groups.forEach((g) => {
-        const st = wsStatusOf(g);
-        const tags = wsGroupTags(g);
-        const tagText = tags.length ? `<span class="ws-group-tab-tag">${wsEscape(tags[0].label)}</span>` : "";
-        html += `<span class="ws-group-tab ${wsFilterGroupId === g.id ? "active" : ""}" title="${wsEscape(st.label)}" onclick="wsSetGroupFilter('${g.id}')"><i class="ws-group-dot" style="background:${st.color};"></i>${wsEscape(g.name)}${tagText}</span>`;
-    });
-    wrap.innerHTML = html;
+    if (!wrap) return;
+    const g = wsFilterGroupId === "all" ? null : wsData.groups.find((x) => x.id === wsFilterGroupId);
+    if (!g) {
+        if (wsFilterGroupId !== "all") wsFilterGroupId = "all";
+        wrap.innerHTML = "";
+        wrap.style.display = "none";
+        return;
+    }
+    wrap.style.display = "";
+    const st = wsStatusOf(g);
+    wrap.innerHTML = `<span class="ws-group-chip">只看 <i class="ws-group-dot" style="background:${st.color};"></i>${wsEscape(g.name)}<b class="ws-group-chip-x" role="button" aria-label="取消筛选" onclick="wsSetGroupFilter('all')">×</b></span>`;
 }
 
 function wsSetGroupFilter(id) {
@@ -852,24 +883,38 @@ function wsSetGroupFilter(id) {
 
 function wsRenderProductGrid() {
     const grid = document.getElementById("wsProductGrid");
-    let list = wsVisibleProducts();
+    let list = wsVisibleProducts({ includeExpired: true });
     if (wsFilterGroupId !== "all") list = list.filter((p) => p.groupId === wsFilterGroupId);
     if (wsFilterMajor) list = list.filter((p) => p.majorCat === wsFilterMajor);
     if (wsFilterMinor) list = list.filter((p) => p.minorCat === wsFilterMinor);
+
+    // 过期团的制品不再隐藏，而是沉到最底下、图片压暗，
+    // 免得一个团过期之后它的制品既不在主网格也不在归档区，凭空消失。
+    const liveList = [];
+    const expiredList = [];
+    list.forEach((p) => {
+        const g = wsData.groups.find((x) => x.id === p.groupId);
+        (wsIsGroupExpired(g) ? expiredList : liveList).push(p);
+    });
+    list = liveList.concat(expiredList);
+
     if (!list.length) {
         grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#999;padding:40px;">暂无制品展示</div>`;
         return;
     }
     grid.innerHTML = list.map((p) => {
-        const cls = p.status === "gray" ? "grayed" : "";
-        const pendingBadge = p.status === "pending" ? `<span class="ws-pending-badge">待审核</span>` : "";
         const g = wsData.groups.find((x) => x.id === p.groupId);
+        const isExpired = wsIsGroupExpired(g);
+        const cls = [p.status === "gray" ? "grayed" : "", isExpired ? "expired" : ""].filter(Boolean).join(" ");
+        const pendingBadge = p.status === "pending" ? `<span class="ws-pending-badge">待审核</span>` : "";
+        const expiredBadge = isExpired ? `<span class="ws-expired-badge">已下架 · 团已结束</span>` : "";
         const st = wsStatusOf(g);
         const statusChip = g
             ? `<span class="ws-card-status" style="color:${st.color};background:${st.bg};">${wsEscape(st.label)}</span>`
             : "";
         return `<div class="ws-product-card ${cls}" onclick="wsOpenProduct('${p.id}')">
             ${pendingBadge}
+            ${expiredBadge}
             <span class="ws-want-badge">想要 ${wsProductWantCount(p)}</span>
             ${wsProductCodeHtml(p)}
             <img class="ws-product-img" src="${p.image || ""}" alt="">
@@ -910,12 +955,14 @@ function wsRankSetScope(s) {
     wsRenderRank();
 }
 
-/** 上榜范围：在售制品，且所属团没结团归档、没流团 */
+/** 上榜范围：在售制品，且所属团没结团归档、没流团、没过结束日 */
 function wsRankProducts() {
     const live = {};
     (wsData.groups || []).forEach((g) => {
         const st = wsStatusOf(g);
         if (st.key === "cancelled" || st.key === "done") return;
+        // 过了结束日的团不再参与排名，制品本身还能在逛团页看到（变灰）
+        if (wsIsGroupExpired(g)) return;
         live[g.id] = g;
     });
     return (wsData.products || []).filter((p) => p.status === "active" && live[p.groupId]);
@@ -1203,6 +1250,10 @@ function wsSelectCat(major, minor) {
     wsFilterMinor = minor || "";
     wsRenderCategoryTree();
     wsRenderProductGrid();
+    /* 手机端点完大类，内容从顶部开始看 */
+    if (wsIsMobileWs() && window.scrollY > 0) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    }
 }
 
 function wsToggleCatMajor(catId) {
@@ -1217,13 +1268,54 @@ function wsToggleCatMajor(catId) {
     wsRenderCategoryTree();
 }
 
+/* ========== 手机端：左侧大类竖栏 + 右边小类横排 ========== */
+function wsIsMobileWs() {
+    return window.matchMedia("(max-width: 768px)").matches;
+}
+
+/* 老的抽屉函数留着：别的地方可能还在调，元素没了就什么也不做 */
+function wsOpenDrawer() {
+    const side = document.getElementById("wsCatSide");
+    if (side) side.classList.add("ws-open");
+}
+
+function wsCloseDrawer() {
+    const side = document.getElementById("wsCatSide");
+    if (side) side.classList.remove("ws-open");
+    document.body.style.overflow = "";
+}
+
+/* 大类选完之后，右边顶上横排它的小类 */
+function wsRenderSubCatBar() {
+    const bar = document.getElementById("wsSubCatBar");
+    if (!bar) return;
+    const cat = (wsData.categories || []).find((c) => c.name === wsFilterMajor);
+    const subs = (cat && cat.subs) || [];
+    if (!wsFilterMajor || !subs.length) {
+        bar.innerHTML = "";
+        return;
+    }
+    let html = `<button type="button" class="ws-subchip ${!wsFilterMinor ? "active" : ""}" onclick="wsSelectCat('${wsFilterMajor}','')">全部</button>`;
+    subs.forEach((sub) => {
+        html += `<button type="button" class="ws-subchip ${wsFilterMinor === sub ? "active" : ""}" onclick="wsSelectCat('${wsFilterMajor}','${sub}')">${wsEscape(sub)}</button>`;
+    });
+    bar.innerHTML = html;
+}
+
 function wsRenderCategoryTree() {
     const wrap = document.getElementById("wsCatTree");
     if (!wrap) return;
-    
-    let html = `<div class="ws-cat-item ${!wsFilterMajor && !wsFilterMinor ? "active" : ""}" onclick="wsSelectCat('','')">全部分类</div>`;
+
+    const mobile = wsIsMobileWs();
+    let html = `<div class="ws-cat-item ${!wsFilterMajor && !wsFilterMinor ? "active" : ""}" onclick="wsSelectCat('','')">全部</div>`;
     (wsData.categories || []).forEach((cat) => {
         const subs = cat.subs || [];
+        if (mobile) {
+            /* 手机端只列大类，小类挪到右边横排，竖栏不展开 */
+            const active = wsFilterMajor === cat.name;
+            html += `<div class="ws-cat-major ${active ? "active" : ""}" onclick="wsSelectCat('${cat.name}','')"><span>${wsEscape(cat.name)}</span></div>`;
+            return;
+        }
         const expanded = !!wsCatExpanded[cat.id];
         const majorActive = wsFilterMajor === cat.name && !wsFilterMinor;
         html += `<div class="ws-cat-major ${majorActive ? "active" : ""}" onclick="wsToggleCatMajor('${cat.id}')">
@@ -1241,7 +1333,17 @@ function wsRenderCategoryTree() {
         }
     });
     wrap.innerHTML = html;
+    wsRenderSubCatBar();
 }
+
+/* 横竖屏切换、拖窗口改宽度时，分类要按新的形态重画一次 */
+let wsResizeTimer = null;
+window.addEventListener("resize", () => {
+    clearTimeout(wsResizeTimer);
+    wsResizeTimer = setTimeout(() => {
+        if (document.getElementById("wsCatTree")) wsRenderCategoryTree();
+    }, 200);
+});
 
 /* ========== 制品详情 ========== */
 function wsOpenProduct(id) {
@@ -1676,22 +1778,33 @@ function wsRenderAdmin() {
         }
     }
 
-    const products = document.getElementById("wsAdminProducts");
-    products.innerHTML = wsData.products.filter((p) => p.status !== "pending").map((p) =>
-        `<div class="ws-list-row"><span><b>${wsEscape(p.code || "—")}</b> · ${wsEscape(p.name)} (${wsEscape(p.status)})</span>
-        <span>
-            <button class="btn-ui-secondary" onclick="wsSetProductStatus('${p.id}','active')">上架</button>
-            <button class="btn-ui-secondary" onclick="wsSetProductStatus('${p.id}','gray')">变灰</button>
-            <button class="btn-ui-tag-del" onclick="wsSetProductStatus('${p.id}','offline')">下架</button>
-            <button class="btn-ui-secondary" onclick="wsToggleFeatured('${p.id}')">${wsIsInCarouselCustom(p.id) ? "取消推荐" : "加入推荐"}</button>
-        </span></div>`
-    ).join("") || "<div style='color:#999;'>暂无制品</div>";
+    wsRenderAdminProducts();
 
     const cats = document.getElementById("wsAdminCats");
-    cats.innerHTML = wsData.categories.map((c) =>
-        `<div class="ws-list-row"><span>${wsEscape(c.name)}：${(c.subs||[]).join("、")}</span>
-        <button class="btn-ui-tag-del" onclick="wsRemoveCategory('${c.id}')">删除</button></div>`
-    ).join("") || "";
+    if (cats) {
+        cats.innerHTML =
+            (wsData.categories || [])
+                .map((c) => {
+                    const chips = (c.subs || [])
+                        .map(
+                            (s, i) =>
+                                `<span class="ws-cat-chip">${wsEscape(s)}<b class="ws-cat-chip-x" role="button" aria-label="删除小类" onclick="wsRemoveCatSubAt('${c.id}',${i})">×</b></span>`
+                        )
+                        .join("");
+                    return `<div class="ws-admin-cat-row">
+                        <div class="ws-admin-cat-head">
+                            <b>${wsEscape(c.name)}</b>
+                            <button class="btn-ui-tag-del" onclick="wsRemoveCategory('${c.id}')">删除大类</button>
+                        </div>
+                        <div class="ws-admin-cat-chips">${chips || '<span class="ws-admin-hint">还没有小类</span>'}</div>
+                        <div class="ws-admin-cat-add">
+                            <input class="ws-cat-add-input" id="wsCatAdd_${c.id}" placeholder="加小类，如 20cm娃（多个用逗号）">
+                            <button type="button" class="btn-ui-secondary" onclick="wsAddSubToCat('${c.id}')">加入</button>
+                        </div>
+                    </div>`;
+                })
+                .join("") || '<p class="ws-admin-hint">还没有分类，先新建一个大分类。</p>';
+    }
 
     wsRenderAdminCarousel();
 }
@@ -2245,12 +2358,16 @@ async function wsSubmitNewGroup() {
     if (!start) return alert("请选择开始日期");
     const cycle = document.getElementById("wsNewGroupCycle").value;
     const end = document.getElementById("wsNewGroupEnd").value;
+    // 建团就带标签：有的团一开团就是现货，直接能发
+    const tagEl = document.getElementById("wsNewGroupTag");
+    const tag = tagEl ? tagEl.value : "";
     try {
         await apiWsCreateGroup({
             name,
             startAt: new Date(start + "T00:00:00").getTime(),
             cycle,
             endAt: end ? new Date(end + "T23:59:59").getTime() : undefined,
+            tags: tag ? [tag] : [],
         });
         closeM("modalWsNewGroup");
         await wsRefresh();
@@ -2349,14 +2466,133 @@ function wsToggleFeatured(pid) {
     wsPersistCarousel();
 }
 
+/** 展开 / 收起「新建大分类」 */
+function wsToggleNewCat(force) {
+    const box = document.getElementById("wsNewCatBox");
+    if (!box) return;
+    const open = typeof force === "boolean" ? force : box.hidden;
+    box.hidden = !open;
+    if (open) {
+        const el = document.getElementById("wsAdminCatName");
+        if (el) el.focus();
+    }
+}
+
+/** 往已有大分类里加小分类（就是「娃娃」下面再加「30cm娃」这种） */
+async function wsAddSubToCat(catId) {
+    const cat = (wsData.categories || []).find((c) => c.id === catId);
+    if (!cat) return alert("分类不存在，请刷新后重试");
+    const input = document.getElementById("wsCatAdd_" + catId);
+    if (!input) return;
+    const subs = input.value
+        .split(/[,，]/)
+        .map((x) => x.trim())
+        .filter(Boolean);
+    if (!subs.length) return alert("先填要加的小类名");
+
+    const merged = [...(cat.subs || [])];
+    subs.forEach((x) => {
+        if (!merged.includes(x)) merged.push(x);
+    });
+    if (merged.length === (cat.subs || []).length) return alert("这些小类已经有了");
+
+    input.disabled = true;
+    try {
+        await apiWsUpdateCategory(catId, merged, cat.name);
+        input.value = "";
+        await wsRefresh();
+        wsRenderAdmin();
+    } catch (err) {
+        alert(err.message || "操作失败");
+    } finally {
+        input.disabled = false;
+    }
+}
+
+/** 新建一个大分类（小类可以先留空，之后一个个加） */
 async function wsAdminAddCategory() {
-    const name = document.getElementById("wsAdminCatName").value.trim();
-    const subs = document.getElementById("wsAdminCatSubs").value.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
-    if (!name) return alert("请填写分类名");
+    const nameEl = document.getElementById("wsAdminCatName");
+    const subsEl = document.getElementById("wsAdminCatSubs");
+    const name = ((nameEl && nameEl.value) || "").trim();
+    if (!name) return alert("请填写大分类名");
+    if ((wsData.categories || []).some((c) => c.name === name)) {
+        return alert("这个大类已经有了，直接在下面它那一栏里加小类就行");
+    }
+    const subs = ((subsEl && subsEl.value) || "")
+        .split(/[,，]/)
+        .map((x) => x.trim())
+        .filter(Boolean);
+
     try {
         await apiWsCreateCategory(name, subs);
-        document.getElementById("wsAdminCatName").value = "";
-        document.getElementById("wsAdminCatSubs").value = "";
+        if (nameEl) nameEl.value = "";
+        if (subsEl) subsEl.value = "";
+        wsToggleNewCat(false);
+        await wsRefresh();
+        wsRenderAdmin();
+    } catch (err) {
+        alert(err.message || "操作失败");
+    }
+}
+
+/** 制品管理列表：搜名字或编号 + 按状态筛，多了就滚 */
+function wsRenderAdminProducts() {
+    const wrap = document.getElementById("wsAdminProducts");
+    if (!wrap) return;
+    const q = ((document.getElementById("wsAdminProdSearch") || {}).value || "").trim().toLowerCase();
+    const st = (document.getElementById("wsAdminProdFilter") || {}).value || "all";
+
+    const pool = wsData.products.filter((p) => p.status !== "pending");
+    let list = pool;
+    if (st !== "all") list = list.filter((p) => (p.status || "active") === st);
+    if (q) {
+        list = list.filter(
+            (p) =>
+                String(p.name || "").toLowerCase().includes(q) ||
+                String(p.code || "").toLowerCase().includes(q)
+        );
+    }
+
+    const cnt = document.getElementById("wsAdminProdCount");
+    if (cnt) {
+        cnt.textContent =
+            q || st !== "all" ? `筛出 ${list.length} 个 / 共 ${pool.length} 个制品` : `共 ${pool.length} 个制品`;
+    }
+
+    if (!list.length) {
+        wrap.innerHTML = `<div class="ws-admin-empty">${q || st !== "all" ? "没有符合条件的制品" : "暂无制品"}</div>`;
+        return;
+    }
+
+    wrap.innerHTML = list
+        .map((p) => {
+            const g = wsData.groups.find((x) => x.id === p.groupId);
+            const catLine = [p.majorCat, p.minorCat].filter(Boolean).join(" / ") || "未分类";
+            return `<div class="ws-admin-prod-row">
+                <button type="button" class="ws-admin-prod-name" onclick="wsOpenProduct('${p.id}')">
+                    <b>${wsEscape(p.name)}</b>
+                    <span class="ws-admin-prod-meta">${wsEscape(p.code || "—")} · ${wsEscape(g && g.name ? g.name : "未归团")} · ${wsEscape(catLine)}</span>
+                </button>
+                <span class="ws-admin-prod-actions">
+                    <button class="btn-ui-secondary" onclick="wsSetProductStatus('${p.id}','active')">上架</button>
+                    <button class="btn-ui-secondary" onclick="wsSetProductStatus('${p.id}','gray')">变灰</button>
+                    <button class="btn-ui-tag-del" onclick="wsSetProductStatus('${p.id}','offline')">下架</button>
+                    <button class="btn-ui-secondary" onclick="wsToggleFeatured('${p.id}')">${wsIsInCarouselCustom(p.id) ? "取消推荐" : "加入推荐"}</button>
+                </span>
+            </div>`;
+        })
+        .join("");
+}
+
+/** 删掉某个大分类下的一个小类（按下标定位，避免小类名里的引号破坏 onclick） */
+async function wsRemoveCatSubAt(catId, idx) {
+    const cat = (wsData.categories || []).find((c) => c.id === catId);
+    if (!cat) return;
+    const sub = (cat.subs || [])[idx];
+    if (sub === undefined) return;
+    if (!confirm(`从「${cat.name}」里删掉小类「${sub}」？`)) return;
+    try {
+        await apiWsUpdateCategory(catId, (cat.subs || []).filter((s) => s !== sub), cat.name);
         await wsRefresh();
         wsRenderAdmin();
     } catch (err) {

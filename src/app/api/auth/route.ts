@@ -1,8 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseClient } from "@/storage/database/supabase-client";
 import { randomUUID } from "crypto";
-import bcrypt from "bcryptjs";
+// 原生实现（Rust/NAPI），比 bcryptjs 纯 JS 快 5-10 倍。
+// 输出格式同为 $2b$，与历史 bcryptjs 哈希完全兼容，老用户密码照常验证。
+import * as bcrypt from "@node-rs/bcrypt";
 import { rateLimit } from "@/lib/rate-limit";
+import {
+  sendEmail,
+  makeEmailCode,
+  isValidEmail,
+  codeEmailHtml,
+  activationEmailHtml,
+  getEmailUsage,
+} from "@/lib/email";
 
 function generateInviteCode(prefix: string): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -116,11 +126,33 @@ async function createDefaultInviteCodes(
   userId: string
 ): Promise<void> {
   const quota = parseInt(process.env.INVITE_QUOTA_DEFAULT || "10", 10);
+
+  // 用过的邀请码会被直接删掉，所以不能靠「表里还有没有码」判断发没发过。
+  // 看 users.invite_quota：已经发过就是 quota，不再补；一个都没发过才是 0/null。
+  const { data: ownerRow } = await supabase
+    .from("users")
+    .select("invite_quota, signup_channel, email_verified")
+    .eq("id", userId)
+    .maybeSingle();
+
+  // 邮箱注册的人还没激活就先把码扣着 —— 不然他人还进不来，码已经能给别人用了
+  const owner = ownerRow as
+    | { invite_quota?: number | null; signup_channel?: string | null; email_verified?: boolean | null }
+    | null;
+  if (owner && owner.signup_channel === "email" && !owner.email_verified) {
+    return;
+  }
+  if ((ownerRow?.invite_quota ?? 0) >= quota) return;
+
   const { count } = await supabase
     .from("invite_codes")
     .select("*", { count: "exact", head: true })
     .eq("owner_id", userId);
-  if ((count ?? 0) > 0) return;
+  if ((count ?? 0) > 0) {
+    // 还有码没用完，补上标记就行，别重复发
+    await supabase.from("users").update({ invite_quota: quota }).eq("id", userId);
+    return;
+  }
 
   const codes: string[] = [];
   for (let i = 0; i < quota; i++) {
@@ -168,18 +200,17 @@ async function cascadingBan(
   if (visited.has(userId)) return 0;
   visited.add(userId);
 
-  const { data: invites } = await supabase
-    .from("invite_codes")
-    .select("used_by")
-    .eq("owner_id", userId)
-    .eq("status", "used")
-    .not("used_by", "is", null);
+  // 邀请码用掉就直接删了，所以连坐关系直接看 users.referrer_id（谁挂在他下面）
+  const { data: children } = await supabase
+    .from("users")
+    .select("id")
+    .eq("referrer_id", userId);
 
   let bannedCount = 0;
-  if (!invites || invites.length === 0) return 0;
+  if (!children || children.length === 0) return 0;
 
-  for (const invite of invites) {
-    const downstreamId = invite.used_by as string;
+  for (const child of children) {
+    const downstreamId = child.id as string;
     if (!downstreamId || visited.has(downstreamId)) continue;
 
     const { data: target } = await supabase
@@ -283,7 +314,7 @@ export async function POST(request: NextRequest) {
       invitationCode,
       weiboName,
       weiboLink,
-      authToken,
+      authToken: bodyAuthToken,
       currentPassword,
       newPassword,
       newDisplayName,
@@ -295,11 +326,17 @@ export async function POST(request: NextRequest) {
       owner_id,
     } = body;
 
+    // 前端有的地方传 authToken、有的地方传 token，字段名不统一，
+    // 之前改密码只认 authToken，手机端传的是 token，就被判成「缺少必要参数」了。这里兜一下。
+    const authToken = bodyAuthToken || (token as string | undefined);
+
     const supabase = await getSupabaseClient();
 
     // 速率限制：注册/登录更严格（同一IP每分钟5次）
     if (action === "register" || action === "login") {
-      const limit = rateLimit(request, `auth:${action}`, 5, 60);
+      // 10 次/分钟/IP。原来 5 次太紧，粉丝输错两次密码就被锁一分钟，
+      // 而且宿舍/公司共用出口 IP 会互相挤。bcrypt 本身很慢，爆破成本已经很高。
+      const limit = rateLimit(request, `auth:${action}`, 10, 60);
       if (!limit.allowed) {
         return NextResponse.json(
           { error: "请求过于频繁，请稍后再试" },
@@ -322,29 +359,147 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // ========== 发邮箱验证码（注册 / 找回密码，都不需要登录） ==========
+    if (action === "send_email_code") {
+      const purpose = String(body.purpose || "register");
+      if (purpose !== "register" && purpose !== "reset") {
+        return NextResponse.json({ error: "参数不对" }, { status: 400 });
+      }
+
+      const rawEmail = String(body.email || "").trim().toLowerCase();
+      const targetUsername = String(body.username || "").trim();
+
+      // 同一个邮箱 60 秒一条、一小时 5 条、一天 10 条，别把额度刷光
+      const minuteLimit = rateLimit(request, "auth:email_code_1m", 1, 60);
+      if (!minuteLimit.allowed) {
+        return NextResponse.json({ error: "刚发过，等 1 分钟再点" }, { status: 429 });
+      }
+
+      let toEmail = rawEmail;
+      let codeUserId: string | null = null;
+
+      if (purpose === "register") {
+        if (!toEmail || !isValidEmail(toEmail)) {
+          return NextResponse.json({ error: "邮箱格式不对" }, { status: 400 });
+        }
+        const { data: taken } = await supabase
+          .from("users")
+          .select("id, username")
+          .ilike("email", toEmail)
+          .maybeSingle();
+        if (taken) {
+          return NextResponse.json(
+            { error: `这个邮箱已经注册过了（账号 ${taken.username}）` },
+            { status: 409 }
+          );
+        }
+      } else {
+        if (!targetUsername) {
+          return NextResponse.json({ error: "请填账号" }, { status: 400 });
+        }
+        const { data: resetUser } = await supabase
+          .from("users")
+          .select("id, username, email, status")
+          .eq("username", targetUsername)
+          .maybeSingle();
+        if (!resetUser) {
+          return NextResponse.json({ error: "没有这个账号" }, { status: 404 });
+        }
+        if (!resetUser.email) {
+          return NextResponse.json(
+            { error: "这个账号没填邮箱，用「找管理员要验证码」那条路吧" },
+            { status: 400 }
+          );
+        }
+        toEmail = String(resetUser.email).toLowerCase();
+        codeUserId = resetUser.id as string;
+      }
+
+      const hourLimit = rateLimit(request, `auth:email_code_h:${toEmail}`, 5, 3600);
+      if (!hourLimit.allowed) {
+        return NextResponse.json({ error: "这个邮箱今天发太多次了，歇会儿再来" }, { status: 429 });
+      }
+      const dayLimit = rateLimit(request, `auth:email_code_d:${toEmail}`, 10, 86400);
+      if (!dayLimit.allowed) {
+        return NextResponse.json({ error: "这个邮箱今天发太多次了，明天再来" }, { status: 429 });
+      }
+
+      const code = makeEmailCode();
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+
+      const { error: codeInsertError } = await supabase.from("email_codes").insert({
+        email: toEmail,
+        code,
+        purpose,
+        user_id: codeUserId,
+        ip: request.headers.get("x-forwarded-for") || "",
+        expires_at: expiresAt,
+      });
+
+      if (codeInsertError) {
+        console.error("写验证码失败:", codeInsertError);
+        return NextResponse.json(
+          { error: "邮件功能还没初始化，先找管理员要验证码" },
+          { status: 503 }
+        );
+      }
+
+      const sendResult = await sendEmail(supabase, {
+        to: toEmail,
+        subject: purpose === "register" ? "米米宇宙 · 注册验证码" : "米米宇宙 · 找回密码验证码",
+        html: codeEmailHtml(code, purpose),
+        kind: purpose === "register" ? "register_code" : "reset_code",
+      });
+
+      if (!sendResult.ok) {
+        const usage = await getEmailUsage(supabase);
+        return NextResponse.json(
+          {
+            error:
+              sendResult.reason === "quota_exceeded"
+                ? "今天的邮件额度用完了，找管理员要验证码吧"
+                : "邮件发不出去，先找管理员要验证码吧",
+            reason: sendResult.reason,
+            usage,
+          },
+          { status: 503 }
+        );
+      }
+
+      // 打码显示，别把完整邮箱甩回前端
+      const masked = toEmail.replace(/^(.).*@(.*)$/, (_m, a, b) => `${a}***@${b}`);
+      return NextResponse.json({
+        success: true,
+        message: `验证码已发到 ${masked}，10 分钟内有效`,
+        email: masked,
+      });
+    }
+
     // ========== 注册 ==========
     if (action === "register") {
-      if (!username || !password || !invitationCode || !weiboName) {
+      const regEmail = String(body.email || "").trim().toLowerCase();
+      const hasInviteCode = Boolean(String(invitationCode || "").trim());
+      // 没填邀请码 = 走邮箱注册这条路
+      const byEmail = !hasInviteCode;
+
+      if (!username || !password) {
         return NextResponse.json(
-          { error: "请填写用户名、密码、微博昵称和邀请码" },
+          { error: "请填写用户名和密码" },
           { status: 400 }
         );
       }
 
-      if (!weiboLink || !weiboLink.trim()) {
+      if (!regEmail) {
         return NextResponse.json(
-          { error: "请填写微博主页链接" },
+          { error: "请填写邮箱，以后忘记密码要靠它找回来" },
           { status: 400 }
         );
       }
-
-      // 微博链接安全校验：只允许 http/https 协议
-      const trimmedLink = weiboLink.trim();
-      if (!/^https?:\/\//i.test(trimmedLink)) {
-        return NextResponse.json(
-          { error: "微博主页链接必须以 http:// 或 https:// 开头" },
-          { status: 400 }
-        );
+      if (!isValidEmail(regEmail)) {
+        return NextResponse.json({ error: "邮箱格式不对" }, { status: 400 });
+      }
+      if (!weiboName || !String(weiboName).trim()) {
+        return NextResponse.json({ error: "请填写微博昵称" }, { status: 400 });
       }
 
       const { data: existing } = await supabase
@@ -367,100 +522,150 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const normalizedCode = invitationCode.toUpperCase().trim();
+      const { data: emailTaken } = await supabase
+        .from("users")
+        .select("id, username")
+        .ilike("email", regEmail)
+        .maybeSingle();
 
-      // 验证邀请码
-      const { data: invite } = await supabase
-        .from("invite_codes")
-        .select("*")
-        .eq("code", normalizedCode)
-        .single();
-
-      if (!invite) {
+      if (emailTaken) {
         return NextResponse.json(
-          { error: "邀请码无效" },
-          { status: 400 }
+          { error: `这个邮箱已经注册过了（账号 ${emailTaken.username}）` },
+          { status: 409 }
         );
       }
 
-      if (invite.revoked_at) {
-        return NextResponse.json(
-          { error: "邀请码已作废" },
-          { status: 400 }
-        );
+      let role = "user";
+      let normalizedCode: string | null = null;
+      let inviterId: string | null = null;
+      let finalWeiboLink = "";
+
+      if (byEmail) {
+        // 邮箱这条路：注册时不发验证码，直接进待审核。
+        // 审核通过后才发一封激活邮件（点链接 + 输密码才算激活），
+        // 这样每人只花一封邮件，用户也不用在注册页手打 6 位数字。
+        // 但邮件额度用完了就得关闸，不然审核完发不出激活邮件，人卡在门外。
+        const mailUsage = await getEmailUsage(supabase);
+        if (mailUsage.configured && mailUsage.dailyLeft <= 0) {
+          return NextResponse.json(
+            { error: "今天邮箱名额用完了，明天 0 点恢复。急着进的话，找朋友要个邀请码" },
+            { status: 429 }
+          );
+        }
+        finalWeiboLink = weiboLink ? String(weiboLink).trim() : "";
+      } else {
+        // 邀请码这条路：微博主页链接还是必填，邮箱不发验证码，只做格式和唯一性校验
+        if (!weiboLink || !String(weiboLink).trim()) {
+          return NextResponse.json(
+            { error: "请填写微博主页链接" },
+            { status: 400 }
+          );
+        }
+        const trimmedLink = String(weiboLink).trim();
+        if (!/^https?:\/\//i.test(trimmedLink)) {
+          return NextResponse.json(
+            { error: "微博主页链接必须以 http:// 或 https:// 开头" },
+            { status: 400 }
+          );
+        }
+        finalWeiboLink = trimmedLink;
+
+        normalizedCode = String(invitationCode).toUpperCase().trim();
+
+        const { data: invite } = await supabase
+          .from("invite_codes")
+          .select("*")
+          .eq("code", normalizedCode)
+          .single();
+
+        if (!invite) {
+          return NextResponse.json({ error: "邀请码无效" }, { status: 400 });
+        }
+        if (invite.revoked_at) {
+          return NextResponse.json({ error: "邀请码已作废" }, { status: 400 });
+        }
+        if (invite.used_by) {
+          return NextResponse.json({ error: "邀请码已被使用" }, { status: 400 });
+        }
+        if (invite.status !== "active") {
+          return NextResponse.json({ error: "邀请码无效或已被使用" }, { status: 400 });
+        }
+
+        // 不可自邀
+        const selfInviteCheck = authToken
+          ? await getUserByToken(supabase, authToken as string)
+          : null;
+        if (selfInviteCheck && selfInviteCheck.user.id === invite.owner_id) {
+          return NextResponse.json(
+            { error: "不能使用自己生成的邀请码注册" },
+            { status: 400 }
+          );
+        }
+
+        role = invite.role_type === "admin" ? "admin" : "user";
+        inviterId = invite.owner_id as string;
       }
 
-      if (invite.used_by) {
-        return NextResponse.json(
-          { error: "邀请码已被使用" },
-          { status: 400 }
-        );
-      }
-
-      if (invite.status !== "active") {
-        return NextResponse.json(
-          { error: "邀请码无效或已被使用" },
-          { status: 400 }
-        );
-      }
-
-      // 不可自邀：如果请求带了登录 token，且登录用户就是邀请码拥有者
-      const selfInviteCheck = authToken
-        ? await getUserByToken(supabase, authToken as string)
-        : null;
-      if (selfInviteCheck && selfInviteCheck.user.id === invite.owner_id) {
-        return NextResponse.json(
-          { error: "不能使用自己生成的邀请码注册" },
-          { status: 400 }
-        );
-      }
-
-      const role = invite.role_type === "admin" ? "admin" : "user";
       const passwordHash = await bcrypt.hash(password, 10);
 
-      const { data, error } = await supabase
-        .from("users")
-        .insert({
-          username,
-          password: passwordHash,
-          display_name: displayName || username,
-          weibo_name: weiboName,
-          weibo_link: trimmedLink,
-          role,
-          status: "pending",
-          invite_code_used: normalizedCode,
-          referrer_id: invite.owner_id,
-        })
-        .select()
-        .single();
+      const insertPayload: Record<string, unknown> = {
+        username,
+        password: passwordHash,
+        display_name: displayName || username,
+        weibo_name: weiboName,
+        weibo_link: finalWeiboLink,
+        email: regEmail,
+        role,
+        status: "pending",
+        invite_code_used: normalizedCode,
+        referrer_id: inviterId,
+        signup_channel: byEmail ? "email" : "invite",
+        // 邮箱注册的人也要等审核通过、点了激活链接才算验证过邮箱
+        email_verified: false,
+      };
 
-      if (error) {
-        console.error("注册失败:", error);
+      let inserted: Record<string, unknown> | null = null;
+      let insertError: { message?: string } | null = null;
+      {
+        const r = await supabase.from("users").insert(insertPayload).select().single();
+        inserted = r.data as Record<string, unknown> | null;
+        insertError = r.error;
+      }
+
+      // 表里还没加 signup_channel / email_verified 这两列的时候，退回老字段也要能注册
+      if (insertError && /column|does not exist/i.test(insertError.message || "")) {
+        delete insertPayload.signup_channel;
+        delete insertPayload.email_verified;
+        const r = await supabase.from("users").insert(insertPayload).select().single();
+        inserted = r.data as Record<string, unknown> | null;
+        insertError = r.error;
+      }
+
+      if (insertError || !inserted) {
+        console.error("注册失败:", insertError);
         return NextResponse.json(
-          { error: "注册失败: " + error.message },
+          { error: "注册失败: " + (insertError?.message || "未知错误") },
           { status: 500 }
         );
       }
 
-      // 标记邀请码已使用
-      await supabase
-        .from("invite_codes")
-        .update({
-          used_by: data.id,
-          status: "used",
-          used_at: new Date().toISOString(),
-        })
-        .eq("code", normalizedCode);
+      if (!byEmail && normalizedCode) {
+        // 用掉的码直接删，别在「我的邀请码」里堆一堆没用的。
+        // 谁用了谁的码，靠 users.invite_code_used + referrer_id 就能查，不用留这条记录。
+        await supabase.from("invite_codes").delete().eq("code", normalizedCode);
+      }
 
       return NextResponse.json({
         success: true,
         pending: true,
-        message: "注册成功，请等待管理员审核",
+        message: byEmail
+          ? "注册成功，正在审核中。通过后会发邮件到你填的邮箱，点一下激活就能进"
+          : "注册成功，请等待管理员审核",
         data: {
-          id: data.id,
-          username: data.username,
-          status: data.status,
-          role: data.role,
+          id: inserted.id,
+          username: inserted.username,
+          status: inserted.status,
+          role: inserted.role,
         },
       });
     }
@@ -532,7 +737,20 @@ export async function POST(request: NextRequest) {
 
       if (user.status === "pending") {
         return NextResponse.json(
-          { error: "账号正在等待审核，请稍后再试" },
+          { error: "账号正在等待审核，审核通过后会发邮件通知你" },
+          { status: 403 }
+        );
+      }
+
+      // 邮箱注册的人：审核通过了，但还没点邮件里的激活链接 → 先别让他进
+      const loginChannel = (user as Record<string, unknown>).signup_channel;
+      const loginVerified = (user as Record<string, unknown>).email_verified;
+      if (user.status === "approved" && loginChannel === "email" && !loginVerified) {
+        return NextResponse.json(
+          {
+            error: "账号已经通过审核了，还差最后一步：去邮箱点一下我们发的激活链接，输密码就能进",
+            needActivation: true,
+          },
           { status: 403 }
         );
       }
@@ -618,6 +836,152 @@ export async function POST(request: NextRequest) {
           isAdmin: isAdminUser,
           isDefaultPassword,
           token: newToken,
+        },
+      });
+    }
+
+    // ========== 激活链接：先看这个 token 还活着没 ==========
+    if (action === "get_activation_info") {
+      const at = String(body.activateToken || "").trim();
+      if (!at) {
+        return NextResponse.json({ error: "链接不完整" }, { status: 400 });
+      }
+
+      const { data: target } = await supabase
+        .from("users")
+        .select("id, username, display_name, status, email_verified, activation_expires_at")
+        .eq("activation_token", at)
+        .maybeSingle();
+
+      if (!target) {
+        return NextResponse.json(
+          { error: "这个链接失效了，或者账号已经激活过。直接去登录试试，进不去就找管理员重发一封" },
+          { status: 400 }
+        );
+      }
+      if (target.email_verified) {
+        return NextResponse.json({ error: "这个账号已经激活过了，直接去登录吧" }, { status: 400 });
+      }
+      if (target.status !== "approved") {
+        return NextResponse.json({ error: "账号还在审核中，先别急" }, { status: 400 });
+      }
+      if (
+        target.activation_expires_at &&
+        new Date(target.activation_expires_at).getTime() < Date.now()
+      ) {
+        return NextResponse.json(
+          { error: "链接过期了（有效期 7 天），找管理员重发一封" },
+          { status: 400 }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        data: { username: target.username, displayName: target.display_name },
+      });
+    }
+
+    // ========== 激活账号：token + 注册时设的密码 ==========
+    // 链接可以被转发，但对方不知道密码，所以进不来
+    if (action === "activate_account") {
+      const at = String(body.activateToken || "").trim();
+      const actPassword = String(password || "");
+
+      if (!at || !actPassword) {
+        return NextResponse.json({ error: "缺少参数" }, { status: 400 });
+      }
+
+      const actLimit = rateLimit(request, `auth:activate:${at.slice(0, 12)}`, 8, 600);
+      if (!actLimit.allowed) {
+        return NextResponse.json(
+          { error: "试太多次了，等 10 分钟再试" },
+          { status: 429 }
+        );
+      }
+
+      const { data: target } = await supabase
+        .from("users")
+        .select("*")
+        .eq("activation_token", at)
+        .maybeSingle();
+
+      if (!target) {
+        return NextResponse.json({ error: "链接失效了，找管理员重发一封" }, { status: 400 });
+      }
+      if (target.email_verified) {
+        return NextResponse.json({ error: "已经激活过了，直接去登录" }, { status: 400 });
+      }
+      if (target.status !== "approved") {
+        return NextResponse.json({ error: "账号还在审核中" }, { status: 400 });
+      }
+      if (
+        target.activation_expires_at &&
+        new Date(target.activation_expires_at).getTime() < Date.now()
+      ) {
+        return NextResponse.json({ error: "链接过期了，找管理员重发一封" }, { status: 400 });
+      }
+
+      const storedPwd = String(target.password || "");
+      const actPwdOk = storedPwd.startsWith("$2")
+        ? await bcrypt.compare(actPassword, storedPwd)
+        : storedPwd === actPassword;
+
+      if (!actPwdOk) {
+        return NextResponse.json(
+          { error: "密码不对，想想注册时填的那个" },
+          { status: 401 }
+        );
+      }
+
+      const { error: actError } = await supabase
+        .from("users")
+        .update({
+          email_verified: true,
+          activation_token: null,
+          activation_expires_at: null,
+        })
+        .eq("id", target.id);
+
+      if (actError) {
+        return NextResponse.json({ error: "激活失败：" + actError.message }, { status: 500 });
+      }
+
+      // 激活成功才发邀请码（审核通过时被扣着没发）
+      try {
+        await createDefaultInviteCodes(supabase, String(target.id));
+      } catch {
+        // 发码失败不影响激活本身
+      }
+
+      await supabase.from("user_sessions").delete().eq("user_id", target.id);
+      const actToken = randomUUID();
+      await supabase.from("user_sessions").insert({
+        user_id: target.id,
+        token: actToken,
+        device_info: deviceInfo || "激活时自动登录",
+        expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      });
+
+      const actIsAdmin = isAdmin(target) || isSuperAdmin(target);
+
+      return NextResponse.json({
+        success: true,
+        message: "激活成功",
+        data: {
+          id: target.id,
+          username: target.username,
+          displayName: target.display_name,
+          level: target.level,
+          role: target.role || "user",
+          weiboVerified: target.weibo_verified,
+          weiboUid: target.weibo_uid,
+          weiboName: target.weibo_name,
+          weiboLink: target.weibo_link || "",
+          userBio: target.user_bio || "",
+          avatarUrl: target.avatar_url || "",
+          isAdmin: actIsAdmin,
+          isDefaultPassword: false,
+          token: actToken,
         },
       });
     }
@@ -801,6 +1165,32 @@ export async function POST(request: NextRequest) {
         .select("verify_status")
         .eq("id", targetId)
         .single();
+      // 邮箱注册的人注册时没有邀请人，谁审核通过就挂谁下面，邀请树别断
+      let emailSignupNoRef = false;
+      // 邮箱注册、还没激活过的人：审核通过后要给他发一封激活邮件
+      let activationTarget: { username: string; email: string } | null = null;
+      try {
+        const { data: chRow } = await supabase
+          .from("users")
+          .select("referrer_id, signup_channel, username, email, email_verified")
+          .eq("id", targetId)
+          .maybeSingle();
+        if (chRow) {
+          emailSignupNoRef = Boolean(!chRow.referrer_id && chRow.signup_channel === "email");
+          if (
+            chRow.signup_channel === "email" &&
+            chRow.email &&
+            !chRow.email_verified
+          ) {
+            activationTarget = {
+              username: String(chRow.username || ""),
+              email: String(chRow.email),
+            };
+          }
+        }
+      } catch {
+        emailSignupNoRef = false;
+      }
       if (result === "approved" && existingUser?.verify_status === "verified") {
         return;
       }
@@ -816,7 +1206,50 @@ export async function POST(request: NextRequest) {
       if (result === "grace_period") {
         updateData.grace_period_end = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
       }
+      // 邮箱注册的人注册时没有邀请人，谁审核通过就挂谁下面 —— 不一定是我审的，
+      // 所以按实际审核人算。他们以后用自己邀请码拉来的人，还是会正常挂在他们下面。
+      if (result === "approved" && emailSignupNoRef) {
+        updateData.referrer_id = reviewer.id;
+      }
       await supabase.from("users").update(updateData).eq("id", targetId);
+
+      // 审核通过 + 邮箱注册 + 还没激活过 → 发一封激活邮件。
+      // 邮件里是「点链接 + 输注册时的密码」才算激活，所以链接被转发出去别人也进不来。
+      if (result === "approved" && activationTarget) {
+        try {
+          const activateToken = randomUUID().replace(/-/g, "");
+          const activateExpires = new Date(
+            Date.now() + 7 * 24 * 60 * 60 * 1000
+          ).toISOString();
+          const { error: tokenError } = await supabase
+            .from("users")
+            .update({
+              activation_token: activateToken,
+              activation_expires_at: activateExpires,
+            })
+            .eq("id", targetId);
+
+          if (tokenError) {
+            // 表里还没加这两列：邮件照发，但激活会失败，所以宁可先不发
+            console.error("写激活 token 失败:", tokenError);
+          } else {
+            const site =
+              process.env.NEXT_PUBLIC_SITE_URL || "https://mimicosmos.com";
+            const activateUrl = `${site.replace(/\/$/, "")}/activate?token=${activateToken}`;
+            const mailResult = await sendEmail(supabase, {
+              to: activationTarget.email,
+              subject: "米米宇宙 · 你的注册申请通过了",
+              html: activationEmailHtml(activationTarget.username, activateUrl),
+              kind: "activation",
+            });
+            if (!mailResult.ok) {
+              console.error("激活邮件没发出去:", mailResult.reason, mailResult.message);
+            }
+          }
+        } catch (e) {
+          console.error("激活流程出错:", e);
+        }
+      }
 
       // 关闭待审分配记录
       const { data: activeAssignment } = await supabase
@@ -849,6 +1282,115 @@ export async function POST(request: NextRequest) {
           notes: notes || null,
         });
       }
+    }
+
+    // ========== 重发激活邮件 / 手动激活（管理员兜底） ==========
+    if (action === "resend_activation" || action === "manual_activate") {
+      if (!authToken || !targetUserId) {
+        return NextResponse.json({ error: "缺少参数" }, { status: 400 });
+      }
+
+      const found = await getUserByToken(supabase, authToken as string);
+      if (!found || (!isSuperAdmin(found.user) && !isAdmin(found.user))) {
+        return NextResponse.json({ error: "无权操作" }, { status: 403 });
+      }
+
+      const { data: target } = await supabase
+        .from("users")
+        .select("id, username, email, status, email_verified")
+        .eq("id", targetUserId as string)
+        .maybeSingle();
+
+      if (!target) {
+        return NextResponse.json({ error: "用户不存在" }, { status: 404 });
+      }
+      if (target.email_verified) {
+        return NextResponse.json({ error: "这人已经激活过了，不用再发" }, { status: 400 });
+      }
+      if (target.status !== "approved") {
+        return NextResponse.json({ error: "还没审核通过，先通过了再发" }, { status: 400 });
+      }
+
+      // 手动激活：跳过邮箱，直接放行（邮箱填错、邮件额度用光时用这个兜底）
+      if (action === "manual_activate") {
+        await supabase
+          .from("users")
+          .update({
+            email_verified: true,
+            activation_token: null,
+            activation_expires_at: null,
+          })
+          .eq("id", target.id);
+        // 手动激活同样要补发邀请码
+        try {
+          await createDefaultInviteCodes(supabase, String(target.id));
+        } catch {
+          // 发码失败不影响激活
+        }
+        await logAudit(
+          supabase,
+          found.user.id as string,
+          String(found.user.username ?? ""),
+          "manual_activate",
+          "user",
+          target.id as string,
+          { username: target.username }
+        );
+        return NextResponse.json({
+          success: true,
+          message: `${target.username} 已手动激活，现在可以直接用密码登录`,
+        });
+      }
+
+      if (!target.email) {
+        return NextResponse.json({ error: "这人没填邮箱，只能手动激活" }, { status: 400 });
+      }
+
+      const activateToken = randomUUID().replace(/-/g, "");
+      const activateExpires = new Date(
+        Date.now() + 7 * 24 * 60 * 60 * 1000
+      ).toISOString();
+      const { error: tokenError } = await supabase
+        .from("users")
+        .update({
+          activation_token: activateToken,
+          activation_expires_at: activateExpires,
+        })
+        .eq("id", target.id);
+
+      if (tokenError) {
+        return NextResponse.json(
+          { error: "激活字段还没建，先跑一下建表 SQL：" + tokenError.message },
+          { status: 500 }
+        );
+      }
+
+      const site = process.env.NEXT_PUBLIC_SITE_URL || "https://mimicosmos.com";
+      const activateUrl = `${site.replace(/\/$/, "")}/activate?token=${activateToken}`;
+      const mailResult = await sendEmail(supabase, {
+        to: String(target.email),
+        subject: "米米宇宙 · 你的注册申请通过了",
+        html: activationEmailHtml(String(target.username || ""), activateUrl),
+        kind: "activation",
+      });
+
+      // 邮件发不出去也别卡死：把链接给管理员，让他自己私信发过去
+      if (!mailResult.ok) {
+        return NextResponse.json({
+          success: true,
+          mailFailed: true,
+          activateUrl,
+          message:
+            mailResult.reason === "quota_exceeded"
+              ? "今天邮件额度用完了。下面这个链接你复制一下，直接私信发给他"
+              : "邮件没发出去。下面这个链接你复制一下，直接私信发给他",
+        });
+      }
+
+      return NextResponse.json({
+        success: true,
+        message: `激活邮件已发到 ${target.email}，7 天内有效`,
+      });
     }
 
     // ========== 通过用户 ==========
@@ -987,7 +1529,7 @@ export async function POST(request: NextRequest) {
       );
 
       let query = supabase.from("users").select(
-        "id, username, display_name, level, role, status, verify_status, weibo_verified, weibo_uid, weibo_name, weibo_link, weibo_level, created_at, reviewed_at, reviewed_by, review_result, referrer_id, ban_status, ban_until, violation_count, invite_quota",
+        "id, username, display_name, level, role, status, verify_status, weibo_verified, weibo_uid, weibo_name, weibo_link, weibo_level, created_at, reviewed_at, reviewed_by, review_result, referrer_id, ban_status, ban_until, violation_count, invite_quota, email, signup_channel, email_verified, activation_expires_at",
         { count: "exact" }
       );
 
@@ -1288,6 +1830,409 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, data: settings });
     }
 
+    // ========== 忘记密码：提交申请（不需要登录） ==========
+    if (action === "request_password_reset") {
+      const limit = rateLimit(request, "auth:request_password_reset", 5, 60);
+      if (!limit.allowed) {
+        return NextResponse.json(
+          { error: "提交太频繁了，歇一分钟再试" },
+          { status: 429, headers: { "X-RateLimit-Reset": String(limit.resetAt) } }
+        );
+      }
+
+      const reqUsername = String(body.username || "").trim();
+      const reqWeiboName = String(body.weiboName || "").trim();
+      const reqWeiboLink = String(body.weiboLink || "").trim();
+      const reqContact = String(body.contact || "").trim();
+      const reqNote = String(body.note || "").trim();
+
+      if (!reqUsername) {
+        return NextResponse.json({ error: "请填写用户名" }, { status: 400 });
+      }
+      if (!reqWeiboName && !reqContact) {
+        return NextResponse.json(
+          { error: "留个微博昵称或者联系方式，不然管理员找不到你" },
+          { status: 400 }
+        );
+      }
+
+      const { data: targetUser } = await supabase
+        .from("users")
+        .select("id, username, weibo_name, weibo_link, status")
+        .eq("username", reqUsername)
+        .maybeSingle();
+
+      if (!targetUser) {
+        return NextResponse.json(
+          { error: "没有这个用户名，检查一下大小写" },
+          { status: 404 }
+        );
+      }
+
+      // 已经有一条待处理的就不再重复插，直接更新信息
+      const { data: existing } = await supabase
+        .from("password_reset_requests")
+        .select("id")
+        .eq("username", reqUsername)
+        .eq("status", "pending")
+        .maybeSingle();
+
+      if (existing) {
+        await supabase
+          .from("password_reset_requests")
+          .update({
+            weibo_name: reqWeiboName || targetUser.weibo_name || "",
+            weibo_link: reqWeiboLink || targetUser.weibo_link || "",
+            contact: reqContact,
+            note: reqNote,
+          })
+          .eq("id", existing.id);
+        return NextResponse.json({
+          success: true,
+          message: "你已经提交过申请了，管理员会尽快处理",
+        });
+      }
+
+      const { error: insertError } = await supabase
+        .from("password_reset_requests")
+        .insert({
+          user_id: targetUser.id,
+          username: reqUsername,
+          weibo_name: reqWeiboName || targetUser.weibo_name || "",
+          weibo_link: reqWeiboLink || targetUser.weibo_link || "",
+          contact: reqContact,
+          note: reqNote,
+          status: "pending",
+        });
+
+      if (insertError) {
+        console.error("提交密码重置申请失败:", insertError);
+        return NextResponse.json({ error: "提交失败: " + insertError.message }, { status: 500 });
+      }
+
+      return NextResponse.json({
+        success: true,
+        message: "申请已提交，管理员处理后会用微博私信联系你",
+      });
+    }
+
+    // ========== 忘记密码：管理员查看申请列表 ==========
+    if (action === "list_password_resets") {
+      const { user: adminUser, error: authError } = await requireAdminAuth(supabase, authToken);
+      if (authError || !adminUser) return authError!;
+
+      const statusFilter = String(body.status || "pending");
+      let query = supabase.from("password_reset_requests").select("*");
+      if (statusFilter === "pending") {
+        // 还没处理完的：等处理 + 已经发了验证码、等用户自己改密码
+        query = query.in("status", ["pending", "code_sent"]);
+      } else if (statusFilter !== "all") {
+        query = query.eq("status", statusFilter);
+      }
+      const { data, error } = await query.order("created_at", { ascending: false }).limit(100);
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+
+      return NextResponse.json({ success: true, requests: data || [] });
+    }
+
+    // ========== 忘记密码：管理员重置 ==========
+    if (action === "handle_password_reset") {
+      const { user: adminUser, error: authError } = await requireAdminAuth(supabase, authToken);
+      if (authError || !adminUser) return authError!;
+
+      const requestId = String(body.requestId || "");
+      const handleMode = String(body.handleMode || "reset");
+      if (!requestId) {
+        return NextResponse.json({ error: "缺少申请ID" }, { status: 400 });
+      }
+
+      const { data: reqRow } = await supabase
+        .from("password_reset_requests")
+        .select("*")
+        .eq("id", requestId)
+        .maybeSingle();
+
+      if (!reqRow) {
+        return NextResponse.json({ error: "申请不存在" }, { status: 404 });
+      }
+      if (reqRow.status !== "pending") {
+        return NextResponse.json({ error: "这条申请已经处理过了" }, { status: 400 });
+      }
+
+      if (handleMode === "reject") {
+        await supabase
+          .from("password_reset_requests")
+          .update({
+            status: "rejected",
+            handled_by: adminUser.id,
+            handled_by_name: String(adminUser.username || ""),
+            handled_at: new Date().toISOString(),
+          })
+          .eq("id", requestId);
+        return NextResponse.json({ success: true, message: "已驳回" });
+      }
+
+      // 发验证码：不改密码，只生成一个 6 位码，管理员自己发给用户，
+      // 用户拿着码在登录页自己设新密码。30 分钟内有效。
+      if (handleMode === "code") {
+        const resetCode = String(Math.floor(100000 + Math.random() * 900000));
+        await supabase
+          .from("password_reset_requests")
+          .update({
+            status: "code_sent",
+            temp_password: resetCode,
+            handled_by: adminUser.id,
+            handled_by_name: String(adminUser.username || ""),
+            handled_at: new Date().toISOString(),
+          })
+          .eq("id", requestId);
+
+        await logAudit(supabase, adminUser.id as string, String(adminUser.username ?? ""), "issue_reset_code", "user", reqRow.user_id as string, {
+          username: reqRow.username,
+        });
+
+        return NextResponse.json({
+          success: true,
+          code: resetCode,
+          username: reqRow.username,
+          message: `验证码 ${resetCode}，30 分钟内有效。发给 ${reqRow.username}，让他在登录页「忘记密码 → 我有验证码」里自己设新密码`,
+        });
+      }
+
+      // 生成临时密码：去掉容易看错的 0/O/1/l/I
+      const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+      let tempPassword = "";
+      for (let i = 0; i < 8; i++) {
+        tempPassword += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
+      }
+
+      const { data: targetUser } = await supabase
+        .from("users")
+        .select("id, username")
+        .eq("username", reqRow.username)
+        .maybeSingle();
+
+      if (!targetUser) {
+        return NextResponse.json({ error: "用户已不存在" }, { status: 404 });
+      }
+
+      const hashed = await bcrypt.hash(tempPassword, 10);
+      const { error: updateError } = await supabase
+        .from("users")
+        .update({ password: hashed })
+        .eq("id", targetUser.id);
+
+      if (updateError) {
+        return NextResponse.json({ error: "重置失败: " + updateError.message }, { status: 500 });
+      }
+
+      // 密码变了，把这个人的所有登录态清掉
+      await supabase.from("user_sessions").delete().eq("user_id", targetUser.id);
+
+      await supabase
+        .from("password_reset_requests")
+        .update({
+          status: "processed",
+          temp_password: tempPassword,
+          user_id: targetUser.id,
+          handled_by: adminUser.id,
+          handled_by_name: String(adminUser.username || ""),
+          handled_at: new Date().toISOString(),
+        })
+        .eq("id", requestId);
+
+      await logAudit(supabase, adminUser.id as string, String(adminUser.username ?? ""), "reset_password", "user", targetUser.id as string, {
+        username: targetUser.username,
+      });
+
+      return NextResponse.json({
+        success: true,
+        tempPassword,
+        username: targetUser.username,
+        message: `已重置。临时密码 ${tempPassword}，请通过微博私信发给对方`,
+      });
+    }
+
+    // ========== 忘记密码：用验证码自己改密码（不需要登录） ==========
+    if (action === "redeem_password_reset_code") {
+      const limit = rateLimit(request, "auth:redeem_reset_code", 10, 60);
+      if (!limit.allowed) {
+        return NextResponse.json({ error: "试太多次了，歇一分钟再来" }, { status: 429 });
+      }
+
+      const codeUsername = String(body.username || "").trim();
+      const codeValue = String(body.code || "").replace(/\s/g, "");
+      const codeNewPassword = String(body.newPassword || "");
+
+      if (!codeUsername || !codeValue || !codeNewPassword) {
+        return NextResponse.json({ error: "账号、验证码、新密码都要填" }, { status: 400 });
+      }
+      if (codeNewPassword.length < 6) {
+        return NextResponse.json({ error: "新密码至少 6 位" }, { status: 400 });
+      }
+
+      const { data: codeUser } = await supabase
+        .from("users")
+        .select("id, username")
+        .eq("username", codeUsername)
+        .maybeSingle();
+
+      if (!codeUser) {
+        return NextResponse.json({ error: "账号或验证码不对" }, { status: 400 });
+      }
+
+      const { data: codeRow } = await supabase
+        .from("password_reset_requests")
+        .select("*")
+        .eq("user_id", codeUser.id)
+        .eq("status", "code_sent")
+        .order("handled_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (!codeRow || String(codeRow.temp_password || "") !== codeValue) {
+        return NextResponse.json({ error: "账号或验证码不对" }, { status: 400 });
+      }
+
+      const issuedAt = codeRow.handled_at ? new Date(codeRow.handled_at).getTime() : 0;
+      if (!issuedAt || Date.now() - issuedAt > 30 * 60 * 1000) {
+        return NextResponse.json(
+          { error: "验证码过期了，回登录页重新提交一次申请" },
+          { status: 400 }
+        );
+      }
+
+      const hashedCodePwd = await bcrypt.hash(codeNewPassword, 10);
+      const { error: codeUpdateError } = await supabase
+        .from("users")
+        .update({ password: hashedCodePwd })
+        .eq("id", codeUser.id);
+
+      if (codeUpdateError) {
+        return NextResponse.json({ error: "改密码失败：" + codeUpdateError.message }, { status: 500 });
+      }
+
+      // 密码换了，之前所有登录态作废
+      await supabase.from("user_sessions").delete().eq("user_id", codeUser.id);
+
+      await supabase
+        .from("password_reset_requests")
+        .update({
+          status: "processed",
+          handled_at: new Date().toISOString(),
+        })
+        .eq("id", codeRow.id);
+
+      return NextResponse.json({
+        success: true,
+        message: "密码改好了，用新密码登录吧",
+      });
+    }
+
+    // ========== 忘记密码：邮箱验证码自己改密码（不需要登录） ==========
+    if (action === "redeem_email_code") {
+      const limit = rateLimit(request, "auth:redeem_email_code", 10, 60);
+      if (!limit.allowed) {
+        return NextResponse.json({ error: "试太多次了，歇一分钟再来" }, { status: 429 });
+      }
+
+      const eu = String(body.username || "").trim();
+      const ec = String(body.code || "").replace(/\s/g, "");
+      const ep = String(body.newPassword || "");
+
+      if (!eu || !ec || !ep) {
+        return NextResponse.json({ error: "账号、验证码、新密码都要填" }, { status: 400 });
+      }
+      if (ep.length < 6) {
+        return NextResponse.json({ error: "新密码至少 6 位" }, { status: 400 });
+      }
+
+      const { data: euRow } = await supabase
+        .from("users")
+        .select("id, username, email")
+        .eq("username", eu)
+        .maybeSingle();
+
+      if (!euRow || !euRow.email) {
+        return NextResponse.json({ error: "账号或验证码不对" }, { status: 400 });
+      }
+
+      const { data: eCodeRow } = await supabase
+        .from("email_codes")
+        .select("*")
+        .eq("email", String(euRow.email).toLowerCase())
+        .eq("purpose", "reset")
+        .is("consumed_at", null)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (!eCodeRow || String(eCodeRow.code) !== ec) {
+        return NextResponse.json({ error: "账号或验证码不对" }, { status: 400 });
+      }
+      if (new Date(eCodeRow.expires_at).getTime() < Date.now()) {
+        return NextResponse.json({ error: "验证码过期了，重新发一个" }, { status: 400 });
+      }
+
+      const newHash = await bcrypt.hash(ep, 10);
+      const { error: pwdError } = await supabase
+        .from("users")
+        .update({ password: newHash })
+        .eq("id", euRow.id);
+
+      if (pwdError) {
+        return NextResponse.json({ error: "改密码失败：" + pwdError.message }, { status: 500 });
+      }
+
+      await supabase.from("user_sessions").delete().eq("user_id", euRow.id);
+      await supabase
+        .from("email_codes")
+        .update({ consumed_at: new Date().toISOString() })
+        .eq("id", eCodeRow.id);
+
+      return NextResponse.json({ success: true, message: "密码改好了，用新密码登录吧" });
+    }
+
+    // ========== 邮箱注册通道开没开（公开，给注册页判断用） ==========
+    // 不暴露具体发了多少封，只说「现在能不能用邮箱注册」
+    if (action === "check_email_available") {
+      const usage = await getEmailUsage(supabase);
+      // 没配 key 的过渡期：允许提交，反正也发不出去，管理员手动兜底
+      if (!usage.configured) {
+        return NextResponse.json({ success: true, available: true, hint: "" });
+      }
+      if (usage.dailyLeft <= 0) {
+        return NextResponse.json({
+          success: true,
+          available: false,
+          hint: "今天邮箱名额已经用完了，明天 0 点恢复。急着进的话，找已经进来的朋友要个邀请码",
+        });
+      }
+      return NextResponse.json({ success: true, available: true, hint: "" });
+    }
+
+    // ========== 邮件额度与发送记录（管理员看） ==========
+    if (action === "get_email_stats") {
+      const { user: statsAdmin, error: statsAuthError } = await requireAdminAuth(supabase, authToken);
+      if (statsAuthError || !statsAdmin) return statsAuthError!;
+
+      const usage = await getEmailUsage(supabase);
+      let logs: unknown[] = [];
+      try {
+        const { data } = await supabase
+          .from("email_logs")
+          .select("id, to_email, subject, kind, status, error, created_at")
+          .order("created_at", { ascending: false })
+          .limit(60);
+        logs = data || [];
+      } catch {
+        logs = [];
+      }
+      return NextResponse.json({ success: true, usage, logs });
+    }
+
     // ========== 修改密码/昵称 ==========
     if (action === "change_password") {
       if (!authToken || !currentPassword || !newPassword) {
@@ -1541,10 +2486,12 @@ export async function POST(request: NextRequest) {
 
       // 普通管理员最多持有 10 个邀请码（已用+未用）
       if (!isSuperAdmin(user)) {
+        // 只算还活着的码：用过的、作废的都算报废，不再占额度
         const { count: existingCount, error: countError } = await supabase
           .from("invite_codes")
           .select("*", { count: "exact", head: true })
-          .eq("owner_id", user.id);
+          .eq("owner_id", user.id)
+          .eq("status", "active");
 
         if (countError) {
           return NextResponse.json(
@@ -1623,10 +2570,13 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      // 用过的码直接报废，不再出现在「我的邀请码」里；
+      // 记录仍留在库里（管理员后台 / 邀请关系需要审计），只是对本人隐藏。
       const { data, error } = await supabase
         .from("invite_codes")
         .select("code, owner_id, role_type, status, used_by, created_at, used_at, revoked_at")
         .eq("owner_id", found.user.id)
+        .eq("status", "active")
         .order("created_at", { ascending: false });
 
       if (error) {

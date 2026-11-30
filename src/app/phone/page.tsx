@@ -32,22 +32,37 @@ import {
     DEFAULT_NAMES,
 } from "@/lib/unlock-config";
 
-import { ForumApp } from "@/components/forum-app";
-import { PickupApp } from "@/components/pickup-app";
-import { GalleryApp } from "@/components/gallery-app";
-import { GalleryAdmin } from "@/components/gallery-admin";
+import dynamic from "next/dynamic";
 import { VersionUpdateToast } from "@/components/version-update-toast";
-import { AdminApp } from "@/components/admin-app";
-import { InviteApp } from "@/components/invite-app";
-import UserProfileApp from "@/components/user-profile-app";
-import { AdminReviewApp } from "@/components/admin-review-app";
-import { BrowserApp } from "@/components/browser-app";
-import AppStoreApp from "@/components/app-store-app";
 import { VersionPopup } from "@/components/version-popup";
-import { ChangelogContent } from "@/components/changelog-app";
-import { VersionAdminPage } from "@/components/version-admin";
-import AppAdminApp from "@/components/admin/app-admin-app";
-import AdminDashboard from "@/components/admin-dashboard";
+import { pushLayer, goBackLayer, resetLayers } from "@/lib/phone-history";
+
+/**
+ * 下面这些 app 都是「点进去才看」的独立模块。
+ * 之前全部静态 import，等于用户一进首页就把所有 app 的代码都下了一遍，
+ * 单个 JS 包 1.1MB，人一多就把出站带宽吃满了。
+ * 改成 dynamic：首屏只加载当前这个 app，其余的等你真点进去再拉。
+ */
+const appLoading = () => (
+  <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", fontSize: 13, color: "#9ca3af" }}>
+    加载中…
+  </div>
+);
+
+const ForumApp = dynamic(() => import("@/components/forum-app").then((m) => m.ForumApp), { ssr: false, loading: appLoading });
+const PickupApp = dynamic(() => import("@/components/pickup-app").then((m) => m.PickupApp), { ssr: false, loading: appLoading });
+const SupportApp = dynamic(() => import("@/components/support-app").then((m) => m.SupportApp), { ssr: false, loading: appLoading });
+const GalleryApp = dynamic(() => import("@/components/gallery-app").then((m) => m.GalleryApp), { ssr: false, loading: appLoading });
+const GalleryAdmin = dynamic(() => import("@/components/gallery-admin").then((m) => m.GalleryAdmin), { ssr: false, loading: appLoading });
+const InviteApp = dynamic(() => import("@/components/invite-app").then((m) => m.InviteApp), { ssr: false, loading: appLoading });
+const AdminReviewApp = dynamic(() => import("@/components/admin-review-app").then((m) => m.AdminReviewApp), { ssr: false, loading: appLoading });
+const BrowserApp = dynamic(() => import("@/components/browser-app").then((m) => m.BrowserApp), { ssr: false, loading: appLoading });
+const UserProfileApp = dynamic(() => import("@/components/user-profile-app"), { ssr: false, loading: appLoading });
+const AppStoreApp = dynamic(() => import("@/components/app-store-app"), { ssr: false, loading: appLoading });
+const AppAdminApp = dynamic(() => import("@/components/admin/app-admin-app"), { ssr: false, loading: appLoading });
+const AdminDashboard = dynamic(() => import("@/components/admin-dashboard"), { ssr: false, loading: appLoading });
+const ChangelogContent = dynamic(() => import("@/components/changelog-app").then((m) => m.ChangelogContent), { ssr: false, loading: appLoading });
+const VersionAdminPage = dynamic(() => import("@/components/version-admin").then((m) => m.VersionAdminPage), { ssr: false, loading: appLoading });
 
 interface Message {
     from: "me" | "dad" | "mom" | "system";
@@ -867,7 +882,7 @@ export default function PhonePage() {
     });
 
     const [currentPage, setCurrentPage] = useState(0);
-    const [currentApp, setCurrentApp] = useState<string | null>(null);
+    const [currentApp, setCurrentAppState] = useState<string | null>(null);
     const [appClosing, setAppClosing] = useState(false);
     const [loginUsername, setLoginUsername] = useState("");
     const [loginPassword, setLoginPassword] = useState("");
@@ -878,7 +893,16 @@ export default function PhonePage() {
     const [showForgotPassword, setShowForgotPassword] = useState(false);
     const [forgotPasswordForm, setForgotPasswordForm] = useState({ username: "", weiboNickname: "", weiboLink: "" });
     const [forgotPasswordSubmitted, setForgotPasswordSubmitted] = useState(false);
-    const [forgotPasswordRequests, setForgotPasswordRequests] = useState<Array<{ id: string; username: string; weiboNickname: string; weiboLink: string; status: "pending" | "processed"; createdAt: string }>>([]);
+    const [forgotPasswordBusy, setForgotPasswordBusy] = useState(false);
+    // 忘记密码弹窗的两个入口：提交申请找管理员，或者已经有验证码直接改
+    const [forgotMode, setForgotMode] = useState<"email" | "code" | "apply">("email");
+    const [forgotCodeForm, setForgotCodeForm] = useState({ username: "", code: "", password: "", confirm: "" });
+    const [forgotCodeBusy, setForgotCodeBusy] = useState(false);
+    const [forgotCodeDone, setForgotCodeDone] = useState(false);
+    // 邮箱找回：发码按钮的倒计时和提示
+    const [forgotEmailBusy, setForgotEmailBusy] = useState(false);
+    const [forgotEmailCooldown, setForgotEmailCooldown] = useState(0);
+    const [forgotEmailTip, setForgotEmailTip] = useState("");
     const [isPageLoading, setIsPageLoading] = useState(true);
     const [accountDisplayName, setAccountDisplayName] = useState(loginUsername);
     const [accountCurrentPassword, setAccountCurrentPassword] = useState("");
@@ -970,11 +994,48 @@ export default function PhonePage() {
         const timer = setTimeout(() => setIsPageLoading(false), 500);
         return () => clearTimeout(timer);
     }, []);
+
+    // 忘记密码弹窗的发码倒计时
+
+    useEffect(() => {
+        if (forgotEmailCooldown <= 0) return;
+        const t = setTimeout(() => setForgotEmailCooldown((n) => n - 1), 1000);
+        return () => clearTimeout(t);
+    }, [forgotEmailCooldown]);
+
+    // 进注册页时问一下今天邮箱还能不能用，用完了就把那条路置灰
+    useEffect(() => {
+        if (loginMode !== "register") return;
+        let alive = true;
+        fetch("/api/auth", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "check_email_available" })
+        })
+            .then((r) => r.json())
+            .then((j) => {
+                if (!alive || !j) return;
+                const open = j.available !== false;
+                setEmailChannelOpen(open);
+                setEmailChannelHint(j.hint || "");
+                // 通道关了还停在邮箱那一页的话，自动退回邀请码
+                if (!open) setRegisterMode("invite");
+            })
+            .catch(() => { /* 查不到就当能用，别拦着人注册 */ });
+        return () => { alive = false; };
+    }, [loginMode]);
     const [, ] = useState(false);
     const [adminPendingMsg, setAdminPendingMsg] = useState("");
     const [invitationCode, setInvitationCode] = useState("");
     const [registerWeiboName, setRegisterWeiboName] = useState("");
     const [weiboLink, setWeiboLink] = useState("");
+    // 注册有两条路：有邀请码的走邀请码，没有的用邮箱收验证码注册。
+    // 两条路邮箱都必须填，以后忘记密码靠它自己找回。
+    const [registerMode, setRegisterMode] = useState<"invite" | "email">("invite");
+    // 今天邮箱额度用完了就把「用邮箱注册」这条路关掉（用户要求）
+    const [emailChannelOpen, setEmailChannelOpen] = useState(true);
+    const [emailChannelHint, setEmailChannelHint] = useState("");
+    const [registerEmail, setRegisterEmail] = useState("");
     const [, setInviteRequired] = useState(false);
     const [, setMyInviteCodes] = useState<Array<{ code: string; use_count: number; max_uses: number; is_active: boolean; used_by?: string }>>([]);
     const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -1012,11 +1073,19 @@ export default function PhonePage() {
 
     // 新注册系统状态
     const [, ] = useState(false);
-    const [showNewAdmin, setShowNewAdmin] = useState(false);
+    const [showNewAdmin, setShowNewAdminState] = useState(false);
+    // 管理后台也是盖在上面的一层，返回键应该先关它，而不是关掉整个设置页
+    const setShowNewAdmin = useCallback((v: boolean) => {
+        if (v) {
+            pushLayer(() => setShowNewAdminState(false));
+        } else if (goBackLayer()) {
+            return;
+        }
+        setShowNewAdminState(v);
+    }, []);
+    const [adminInitialTab, setAdminInitialTab] = useState("overview");
     const [externalReady, setExternalReady] = useState<{ mimi: boolean; workshop: boolean }>({ mimi: false, workshop: false });
     const [externalEverOpened, setExternalEverOpened] = useState<{ mimi: boolean; workshop: boolean }>({ mimi: false, workshop: false });
-
-    const [adminRole, setAdminRole] = useState<'super_admin' | 'review_admin' | 'ops_admin'>('super_admin');
 
     // Weibo verification state
     const [, setShowWeiboVerify] = useState(false);
@@ -1201,7 +1270,6 @@ export default function PhonePage() {
                 setIsLoggedIn(true);
                 setAuthToken(savedToken);
                 setAdminViewMode("admin");
-                setAdminRole("super_admin");
                 setLoginUsername(mockUser);
                 const savedBio = localStorage.getItem("mimi_user_bio") || "";
                 setUserBio(savedBio);
@@ -1358,7 +1426,59 @@ export default function PhonePage() {
         }
     }, [loginUsername]);
 
-    const [meSubPage, setMeSubPage] = useState<"main" | "identity" | "unlock" | "about" | "invite" | "account" | "profile" | "wallpaper" | "theme" | "change-password" | "knob-style" | "bio" | "redeem" | "changelog" | "version-admin">("main");
+    const [meSubPage, setMeSubPageState] = useState<"main" | "identity" | "unlock" | "about" | "invite" | "account" | "profile" | "wallpaper" | "theme" | "change-password" | "knob-style" | "bio" | "redeem" | "changelog" | "version-admin">("main");
+
+    // —— 浏览器返回键：进 App、进设置子页都记一层，返回时退一层，而不是整页退出 ——
+    // navRef 跟 state 同步保存一份「现在在哪」，事件回调里读它不用等渲染。
+    const navRef = useRef<{ app: string | null; sub: typeof meSubPage }>({ app: null, sub: "main" });
+    useEffect(() => {
+        navRef.current = { app: currentApp, sub: meSubPage };
+    }, [currentApp, meSubPage]);
+
+    const setCurrentApp = useCallback((app: string | null) => {
+        const prev = navRef.current;
+        if (app === prev.app) return;
+        if (app !== null) {
+            // 往下进一层：记下「怎么回到现在这里」
+            const snapshot = { ...prev };
+            pushLayer(() => {
+                navRef.current = snapshot;
+                setCurrentAppState(snapshot.app);
+                setMeSubPageState(snapshot.sub);
+            });
+        } else if (prev.app !== null && goBackLayer()) {
+            // 内部「← 返回」按钮：交给历史回退，popstate 里统一还原
+            return;
+        }
+        navRef.current = { ...prev, app };
+        setCurrentAppState(app);
+    }, []);
+
+    const setMeSubPage = useCallback((sub: typeof meSubPage) => {
+        const prev = navRef.current;
+        if (sub === prev.sub) return;
+        if (sub !== "main") {
+            const snapshot = { ...prev };
+            pushLayer(() => {
+                navRef.current = snapshot;
+                setCurrentAppState(snapshot.app);
+                setMeSubPageState(snapshot.sub);
+            });
+        } else if (prev.sub !== "main" && goBackLayer()) {
+            return;
+        }
+        navRef.current = { ...prev, sub };
+        setMeSubPageState(sub);
+    }, []);
+
+    // 退出登录 / 改完密码要重新登录时用：不管历史栈，直接回到最外层
+    const resetNav = useCallback(() => {
+        resetLayers();
+        navRef.current = { app: null, sub: "main" };
+        setCurrentAppState(null);
+        setMeSubPageState("main");
+        setShowNewAdminState(false);
+    }, []);
 
     // 右滑返回：从屏幕左边缘开始向右滑，退回上一级
     useEffect(() => {
@@ -1555,8 +1675,7 @@ export default function PhonePage() {
                 localStorage.removeItem("auth_token");
                 setIsLoggedIn(false);
                 setIsAdmin(false);
-                setCurrentApp(null);
-                setMeSubPage("main");
+                resetNav();
                 setLoginUsername("");
                 setLoginPassword("");
                 setChangePasswordCurrent("");
@@ -2080,15 +2199,24 @@ export default function PhonePage() {
             return;
         }
         if (loginMode === "register") {
-            if (!invitationCode.trim()) {
-                setLoginError("请输入邀请码");
+            if (registerMode === "invite" && !invitationCode.trim()) {
+                setLoginError("请输入邀请码，或者切到「没邀请码，用邮箱」");
                 return;
             }
+            if (!registerEmail.trim()) {
+                setLoginError("请填邮箱，以后忘记密码要靠它找回");
+                return;
+            }
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(registerEmail.trim())) {
+                setLoginError("邮箱格式不对");
+                return;
+            }
+
             if (!registerWeiboName.trim()) {
                 setLoginError("请输入微博昵称");
                 return;
             }
-            if (!weiboLink.trim()) {
+            if (registerMode === "invite" && !weiboLink.trim()) {
                 setLoginError("请填写微博主页链接");
                 return;
             }
@@ -2106,7 +2234,6 @@ export default function PhonePage() {
                 setIsAdmin(true);
                 setIsLoggedIn(true);
                 setAdminViewMode("admin");
-                setAdminRole("super_admin");
                 setLoginLoading(false);
                 const mockToken = `mock_admin_${username}_${Date.now()}`;
                 setAuthToken(mockToken);
@@ -2128,7 +2255,9 @@ export default function PhonePage() {
                     password,
                     weiboName: loginMode === "register" ? registerWeiboName.trim() : undefined,
                     weiboLink: loginMode === "register" ? weiboLink.trim() : undefined,
-                    invitationCode: loginMode === "register" ? invitationCode.trim() : undefined,
+                    invitationCode: loginMode === "register" && registerMode === "invite" ? invitationCode.trim() : undefined,
+                    email: loginMode === "register" ? registerEmail.trim() : undefined,
+
                 })
             });
             const result = await res.json();
@@ -2147,6 +2276,7 @@ export default function PhonePage() {
                 setInvitationCode("");
                 setRegisterWeiboName("");
                 setWeiboLink("");
+                setRegisterEmail("");
                 return;
             }
 
@@ -7851,8 +7981,7 @@ export default function PhonePage() {
                             localStorage.removeItem("auth_token");
                             setIsLoggedIn(false);
                             setIsAdmin(false);
-                            setCurrentApp(null);
-                            setMeSubPage("main");
+                            resetNav();
                         }, 1500);
                     } else {
                         setAccountMessage(json.error || "修改失败");
@@ -8351,12 +8480,23 @@ export default function PhonePage() {
                         <>
                             <div className="me-group-label">管理员</div>
                             {item("✅", "用户审核", () => setCurrentApp("admin-review"))}
-                            {item("🛠️", "管理后台", () => setShowNewAdmin(true))}
+                            {item("🛠️", "管理后台", () => {
+                                setAdminInitialTab("overview");
+                                setShowNewAdmin(true);
+                            })}
+                            {item("🔑", "密码重置", () => {
+                                setAdminInitialTab("password_reset");
+                                setShowNewAdmin(true);
+                            })}
                             {item("📲", "应用管理", () => setCurrentApp("app-admin"))}
                             {item("🖼️", "相册管理", () => setCurrentApp("gallery-admin"))}
                             {item("📋", "发布更新日志", () => setMeSubPage("version-admin"))}
+                            {item("🎧", "客服工作台", () => setCurrentApp("support"))}
                         </>
                     )}
+
+                    <div className="me-group-label">帮助</div>
+                    {item("🎧", "联系客服", () => setCurrentApp("support"))}
 
                     <div className="me-group-label">关于</div>
                     {item("📜", "更新日志", () => setMeSubPage("changelog"))}
@@ -9656,6 +9796,8 @@ export default function PhonePage() {
             return null;
         case "pickup":
             return renderPickup();
+        case "support":
+            return <SupportApp onClose={() => { setCurrentApp("me"); setMeSubPage("main"); }} loginUsername={loginUsername} />;
         case "gallery":
             return <GalleryApp onClose={() => setCurrentApp(null)} loginUsername={loginUsername} />;
         case "gallery-admin":
@@ -9665,7 +9807,11 @@ export default function PhonePage() {
         case "user-profile":
             return renderUserProfile();
         case "admin":
-            return <AdminApp adminRole={adminRole} onClose={() => setCurrentApp(null)} />;
+            // 老入口：以前这里是 admin-app 的空壳界面（纯 UI，没接任何接口）。
+            // 现在统一给新后台，避免还有人从旧链接进来看到假数据。
+            return authToken ? (
+                <AdminDashboard token={authToken} username={loginUsername} onClose={() => setCurrentApp(null)} />
+            ) : null;
         case "admin-review":
             return <AdminReviewApp loginUsername={loginUsername} onClose={() => { setCurrentApp("me"); setMeSubPage("main"); }} />;
         case "app-admin":
@@ -9767,10 +9913,12 @@ export default function PhonePage() {
                     display: "flex",
                     flexDirection: "column",
                     alignItems: "center",
-                    justifyContent: "center",
+                    justifyContent: "flex-start",
                     background: "linear-gradient(170deg, #f0faf0 0%, #dcf0dc 35%, #c8e6c9 75%, #a5d6a7 100%)",
                     position: "relative",
-                    overflow: "hidden",
+                    overflowY: "auto" as const,
+                    overflowX: "hidden" as const,
+                    WebkitOverflowScrolling: "touch" as const,
                     padding: "16px 20px"
                 }}>
                 {}
@@ -9813,7 +9961,9 @@ export default function PhonePage() {
                     style={{
                         width: "100%",
                         position: "relative",
-                        zIndex: 1
+                        zIndex: 1,
+                        marginTop: "auto",
+                        marginBottom: "auto"
                     }}>
                     {}
                     <div
@@ -10045,8 +10195,51 @@ export default function PhonePage() {
                                     transition: "all 0.2s"
                                 }}>注册</button>
                         </div>
-                        {/* 邀请码输入框（注册时且需要邀请码时显示） */}
+                        {/* 注册方式切换：有邀请码 / 没有邀请码用邮箱 */}
                         {loginMode === "register" && (
+                            <div style={{
+                                display: "flex",
+                                gap: 4,
+                                padding: 3,
+                                background: "rgba(165,214,167,0.18)",
+                                borderRadius: 999,
+                                marginBottom: 14
+                            }}>
+                                {([["invite", "我有邀请码"], ["email", "没邀请码，用邮箱"]] as const).map(([k, label]) => {
+                                    const closed = k === "email" && !emailChannelOpen;
+                                    return (
+                                    <button
+                                        key={k}
+                                        onClick={() => {
+                                            if (closed) {
+                                                setLoginError(emailChannelHint || "今天邮箱名额用完了");
+                                                return;
+                                            }
+                                            setRegisterMode(k);
+                                            setLoginError("");
+                                        }}
+                                        style={{
+                                            flex: 1,
+                                            padding: "7px 0",
+                                            border: "none",
+                                            borderRadius: 999,
+                                            fontSize: 12,
+                                            fontWeight: 700,
+                                            cursor: closed ? "not-allowed" : "pointer",
+                                            background: registerMode === k && !closed
+                                                ? "linear-gradient(135deg, #5a9e6a 0%, #3d8b5a 100%)"
+                                                : "transparent",
+                                            color: closed ? "#b0bfb4" : (registerMode === k ? "#fff" : "#3d5c45"),
+                                            textDecoration: closed ? "line-through" : "none"
+                                        }}>
+                                        {closed ? `${label}（今日已满）` : label}
+                                    </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                        {/* 邀请码（只有走邀请码那条路才显示） */}
+                        {loginMode === "register" && registerMode === "invite" && (
                             <div style={{
                                 marginBottom: 14,
                                 background: "rgba(255,255,255,0.65)",
@@ -10066,6 +10259,42 @@ export default function PhonePage() {
                                         onChange={(e) => setInvitationCode(e.target.value)}
                                         placeholder="输入邀请码"
                                         maxLength={30}
+                                        style={{
+                                            flex: 1,
+                                            padding: "12px 0",
+                                            border: "none",
+                                            fontSize: 14,
+                                            outline: "none",
+                                            background: "transparent",
+                                            color: "#2e5c33",
+                                            fontWeight: 500
+                                        }} />
+                                </div>
+                            </div>
+                        )}
+                        {/* 邮箱：两条路都要填，以后忘记密码自己就能找回 */}
+                        {loginMode === "register" && (
+                            <div style={{
+                                marginBottom: 14,
+                                background: "rgba(255,255,255,0.65)",
+                                backdropFilter: "blur(20px)",
+                                borderRadius: 14,
+                                border: "1px solid rgba(255,255,255,0.5)",
+                                overflow: "hidden"
+                            }}>
+                                <div style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    padding: "0 14px"
+                                }}>
+                                    <span style={{ fontSize: 16, marginRight: 8 }}>✉️</span>
+                                    <input
+                                        value={registerEmail}
+                                        onChange={(e) => setRegisterEmail(e.target.value)}
+                                        placeholder="邮箱（忘记密码要靠它）"
+                                        type="email"
+                                        inputMode="email"
+                                        autoComplete="email"
                                         style={{
                                             flex: 1,
                                             padding: "12px 0",
@@ -10141,7 +10370,9 @@ export default function PhonePage() {
                                     fontWeight: 700,
                                     marginBottom: 6,
                                     letterSpacing: 1.5
-                                }}>微博主页链接 <span style={{color: "#ef4444"}}>*</span></div>
+                                }}>微博主页链接 {registerMode === "invite"
+                                    ? <span style={{color: "#ef4444"}}>*</span>
+                                    : <span style={{color: "#9ca3af", fontWeight: 500}}>（选填）</span>}</div>
                                 <div style={{
                                     display: "flex",
                                     alignItems: "center",
@@ -10179,6 +10410,20 @@ export default function PhonePage() {
                                             fontWeight: 500
                                         }} />
                                 </div>
+                            </div>
+                        )}
+                        {/* 注册说明小字（用户明确要求写清楚） */}
+                        {loginMode === "register" && (
+                            <div style={{
+                                fontSize: 11,
+                                color: "#7d9c88",
+                                lineHeight: 1.85,
+                                marginBottom: 14,
+                                paddingLeft: 4
+                            }}>
+                                <div>· 有邀请码：填了直接注册，不用等邮件</div>
+                                <div>· 没邀请码：注册后我们会看你的微博，通过了会发邮件到你邮箱，点一下就能进</div>
+                                <div>· 邮箱一定填对，以后忘记密码全靠它找回</div>
                             </div>
                         )}
                         {/* 注册成功待审核提示 */}
@@ -10297,7 +10542,12 @@ export default function PhonePage() {
                     {/* 忘记密码链接 */}
                     <div style={{ textAlign: "center", marginTop: 12 }}>
                         <span
-                            onClick={() => setShowForgotPassword(true)}
+                            onClick={() => {
+                                setShowForgotPassword(true);
+                                setForgotMode("email");
+                                setForgotPasswordSubmitted(false);
+                                setForgotCodeDone(false);
+                            }}
                             style={{
                                 fontSize: 12,
                                 color: "#3d8b5a",
@@ -10383,10 +10633,194 @@ export default function PhonePage() {
                             <div style={{ fontSize: 18, fontWeight: 700, color: "#2e5c33", marginBottom: 16 }}>
                                 {forgotPasswordSubmitted ? "申请已提交" : "忘记密码"}
                             </div>
+                            {!forgotPasswordSubmitted && !forgotCodeDone && (
+                                <div style={{ display: "flex", gap: 4, padding: 3, background: "rgba(165,214,167,0.18)", borderRadius: 999, marginBottom: 14 }}>
+                                    {([["email", "邮箱找回"], ["code", "管理员码"], ["apply", "提交申请"]] as const).map(([k, label]) => (
+                                        <button
+                                            key={k}
+                                            onClick={() => setForgotMode(k)}
+                                            style={{
+                                                flex: 1,
+                                                padding: "7px 0",
+                                                border: "none",
+                                                borderRadius: 999,
+                                                fontSize: 11,
+                                                fontWeight: 700,
+                                                cursor: "pointer",
+                                                background: forgotMode === k ? "linear-gradient(135deg, #5a9e6a 0%, #3d8b5a 100%)" : "transparent",
+                                                color: forgotMode === k ? "#fff" : "#3d5c45"
+                                            }}>
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
                             {!forgotPasswordSubmitted ? (
+                                forgotMode !== "apply" ? (
+                                    forgotCodeDone ? (
+                                        <div style={{ textAlign: "center", padding: "20px 0" }}>
+                                            <div style={{ fontSize: 40, marginBottom: 12 }}>✅</div>
+                                            <div style={{ fontSize: 14, color: "#3d5c45", lineHeight: 1.6 }}>
+                                                密码改好了<br />
+                                                用新密码登录就行
+                                            </div>
+                                        </div>
+                                    ) : (
                                 <>
                                     <div style={{ fontSize: 12, color: "#666", marginBottom: 16, lineHeight: 1.5 }}>
-                                        提交申请后，管理员会通过微博私信将新密码发送给您
+                                        {forgotMode === "email"
+                                            ? "填账号，点「发验证码」，验证码会发到你注册时留的邮箱，10 分钟内有效"
+                                            : "管理员发给你的 6 位数字，30 分钟内有效"}
+                                    </div>
+                                    {([
+                                        ["username", "账号", "请输入账号", "text"],
+                                        ["code", "验证码", "6 位数字", "text"],
+                                        ["password", "新密码", "至少 6 位", "password"],
+                                        ["confirm", "再输一次新密码", "和新密码保持一致", "password"]
+                                    ] as const).map(([field, label, ph, type]) => (
+                                        <div key={field} style={{ marginBottom: 12 }}>
+                                            <div style={{ fontSize: 11, color: "#3d5c45", fontWeight: 700, marginBottom: 6 }}>{label} <span style={{color: "#ef4444"}}>*</span></div>
+                                            <div style={{ display: "flex", gap: 8 }}>
+                                                <input
+                                                    type={type}
+                                                    inputMode={field === "code" ? "numeric" : undefined}
+                                                    value={forgotCodeForm[field]}
+                                                    onChange={e => setForgotCodeForm({ ...forgotCodeForm, [field]: e.target.value })}
+                                                    placeholder={ph}
+                                                    style={{
+                                                        flex: 1,
+                                                        minWidth: 0,
+                                                        padding: "10px 12px",
+                                                        border: "1.5px solid rgba(165,214,167,0.5)",
+                                                        borderRadius: 10,
+                                                        fontSize: 14,
+                                                        outline: "none",
+                                                        boxSizing: "border-box"
+                                                    }} />
+                                                {field === "code" && forgotMode === "email" && (
+                                                    <button
+                                                        disabled={forgotEmailBusy || forgotEmailCooldown > 0}
+                                                        onClick={async () => {
+                                                            const acc = forgotCodeForm.username.trim();
+                                                            if (!acc) {
+                                                                alert("先填账号");
+                                                                return;
+                                                            }
+                                                            setForgotEmailBusy(true);
+                                                            try {
+                                                                const r = await fetch("/api/auth", {
+                                                                    method: "POST",
+                                                                    headers: { "Content-Type": "application/json" },
+                                                                    body: JSON.stringify({
+                                                                        action: "send_email_code",
+                                                                        purpose: "reset",
+                                                                        username: acc
+                                                                    })
+                                                                });
+                                                                const j = await r.json();
+                                                                if (!r.ok || j.error) {
+                                                                    alert(j.error || "验证码发不出去，稍后再试");
+                                                                    return;
+                                                                }
+                                                                setForgotEmailTip(j.message || "验证码已发出");
+                                                                setForgotEmailCooldown(60);
+                                                            } catch {
+                                                                alert("网络不太好，稍后再试");
+                                                            } finally {
+                                                                setForgotEmailBusy(false);
+                                                            }
+                                                        }}
+                                                        style={{
+                                                            flex: "0 0 auto",
+                                                            padding: "0 12px",
+                                                            borderRadius: 10,
+                                                            border: "none",
+                                                            fontSize: 12,
+                                                            fontWeight: 700,
+                                                            whiteSpace: "nowrap",
+                                                            cursor: (forgotEmailBusy || forgotEmailCooldown > 0) ? "default" : "pointer",
+                                                            background: (forgotEmailBusy || forgotEmailCooldown > 0)
+                                                                ? "rgba(165,214,167,0.35)"
+                                                                : "linear-gradient(135deg, #5a9e6a 0%, #3d8b5a 100%)",
+                                                            color: (forgotEmailBusy || forgotEmailCooldown > 0) ? "#7d9c88" : "#fff"
+                                                        }}>
+                                                        {forgotEmailCooldown > 0 ? `${forgotEmailCooldown}s` : (forgotEmailBusy ? "发送中" : "发验证码")}
+                                                    </button>
+                                                )}
+                                            </div>
+                                            {field === "code" && forgotMode === "email" && forgotEmailTip && (
+                                                <div style={{ fontSize: 11, color: "#3d8b5a", marginTop: 6 }}>{forgotEmailTip}</div>
+                                            )}
+                                        </div>
+                                    ))}
+                                    <div style={{ display: "flex", gap: 10, marginTop: 4 }}>
+                                        <button
+                                            onClick={() => {
+                                                setShowForgotPassword(false);
+                                                setForgotCodeForm({ username: "", code: "", password: "", confirm: "" });
+                                                setForgotCodeDone(false);
+                                            }}
+                                            style={{ flex: 1, padding: "10px 0", background: "#f0f0f0", color: "#666", border: "none", borderRadius: 10, fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+                                            取消
+                                        </button>
+                                        <button
+                                            disabled={forgotCodeBusy}
+                                            onClick={async () => {
+                                                const f = forgotCodeForm;
+                                                if (!f.username.trim() || !f.code.trim() || !f.password) {
+                                                    alert("账号、验证码、新密码都要填");
+                                                    return;
+                                                }
+                                                if (f.password.length < 6) {
+                                                    alert("新密码至少 6 位");
+                                                    return;
+                                                }
+                                                if (f.password !== f.confirm) {
+                                                    alert("两次输入的新密码不一样");
+                                                    return;
+                                                }
+                                                setForgotCodeBusy(true);
+                                                try {
+                                                    const r = await fetch("/api/auth", {
+                                                        method: "POST",
+                                                        headers: { "Content-Type": "application/json" },
+                                                        body: JSON.stringify({
+                                                            action: forgotMode === "email" ? "redeem_email_code" : "redeem_password_reset_code",
+                                                            username: f.username.trim(),
+                                                            code: f.code.trim(),
+                                                            newPassword: f.password
+                                                        })
+                                                    });
+                                                    const j = await r.json();
+                                                    if (!r.ok || j.error) {
+                                                        alert(j.error || "改密码失败，稍后再试");
+                                                        return;
+                                                    }
+                                                    setForgotCodeDone(true);
+                                                    setForgotCodeForm({ username: "", code: "", password: "", confirm: "" });
+                                                    setTimeout(() => {
+                                                        setShowForgotPassword(false);
+                                                        setForgotCodeDone(false);
+                                                        setForgotMode("email");
+                                                        setForgotEmailTip("");
+                                                        setForgotEmailCooldown(0);
+                                                    }, 2500);
+                                                } catch {
+                                                    alert("网络不太好，稍后再试");
+                                                } finally {
+                                                    setForgotCodeBusy(false);
+                                                }
+                                            }}
+                                            style={{ flex: 1, padding: "10px 0", background: "linear-gradient(135deg, #5a9e6a 0%, #3d8b5a 100%)", color: "white", border: "none", borderRadius: 10, fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+                                            改密码
+                                        </button>
+                                    </div>
+                                </>
+                                    )
+                                ) : (
+                                <>
+                                    <div style={{ fontSize: 12, color: "#666", marginBottom: 16, lineHeight: 1.5 }}>
+                                        提交后管理员会给你一个验证码，通过微博私信发你，回来点「我有验证码」自己改
                                     </div>
                                     <div style={{ marginBottom: 12 }}>
                                         <div style={{ fontSize: 11, color: "#3d5c45", fontWeight: 700, marginBottom: 6 }}>账号 <span style={{color: "#ef4444"}}>*</span></div>
@@ -10421,11 +10855,11 @@ export default function PhonePage() {
                                             }} />
                                     </div>
                                     <div style={{ marginBottom: 16 }}>
-                                        <div style={{ fontSize: 11, color: "#3d5c45", fontWeight: 700, marginBottom: 6 }}>微博主页链接 <span style={{color: "#ef4444"}}>*</span></div>
+                                        <div style={{ fontSize: 11, color: "#3d5c45", fontWeight: 700, marginBottom: 6 }}>怎么联系你 <span style={{color: "#9ca3af", fontWeight: 500}}>（选填）</span></div>
                                         <input
                                             value={forgotPasswordForm.weiboLink}
                                             onChange={e => setForgotPasswordForm({...forgotPasswordForm, weiboLink: e.target.value})}
-                                            placeholder="请输入微博主页链接"
+                                            placeholder="微博/微信/QQ 都行"
                                             style={{
                                                 width: "100%",
                                                 padding: "10px 12px",
@@ -10456,26 +10890,40 @@ export default function PhonePage() {
                                             取消
                                         </button>
                                         <button
-                                            onClick={() => {
-                                                if (!forgotPasswordForm.username || !forgotPasswordForm.weiboNickname || !forgotPasswordForm.weiboLink) {
-                                                    alert("请填写所有必填项");
+                                            disabled={forgotPasswordBusy}
+                                            onClick={async () => {
+                                                if (!forgotPasswordForm.username || !forgotPasswordForm.weiboNickname) {
+                                                    alert("账号和微博昵称要填一下");
                                                     return;
                                                 }
-                                                const newRequest = {
-                                                    id: "fp_" + Date.now(),
-                                                    username: forgotPasswordForm.username,
-                                                    weiboNickname: forgotPasswordForm.weiboNickname,
-                                                    weiboLink: forgotPasswordForm.weiboLink,
-                                                    status: "pending" as const,
-                                                    createdAt: new Date().toLocaleString("zh-CN")
-                                                };
-                                                setForgotPasswordRequests([...forgotPasswordRequests, newRequest]);
-                                                setForgotPasswordSubmitted(true);
-                                                setTimeout(() => {
-                                                    setShowForgotPassword(false);
-                                                    setForgotPasswordSubmitted(false);
-                                                    setForgotPasswordForm({ username: "", weiboNickname: "", weiboLink: "" });
-                                                }, 3000);
+                                                setForgotPasswordBusy(true);
+                                                try {
+                                                    const r = await fetch("/api/auth", {
+                                                        method: "POST",
+                                                        headers: { "Content-Type": "application/json" },
+                                                        body: JSON.stringify({
+                                                            action: "request_password_reset",
+                                                            username: forgotPasswordForm.username.trim(),
+                                                            weiboName: forgotPasswordForm.weiboNickname.trim(),
+                                                            contact: forgotPasswordForm.weiboLink.trim(),
+                                                        }),
+                                                    });
+                                                    const j = await r.json();
+                                                    if (!r.ok || j.error) {
+                                                        alert(j.error || "提交失败，稍后再试");
+                                                        return;
+                                                    }
+                                                    setForgotPasswordSubmitted(true);
+                                                    setTimeout(() => {
+                                                        setShowForgotPassword(false);
+                                                        setForgotPasswordSubmitted(false);
+                                                        setForgotPasswordForm({ username: "", weiboNickname: "", weiboLink: "" });
+                                                    }, 3500);
+                                                } catch {
+                                                    alert("网络不太好，稍后再试");
+                                                } finally {
+                                                    setForgotPasswordBusy(false);
+                                                }
                                             }}
                                             style={{
                                                 flex: 1,
@@ -10492,12 +10940,13 @@ export default function PhonePage() {
                                         </button>
                                     </div>
                                 </>
+                                )
                             ) : (
                                 <div style={{ textAlign: "center", padding: "20px 0" }}>
                                     <div style={{ fontSize: 40, marginBottom: 12 }}>✅</div>
                                     <div style={{ fontSize: 14, color: "#3d5c45", lineHeight: 1.6 }}>
-                                        申请已提交，请关注您的微博私信<br/>
-                                        管理员会尽快联系您
+                                        申请已提交<br/>
+                                        管理员看到后会尽快发你验证码，留意微博私信
                                     </div>
                                 </div>
                             )}
@@ -10880,6 +11329,7 @@ export default function PhonePage() {
                 <AdminDashboard
                     token={authToken}
                     username={loginUsername}
+                    initialTab={adminInitialTab}
                     onClose={() => setShowNewAdmin(false)}
                 />
             )}

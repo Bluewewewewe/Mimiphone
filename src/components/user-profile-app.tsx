@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 interface ProfilePostCard {
   id: string;
@@ -114,6 +114,12 @@ export default function UserProfileApp({
   const [pickupError, setPickupError] = useState("");
   const [avatarUploading, setAvatarUploading] = useState(false);
 
+  // 身份标签（「团长」由系统按 workshop_leaders 自动判定，其余从预置里选）
+  const [badges, setBadges] = useState<{ id: string; label: string; emoji: string; color: string; system: boolean }[]>([]);
+  const [presetBadges, setPresetBadges] = useState<{ label: string; emoji: string; color: string }[]>([]);
+  const [showBadgePicker, setShowBadgePicker] = useState(false);
+  const [badgeBusy, setBadgeBusy] = useState(false);
+
   // 关注相关
   const [followingCount, setFollowingCount] = useState(0);
   const [followerCount, setFollowerCount] = useState(0);
@@ -162,6 +168,59 @@ export default function UserProfileApp({
       cancelled = true;
     };
   }, [username]);
+
+  // 身份标签
+  const loadBadges = useCallback(async () => {
+    try {
+      const r = await fetch(`/api/profile/badges?username=${encodeURIComponent(username)}`);
+      const j = await r.json();
+      if (j.success) {
+        setBadges(j.data?.badges || []);
+        setPresetBadges(j.data?.presets || []);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [username]);
+
+  useEffect(() => {
+    loadBadges();
+  }, [loadBadges]);
+
+  const addBadge = async (label: string) => {
+    if (badgeBusy) return;
+    setBadgeBusy(true);
+    try {
+      const r = await fetch("/api/profile/badges", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "add", label, token: typeof window !== "undefined" ? localStorage.getItem("auth_token") || "" : "" }),
+      });
+      const j = await r.json();
+      if (!j.success) return alert(j.error || "添加失败");
+      await loadBadges();
+      setShowBadgePicker(false);
+    } finally {
+      setBadgeBusy(false);
+    }
+  };
+
+  const removeBadge = async (id: string) => {
+    if (badgeBusy) return;
+    setBadgeBusy(true);
+    try {
+      const r = await fetch("/api/profile/badges", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "remove", id, token: typeof window !== "undefined" ? localStorage.getItem("auth_token") || "" : "" }),
+      });
+      const j = await r.json();
+      if (!j.success) return alert(j.error || "删除失败");
+      await loadBadges();
+    } finally {
+      setBadgeBusy(false);
+    }
+  };
 
   async function switchTab(tab: "posts" | "likes" | "favorites" | "pickup") {
     if (!profile) return;
@@ -547,6 +606,39 @@ export default function UserProfileApp({
               {profile?.username && profile.username !== displayName && (
                 <p style={{ fontSize: 12, color: "#9ca3af", marginTop: 2 }}>@{profile.username}</p>
               )}
+              {(badges.length > 0 || isSelf) && (
+                <div style={{ display: "flex", gap: 5, marginTop: 7, flexWrap: "wrap", alignItems: "center" }}>
+                  {badges.map((b) => (
+                    <span
+                      key={b.id}
+                      onClick={isSelf && !b.system ? () => removeBadge(b.id) : undefined}
+                      title={isSelf && !b.system ? "点一下去掉这个标签" : b.label}
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 600,
+                        padding: "2px 8px",
+                        borderRadius: 8,
+                        background: `${b.color}1a`,
+                        color: b.color,
+                        border: `1px solid ${b.color}33`,
+                        cursor: isSelf && !b.system ? "pointer" : "default",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {b.emoji} {b.label}{isSelf && !b.system ? " ×" : ""}
+                    </span>
+                  ))}
+                  {isSelf && badges.length < 5 && (
+                    <button
+                      onClick={() => setShowBadgePicker(true)}
+                      style={{
+                        fontSize: 10.5, fontWeight: 600, padding: "2px 8px", borderRadius: 8,
+                        background: "#f9fafb", color: "#9ca3af", border: "1px dashed #e5e7eb", cursor: "pointer",
+                      }}
+                    >＋ 标签</button>
+                  )}
+                </div>
+              )}
               {profile?.joinedAt && (
                 <p style={{ fontSize: 11, color: "#9ca3af", marginTop: 4 }}>
                   📅 {new Date(profile.joinedAt).toLocaleDateString("zh-CN")} 加入
@@ -868,6 +960,47 @@ export default function UserProfileApp({
                 ))
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* 身份标签选择 */}
+      {showBadgePicker && (
+        <div
+          onClick={() => setShowBadgePicker(false)}
+          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.35)", zIndex: 200, display: "flex", alignItems: "flex-end" }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: "100%", background: "#fff", borderRadius: "16px 16px 0 0", padding: 18, maxHeight: "70%", overflowY: "auto" }}
+          >
+            <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>挂个身份标签</div>
+            <div style={{ fontSize: 11.5, color: "#9ca3af", marginBottom: 14, lineHeight: 1.6 }}>
+              别人点进你的主页就能看到。最多挂 5 个；「团长」是系统自动给的，不用手动加。
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              {presetBadges.map((p) => {
+                const taken = badges.some((b) => b.label === p.label);
+                return (
+                  <button
+                    key={p.label}
+                    disabled={taken || badgeBusy}
+                    onClick={() => addBadge(p.label)}
+                    style={{
+                      fontSize: 12.5, fontWeight: 600, padding: "8px 14px", borderRadius: 10,
+                      background: taken ? "#f3f4f6" : `${p.color}1a`,
+                      color: taken ? "#c0c4cc" : p.color,
+                      border: `1px solid ${taken ? "#f3f4f6" : p.color + "33"}`,
+                      cursor: taken ? "default" : "pointer",
+                    }}
+                  >{p.emoji} {p.label}{taken ? " · 已挂" : ""}</button>
+                );
+              })}
+            </div>
+            <button
+              onClick={() => setShowBadgePicker(false)}
+              style={{ width: "100%", marginTop: 16, padding: 12, borderRadius: 20, border: "1px solid #f3f4f6", background: "#fff", fontSize: 13.5, color: "#6b7280", cursor: "pointer" }}
+            >关闭</button>
           </div>
         </div>
       )}

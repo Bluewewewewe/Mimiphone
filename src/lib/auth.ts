@@ -124,7 +124,9 @@ export type AdminPermission =
     | "workshop_leader_review"
     | "workshop_group_manage"
     | "workshop_product_review"
-    | "workshop_content_manage";
+    | "workshop_content_manage"
+    // —— 售后客服 ——
+    | "support_manage";
 
 const ROLE_PERMISSIONS: Record<string, AdminPermission[]> = {
     super_admin: [
@@ -147,6 +149,7 @@ const ROLE_PERMISSIONS: Record<string, AdminPermission[]> = {
         "workshop_group_manage",
         "workshop_product_review",
         "workshop_content_manage",
+        "support_manage",
     ],
     admin: [
         "user_review",
@@ -165,6 +168,7 @@ const ROLE_PERMISSIONS: Record<string, AdminPermission[]> = {
         "workshop_group_manage",
         "workshop_product_review",
         "workshop_content_manage",
+        "support_manage",
     ],
 };
 

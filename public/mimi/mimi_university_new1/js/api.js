@@ -248,6 +248,13 @@ async function apiWsCreateCategory(name, subs) {
     return r.data.category;
 }
 
+/** 改分类：目前用来往已有大分类里加 / 减小分类（整体覆盖 subs） */
+async function apiWsUpdateCategory(id, subs, name) {
+    // 带上 name：前端兜底分类的 id 不是库里的真 UUID，后端按名字兜底匹配
+    const r = await apiPatch("/api/workshop/categories", { id, name, subs });
+    return r.data.category;
+}
+
 async function apiWsDeleteCategory(id) {
     return apiDelete(`/api/workshop/categories?id=${encodeURIComponent(id)}`);
 }

@@ -6,8 +6,16 @@ type ClientRecord = {
 const store = new Map<string, ClientRecord>();
 
 function getClientKey(req: Request, prefix: string): string {
+  // Fly.io 的代理会注入 Fly-Client-IP，这是最可靠的客户端真实 IP。
+  // 只认 X-Forwarded-For 的话，一旦代理链没透传，所有请求会挤进同一个限流桶，
+  // 几百人同时登录就会全被 429 挡掉。
+  const flyIp = req.headers.get('fly-client-ip');
   const forwarded = req.headers.get('x-forwarded-for');
-  const ip = forwarded?.split(',')[0]?.trim() ?? req.headers.get('x-real-ip') ?? 'unknown';
+  const ip =
+    flyIp?.trim() ||
+    forwarded?.split(',')[0]?.trim() ||
+    req.headers.get('x-real-ip') ||
+    'unknown';
   return `${prefix}:${ip}`;
 }
 
