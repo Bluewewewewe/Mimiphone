@@ -39,7 +39,7 @@ create table if not exists email_logs (
   id         uuid primary key default gen_random_uuid(),
   to_email   text not null,
   subject    text,
-  kind       text,                 -- register_code / reset_code
+  kind       text,                 -- activation（审核通过激活链接）/ reset_code（找回密码）
   status     text not null default 'sent',
   error      text,
   created_at timestamptz not null default now()
