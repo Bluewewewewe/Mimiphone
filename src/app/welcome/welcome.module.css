@@ -1,0 +1,151 @@
+/* ============================================================
+ * 欢迎启动页样式（路由 /）
+ *
+ * 适配说明（手机 + 电脑窗口缩放）：
+ * 1. 整页使用 flex 纵向布局，内容列宽度 = min(88vw, 460px)，
+ *    手机上随屏宽收缩、电脑上适度放大，永远小于视口宽度，不会出横向滚动条。
+ * 2. 插画区与按钮区是两个独立的 flex 子项：插画区 flex: 1 占据剩余空间，
+ *    图片用 background-size: contain 等比缩放，因此窗口变矮/变高都不会把
+ *    按钮挤出可视区域；按钮区 flex: 0 0 auto 始终保留自身高度。
+ * 3. 插画本身（头像 + 鱼气泡 + 闪电气泡 + 星星 + 黑色装饰块）是一张合成 PNG，
+ *    作为一个整体容器等比缩放，装饰元素自然不会单独跑位、也不会遮住按钮。
+ * 4. 按钮 z-index 高于插画层，保证任何窗口尺寸下都位于最上层、可点击。
+ * 5. 底部使用 env(safe-area-inset-bottom) 适配移动端手势栏/安全区，
+ *    并用 max() 提供非全面屏的兜底间距。
+ * ============================================================ */
+
+/* 页面根容器：浅黄绿色纯色背景，无渐变、无纹理 */
+.page {
+  background: #dbe56b;
+  width: 100%;
+  /* 同时给出 vh 兜底与 dvh（移动端地址栏伸缩时不跳动） */
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  justify-content: center;
+  overflow: hidden; /* 禁止横向滚动条 */
+  /* 安全区适配：刘海顶部 + 底部手势栏，max() 兜底普通屏 */
+  padding-top: max(env(safe-area-inset-top), 16px);
+  padding-bottom: max(env(safe-area-inset-bottom), 18px);
+}
+
+/* 内容列：限定最大宽度，手机/电脑都居中且不溢出 */
+.inner {
+  width: min(88vw, 460px);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0; /* 关键：允许子项在窗口变矮时收缩，保证按钮不被顶出 */
+}
+
+/* 插画区：位于页面中上区域，上下留白充足 */
+.hero {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2vh 0 1vh;
+}
+
+/* 插画层：透明 PNG 合成图，整体等比缩放
+ * 图片地址：/images/welcome/mimi-hero.png
+ * 对应文件：public/images/welcome/mimi-hero.png（需手动上传）
+ * 使用 background-image 而非 <img>，缺图时不会出现破图图标。
+ */
+.heroImage {
+  width: 100%;
+  height: 100%;
+  background-image: url('/images/welcome/mimi-hero.png');
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  /* 入场动画：头像组淡入 */
+  animation: heroIn 0.7s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+/* 按钮区：固定在内容列底部，始终留在可视区域 */
+.action {
+  flex: 0 0 auto;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding-top: 1.5vh;
+  /* 按钮整体层级高于插画，防止被装饰图覆盖 */
+  position: relative;
+  z-index: 20;
+  /* 入场动画：按钮延迟淡入，不影响点击（动画结束后保持可点击） */
+  animation: btnIn 0.7s ease-out 0.35s both;
+}
+
+/* 底部主按钮：深色圆角胶囊，字体/圆角与登录页按钮保持一致的视觉语言 */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52%;
+  max-width: 78%;
+  padding: 0.95em 2.2em;
+  background: #313543;
+  color: #dbe56b;
+  border-radius: 9999px;
+  /* 字号随视口缩放：手机约 16px，电脑上限 20px */
+  font-size: clamp(15px, 4.2vw, 20px);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(49, 53, 67, 0.18);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  position: relative;
+  z-index: 20; /* 保证按钮始终在最上层、可点击 */
+}
+
+.button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(49, 53, 67, 0.24);
+}
+
+.button:active {
+  transform: scale(0.97);
+}
+
+.button:focus-visible {
+  outline: 2px solid #313543;
+  outline-offset: 3px;
+}
+
+/* 柔和入场动画 */
+@keyframes heroIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes btnIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 尊重系统「减少动态效果」偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .heroImage,
+  .action {
+    animation: none;
+  }
+}
