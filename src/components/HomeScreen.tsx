@@ -17,8 +17,11 @@ interface HomeScreenProps {
 
 type AppItem = {
   id: string
-  imgSrc: string // 图标图片路径
+  imgSrc: string // 图标图片路径（PNG 未上传时用 emoji 兜底）
+  emoji: string // 兜底图标，来自 main 分支 APP 定义
   label: string
+  // APP 状态：与 main 的 apps 表一致；首页只展示 published / beta
+  status: 'published' | 'beta' | 'dev' | 'hidden'
   badge?: number
   dot?: boolean
   isNew?: boolean
@@ -43,28 +46,34 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
   const ziyuStatus = getParentStatus('ziyu', chapter, intimacyDad, intimacyMom)
 
   // ==========【APP分页分组】==========
-  // 第1页：带家里现在卡片；卡片固定只在第一页
+  // 数据来源：main 分支 src/app/phone/page.tsx 的 FIRST_PAGE_APPS(7) + SECOND_PAGE_APPS(10)
+  // 图标 PNG 路径统一预留在 public/images/apps/，未上传前用 emoji 兜底，不写死图片
   const pageApps: AppItem[][] = [
-    // 第1页
+    // 第1页：对应 FIRST_PAGE_APPS
     [
-      { id: 'chat', imgSrc: '/images/icons/icon-chat.png', label: '家庭群', badge: 2 },
-      { id: 'chat-dad', imgSrc: '/images/icons/icon-chat-dad.png', label: identity?.roleA_name || '爸爸', dot: true },
-      { id: 'chat-mom', imgSrc: '/images/icons/icon-chat-mom.png', label: identity?.roleB_name || '妈妈', dot: true },
-      { id: 'moments', imgSrc: '/images/icons/icon-moments.png', label: '朋友圈' },
-      { id: 'weibo', imgSrc: '/images/icons/icon-weibo.png', label: '微博' },
+      { id: 'app-store', imgSrc: '/images/apps/app-store.png', emoji: '🛒', label: '应用商店', status: 'published' },
+      { id: 'forum', imgSrc: '/images/apps/forum.png', emoji: '🏘️', label: '社区论坛', status: 'published' },
+      { id: 'mimicosmo', imgSrc: '/images/apps/mimicosmo.png', emoji: '📚', label: '米米课程表', status: 'published' },
+      { id: 'miniworkshop', imgSrc: '/images/apps/miniworkshop.png', emoji: '🛠️', label: '迷你小作坊', status: 'published' },
+      { id: 'pickup', imgSrc: '/images/apps/pickup.png', emoji: '🎭', label: '米米请就位', status: 'published' },
+      { id: 'gallery', imgSrc: '/images/apps/gallery.png', emoji: '🖼️', label: '米米相册', status: 'published' },
+      { id: 'lpmi', imgSrc: '/images/apps/lpmi.png', emoji: '🌽', label: 'LPMI测试', status: 'published' },
     ],
-    // 第2页
+    // 第2页：对应 SECOND_PAGE_APPS 前 5 个
     [
-      { id: 'family', imgSrc: '/images/icons/icon-family.png', label: '家里', isNew: true },
-      { id: 'pets', imgSrc: '/images/icons/icon-pets.png', label: '宠物', isNew: true },
-      { id: 'dressup', imgSrc: '/images/icons/icon-dressup.png', label: '换装', isNew: true },
-      { id: 'stories', imgSrc: '/images/icons/icon-stories.png', label: '故事' },
-      { id: 'album', imgSrc: '/images/icons/icon-album.png', label: '相册' },
+      { id: 'mixin', imgSrc: '/images/apps/mixin.png', emoji: '💬', label: '米信', status: 'dev' },
+      { id: 'weibo', imgSrc: '/images/apps/weibo.png', emoji: '📱', label: '微博', status: 'hidden' },
+      { id: 'home', imgSrc: '/images/apps/home.png', emoji: '🏠', label: '家里', status: 'dev' },
+      { id: 'pet', imgSrc: '/images/apps/pet.png', emoji: '🐾', label: '宠物', status: 'beta' },
+      { id: 'dressup', imgSrc: '/images/apps/dressup.png', emoji: '👗', label: '换装', status: 'dev' },
     ],
-    // 第3页
+    // 第3页：对应 SECOND_PAGE_APPS 后 5 个
     [
-      { id: 'voicemail', imgSrc: '/images/icons/icon-voicemail.png', label: '语音信箱' },
-      { id: 'memory', imgSrc: '/images/icons/icon-memory.png', label: '记忆本' },
+      { id: 'profile', imgSrc: '/images/apps/profile.png', emoji: '👤', label: '我的', status: 'published' },
+      { id: 'call', imgSrc: '/images/apps/call.png', emoji: '📞', label: '通话', status: 'beta' },
+      { id: 'browser', imgSrc: '/images/apps/browser.png', emoji: '🌐', label: '浏览器', status: 'published' },
+      { id: 'music', imgSrc: '/images/apps/music.png', emoji: '🎵', label: '音乐', status: 'hidden' },
+      { id: 'shopping', imgSrc: '/images/apps/shopping.png', emoji: '🛍️', label: '啪多多', status: 'published' },
     ]
   ]
   const totalPage = pageApps.length
@@ -84,10 +93,13 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
     wrap.scrollTo({ left: idx * wrap.clientWidth, behavior: 'smooth' })
   }
 
-  // 固定网格：3 页 × 5 格 = 15 个固定 APP 位置，格子大小不随 APP 数量收缩。
-  // 只有已下载且已解锁的 APP 才渲染图标；否则只保留空格占位，后续下载后自动填入。
-  const SLOTS_PER_PAGE = 5
-  const isAppVisible = (app: AppItem) => app.isInstalled !== false && app.isUnlocked !== false
+  // 固定网格：第 1 页 7 格，第 2/3 页各 5 格，格子大小固定、不随 APP 状态收缩。
+  // 状态规则与 main 一致：published / beta 才显示；dev / hidden 或未安装只保留空位。
+  const PAGE_SLOT_COUNTS = [7, 5, 5]
+  const isAppVisible = (app: AppItem) =>
+    (app.status === 'published' || app.status === 'beta') &&
+    app.isInstalled !== false &&
+    app.isUnlocked !== false
 
   return (
     <div className="home-screen">
@@ -114,7 +126,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
               <div className="home-banner" aria-hidden="true" />
 
               <div className="home-grid">
-                {Array.from({ length: SLOTS_PER_PAGE }).map((_, slotIndex) => {
+                {Array.from({ length: PAGE_SLOT_COUNTS[0] }).map((_, slotIndex) => {
                   const app = pageApps[0]?.[slotIndex]
                   // 未安装 / 未解锁 / 预留位：不渲染图标，只保留固定网格占位
                   if (!app || !isAppVisible(app)) {
@@ -134,10 +146,15 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
                     >
                       <div className="home-app-icon-wrap">
                         <div className={appIconShellClass}>
+                          <span className="home-app-emoji" aria-hidden="true">{app.emoji}</span>
                           <img
                             src={app.imgSrc}
                             alt={app.label}
                             className="home-app-img"
+                            onError={(event) => {
+                              // PNG 未上传时隐藏图片，露出 emoji 兜底
+                              event.currentTarget.style.display = 'none'
+                            }}
                           />
                         </div>
                         {app.badge && app.badge > 0 && (
@@ -187,7 +204,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
             {/* 第2页：纯 APP 固定网格 */}
             <div className="page">
               <div className="home-grid">
-                {Array.from({ length: SLOTS_PER_PAGE }).map((_, slotIndex) => {
+                {Array.from({ length: PAGE_SLOT_COUNTS[1] }).map((_, slotIndex) => {
                   const app = pageApps[1]?.[slotIndex]
                   if (!app || !isAppVisible(app)) {
                     return (
@@ -206,10 +223,15 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
                     >
                       <div className="home-app-icon-wrap">
                         <div className={appIconShellClass}>
+                          <span className="home-app-emoji" aria-hidden="true">{app.emoji}</span>
                           <img
                             src={app.imgSrc}
                             alt={app.label}
                             className="home-app-img"
+                            onError={(event) => {
+                              // PNG 未上传时隐藏图片，露出 emoji 兜底
+                              event.currentTarget.style.display = 'none'
+                            }}
                           />
                         </div>
                         {app.badge && app.badge > 0 && (
@@ -228,7 +250,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
             {/* 第3页：纯 APP 固定网格（后 3 格为预留位） */}
             <div className="page">
               <div className="home-grid">
-                {Array.from({ length: SLOTS_PER_PAGE }).map((_, slotIndex) => {
+                {Array.from({ length: PAGE_SLOT_COUNTS[2] }).map((_, slotIndex) => {
                   const app = pageApps[2]?.[slotIndex]
                   if (!app || !isAppVisible(app)) {
                     return (
@@ -247,10 +269,15 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
                     >
                       <div className="home-app-icon-wrap">
                         <div className={appIconShellClass}>
+                          <span className="home-app-emoji" aria-hidden="true">{app.emoji}</span>
                           <img
                             src={app.imgSrc}
                             alt={app.label}
                             className="home-app-img"
+                            onError={(event) => {
+                              // PNG 未上传时隐藏图片，露出 emoji 兜底
+                              event.currentTarget.style.display = 'none'
+                            }}
                           />
                         </div>
                         {app.badge && app.badge > 0 && (
@@ -500,6 +527,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           position: relative;
         }
         .home-app-icon-shell {
+          position: relative;
           width: 62px;
           height: 62px;
           border-radius: 20px;
@@ -510,7 +538,19 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           overflow: hidden;
           box-shadow: 0 4px 12px rgba(63, 52, 31, 0.07);
         }
+        /* PNG 未上传时的 emoji 兜底，图片加载成功后会盖住它 */
+        .home-app-emoji {
+          position: absolute;
+          inset: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 26px;
+          line-height: 1;
+        }
         .home-app-img {
+          position: absolute;
+          inset: 0;
           width: 100%;
           height: 100%;
           object-fit: cover;
