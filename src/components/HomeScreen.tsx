@@ -74,6 +74,8 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
       { id: 'browser', imgSrc: '/images/apps/browser.png', emoji: '🌐', label: '浏览器', status: 'published' },
       { id: 'music', imgSrc: '/images/apps/music.png', emoji: '🎵', label: '音乐', status: 'hidden' },
       { id: 'shopping', imgSrc: '/images/apps/shopping.png', emoji: '🛍️', label: '啪多多', status: 'published' },
+      // 不再使用底部 Dock，设置作为普通 APP 显示在第 3 页最后一格
+      { id: 'settings', imgSrc: '/images/apps/settings.png', emoji: '⚙️', label: '设置', status: 'published' },
     ]
   ]
   const totalPage = pageApps.length
@@ -95,7 +97,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
 
   // 固定网格：第 1 页 7 格，第 2/3 页各 5 格，格子大小固定、不随 APP 状态收缩。
   // 状态规则与 main 一致：published / beta 才显示；dev / hidden 或未安装只保留空位。
-  const PAGE_SLOT_COUNTS = [7, 5, 5]
+  const PAGE_SLOT_COUNTS = [7, 5, 6]
   const isAppVisible = (app: AppItem) =>
     (app.status === 'published' || app.status === 'beta') &&
     app.isInstalled !== false &&
