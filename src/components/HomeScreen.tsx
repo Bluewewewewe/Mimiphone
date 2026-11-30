@@ -6,157 +6,561 @@ import { Heart } from 'lucide-react'
 import { CHAPTER_UNLOCK } from '@/lib/prompts'
 import { useEffect, useState } from 'react'
 
+const appButtonClass = 'home-app-button'
+const appIconShellClass = 'home-app-icon-shell'
+const appLabelClass = 'home-app-label'
+const appBadgeClass = 'home-app-badge'
+
 interface HomeScreenProps {
   onOpenApp: (appId: string) => void
+}
+
+type AppItem = {
+  id: string
+  imgSrc: string // 图标图片路径
+  label: string
+  badge?: number
+  dot?: boolean
+  isNew?: boolean
 }
 
 export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
   const { identity, chapter, intimacyDad, intimacyMom } = useStore()
   const [time, setTime] = useState(new Date())
-  
+  const [currentPage, setCurrentPage] = useState(0)
+
   useEffect(() => {
     const t = setInterval(() => setTime(new Date()), 1000)
     return () => clearInterval(t)
   }, [])
 
   const totalIntimacy = intimacyDad + intimacyMom
-  const currentChapterConfig = CHAPTER_UNLOCK[chapter as keyof typeof CHAPTER_UNLOCK]
   const tianleiStatus = getParentStatus('tianlei', chapter, intimacyDad, intimacyMom)
   const ziyuStatus = getParentStatus('ziyu', chapter, intimacyDad, intimacyMom)
 
-  // 所有APP
-  const apps = [
-    { id: 'chat', icon: '💬', label: '家庭群', badge: 2 },
-    { id: 'chat-dad', icon: '👨', label: identity?.roleA_name || '爸爸', dot: true },
-    { id: 'chat-mom', icon: '👩', label: identity?.roleB_name || '妈妈', dot: true },
-    { id: 'moments', icon: '📸', label: '朋友圈' },
-    { id: 'weibo', icon: '🔥', label: '微博' },
-    { id: 'family', icon: '🏠', label: '家里', isNew: true },
-    { id: 'pets', icon: '🐾', label: '宠物', isNew: true },
-    { id: 'dressup', icon: '👗', label: '换装', isNew: true },
-    { id: 'stories', icon: '📖', label: '故事' },
-    { id: 'album', icon: '🎞️', label: '相册' },
-    { id: 'voicemail', icon: '🎙️', label: '语音信箱' },
-    { id: 'memory', icon: '📝', label: '记忆本' },
+  // ==========【APP分页分组】==========
+  // 第1页：带家里现在卡片；卡片固定只在第一页
+  const pageApps: AppItem[][] = [
+    // 第1页
+    [
+      { id: 'chat', imgSrc: '/images/icons/icon-chat.png', label: '家庭群', badge: 2 },
+      { id: 'chat-dad', imgSrc: '/images/icons/icon-chat-dad.png', label: identity?.roleA_name || '爸爸', dot: true },
+      { id: 'chat-mom', imgSrc: '/images/icons/icon-chat-mom.png', label: identity?.roleB_name || '妈妈', dot: true },
+      { id: 'moments', imgSrc: '/images/icons/icon-moments.png', label: '朋友圈' },
+      { id: 'weibo', imgSrc: '/images/icons/icon-weibo.png', label: '微博' },
+    ],
+    // 第2页
+    [
+      { id: 'family', imgSrc: '/images/icons/icon-family.png', label: '家里', isNew: true },
+      { id: 'pets', imgSrc: '/images/icons/icon-pets.png', label: '宠物', isNew: true },
+      { id: 'dressup', imgSrc: '/images/icons/icon-dressup.png', label: '换装', isNew: true },
+      { id: 'stories', imgSrc: '/images/icons/icon-stories.png', label: '故事' },
+      { id: 'album', imgSrc: '/images/icons/icon-album.png', label: '相册' },
+    ],
+    // 第3页
+    [
+      { id: 'voicemail', imgSrc: '/images/icons/icon-voicemail.png', label: '语音信箱' },
+      { id: 'memory', imgSrc: '/images/icons/icon-memory.png', label: '记忆本' },
+    ]
   ]
+  const totalPage = pageApps.length
 
-  // 底部Dock 4个
-  const dockApps = [
-    { id: 'chat', icon: '💬', label: '消息', badge: 2 },
-    { id: 'family', icon: '🏠', label: '家里' },
-    { id: 'pets', icon: '🐾', label: '宠物' },
-    { id: 'dressup', icon: '👗', label: '换装' },
-  ]
+  // 滚动同步页码
+  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const scrollLeft = e.currentTarget.scrollLeft
+    const pageW = e.currentTarget.clientWidth
+    const idx = Math.round(scrollLeft / pageW)
+    setCurrentPage(idx)
+  }
+
+  // 点击圆点跳转页面
+  const goPage = (idx: number) => {
+    const wrap = document.getElementById('page-scroll-wrap') as HTMLDivElement
+    if (!wrap) return
+    wrap.scrollTo({ left: idx * wrap.clientWidth, behavior: 'smooth' })
+  }
 
   return (
-    <div className="h-full flex flex-col relative">
-      {/* 壁纸层 */}
-      <div className="absolute inset-0 bg-gradient-to-b from-[#0a0a2e] via-[#0f0c29] to-[#1a0a2e]">
-        {/* 壁纸装饰 */}
-        <div className="absolute top-[15%] left-[20%] w-48 h-48 bg-violet-600/8 rounded-full blur-[60px]" />
-        <div className="absolute top-[40%] right-[10%] w-40 h-40 bg-pink-600/6 rounded-full blur-[50px]" />
-        <div className="absolute bottom-[30%] left-[10%] w-36 h-36 bg-indigo-600/6 rounded-full blur-[40px]" />
-      </div>
-      
-      <div className="relative z-10 flex-1 flex flex-col">
-        {/* 顶部时钟小组件 - 像iOS锁屏/桌面大时钟 */}
-        <div className="pt-4 pb-2 text-center">
-          <div className="text-[56px] font-extralight tracking-tight leading-none">
+    <div className="home-screen">
+      <div className="home-screen-content">
+        {/* 顶部时钟日期，原样保留 */}
+        <div className="home-clock">
+          <div className="home-clock-time">
             {time.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })}
           </div>
-          <div className="text-[13px] text-white/35 mt-1">
+          <div className="home-clock-date">
             {time.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}
           </div>
         </div>
 
-        {/* 爸妈状态小组件 - 像iOS桌面小组件 */}
-        <div className="mx-5 mb-3">
-          <button 
-            onClick={() => onOpenApp('family')}
-            className="w-full glass-card p-3 text-left active:scale-[0.98] transition-transform duration-150"
-          >
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] text-white/40 uppercase tracking-wider font-medium">家里现在</span>
-              <div className="flex items-center gap-1">
-                <Heart className="w-3 h-3 text-violet-400" />
-                <span className="text-[10px] text-violet-400">{totalIntimacy}</span>
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <div className="flex-1 flex items-center gap-2 p-1.5 rounded-lg bg-violet-500/[0.06]">
-                <span className="text-lg">{tianleiStatus.icon}</span>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-medium truncate">{identity?.roleA_name || '田雷'}</p>
-                  <p className="text-[9px] text-white/30 truncate">{tianleiStatus.activity}</p>
-                </div>
-              </div>
-              <div className="flex-1 flex items-center gap-2 p-1.5 rounded-lg bg-rose-500/[0.06]">
-                <span className="text-lg">{ziyuStatus.icon}</span>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-medium truncate">{identity?.roleB_name || '梓渝'}</p>
-                  <p className="text-[9px] text-white/30 truncate">{ziyuStatus.activity}</p>
-                </div>
-              </div>
-            </div>
-          </button>
-        </div>
+        {/* 横向滑动分页容器 */}
+        <div id="page-scroll-wrap" className="home-grid-section" onScroll={handleScroll}>
+          <div className="pages-container">
+            {/* 第1页：大图占位 + 黄色家里现在卡片 + APP */}
+            <div className="page">
+              {/* 【大图占位】第一页上方横向大图区域。
+                  后续替换为真实图片时，取消下面注释并放入 PNG：
+                  <img src="/images/home/home-banner.png" alt="首页大图" className="home-banner-img" />
+                  图片会按 object-fit: cover 铺满，圆角与占位框保持一致。 */}
+              <div className="home-banner" aria-hidden="true" />
 
-        {/* APP图标网格 */}
-        <div className="flex-1 px-5">
-          <div className="grid grid-cols-4 gap-y-4 gap-x-3">
-            {apps.map(app => (
-              <button
-                key={app.id}
-                onClick={() => onOpenApp(app.id)}
-                className="flex flex-col items-center gap-1 active:scale-90 transition-transform duration-100"
-              >
-                <div className="relative">
-                  <div className="w-14 h-14 rounded-[15px] bg-white/10 backdrop-blur-sm border border-white/[0.06] flex items-center justify-center shadow-lg shadow-black/20">
-                    <span className="text-[26px]">{app.icon}</span>
+              <div className="home-grid">
+                <button
+                  onClick={() => onOpenApp('family')}
+                  className="home-family-card"
+                >
+                  <div className="home-family-header">
+                    <span className="home-family-title">家里现在</span>
+                    <div className="home-family-intimacy">
+                      <Heart />
+                      <span>{totalIntimacy}</span>
+                    </div>
                   </div>
-                  {app.badge && app.badge > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-rose-500 rounded-full text-[10px] flex items-center justify-center text-white font-bold">
-                      {app.badge}
-                    </span>
-                  )}
-                  {app.dot && (
-                    <span className="absolute top-0.5 right-0.5 w-2 h-2 bg-emerald-400 rounded-full" />
-                  )}
-                  {app.isNew && (
-                    <span className="absolute -top-1 -right-1 w-4 h-4 bg-gradient-to-br from-pink-500 to-fuchsia-500 rounded-full text-[7px] flex items-center justify-center text-white font-bold">N</span>
-                  )}
-                </div>
-                <span className="text-[10px] text-white/60 max-w-[60px] truncate">{app.label}</span>
-              </button>
-            ))}
+                  <div className="home-family-statuses">
+                    <div className="home-family-status">
+                      <span className="home-family-emoji">{tianleiStatus.icon}</span>
+                      <div className="home-family-info">
+                        <p className="home-family-name">{identity?.roleA_name || '田雷'}</p>
+                        <p className="home-family-activity">{tianleiStatus.activity}</p>
+                      </div>
+                    </div>
+                    <div className="home-family-status">
+                      <span className="home-family-emoji">{ziyuStatus.icon}</span>
+                      <div className="home-family-info">
+                        <p className="home-family-name">{identity?.roleB_name || '梓渝'}</p>
+                        <p className="home-family-activity">{ziyuStatus.activity}</p>
+                      </div>
+                    </div>
+                  </div>
+                </button>
+
+                {pageApps[0].map(app => (
+                  <button
+                    key={app.id}
+                    onClick={() => onOpenApp(app.id)}
+                    className={appButtonClass}
+                  >
+                    <div className="home-app-icon-wrap">
+                      <div className={appIconShellClass}>
+                        <img
+                          src={app.imgSrc}
+                          alt={app.label}
+                          className="home-app-img"
+                        />
+                      </div>
+                      {app.badge && app.badge > 0 && (
+                        <span className={appBadgeClass}>{app.badge}</span>
+                      )}
+                      {app.dot && <span className="home-app-dot" />}
+                      {app.isNew && <span className="home-app-new">N</span>}
+                    </div>
+                    <span className={appLabelClass}>{app.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 第2页 */}
+            <div className="page">
+              <div className="home-grid">
+                {pageApps[1].map(app => (
+                  <button
+                    key={app.id}
+                    onClick={() => onOpenApp(app.id)}
+                    className={appButtonClass}
+                  >
+                    <div className="home-app-icon-wrap">
+                      <div className={appIconShellClass}>
+                        <img
+                          src={app.imgSrc}
+                          alt={app.label}
+                          className="home-app-img"
+                        />
+                      </div>
+                      {app.badge && app.badge > 0 && (
+                        <span className={appBadgeClass}>{app.badge}</span>
+                      )}
+                      {app.dot && <span className="home-app-dot" />}
+                      {app.isNew && <span className="home-app-new">N</span>}
+                    </div>
+                    <span className={appLabelClass}>{app.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 第3页 */}
+            <div className="page">
+              <div className="home-grid">
+                {pageApps[2].map(app => (
+                  <button
+                    key={app.id}
+                    onClick={() => onOpenApp(app.id)}
+                    className={appButtonClass}
+                  >
+                    <div className="home-app-icon-wrap">
+                      <div className={appIconShellClass}>
+                        <img
+                          src={app.imgSrc}
+                          alt={app.label}
+                          className="home-app-img"
+                        />
+                      </div>
+                      {app.badge && app.badge > 0 && (
+                        <span className={appBadgeClass}>{app.badge}</span>
+                      )}
+                      {app.dot && <span className="home-app-dot" />}
+                      {app.isNew && <span className="home-app-new">N</span>}
+                    </div>
+                    <span className={appLabelClass}>{app.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* 底部Dock - 毛玻璃背景 */}
-        <div className="mx-4 mb-2 rounded-[22px] bg-white/[0.08] backdrop-blur-2xl border border-white/[0.06]">
-          <div className="flex items-center justify-around py-2 px-2">
-            {dockApps.map(app => (
-              <button
-                key={app.id}
-                onClick={() => onOpenApp(app.id)}
-                className="flex flex-col items-center gap-0.5 active:scale-90 transition-transform duration-100"
-              >
-                <div className="relative">
-                  <div className="w-12 h-12 rounded-[13px] bg-white/10 border border-white/[0.06] flex items-center justify-center">
-                    <span className="text-[22px]">{app.icon}</span>
-                  </div>
-                  {app.badge && app.badge > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-0.5 bg-rose-500 rounded-full text-[9px] flex items-center justify-center text-white font-bold">
-                      {app.badge}
-                    </span>
-                  )}
-                </div>
-                <span className="text-[9px] text-white/50">{app.label}</span>
-              </button>
-            ))}
-          </div>
+        {/* 分页指示器，动态渲染圆点，同步当前页 */}
+        <div className="page-indicator">
+          {Array.from({ length: totalPage }).map((_, idx) => (
+            <span
+              key={idx}
+              className={`dot ${idx === currentPage ? 'active' : ''}`}
+              onClick={() => goPage(idx)}
+            />
+          ))}
         </div>
       </div>
+
+      <style jsx>{`
+        .home-screen {
+          container-type: inline-size;
+          height: 100%; /* 填满手机屏幕内容区，避免 100dvh 叠加状态栏后溢出 */
+          min-height: 0;
+          overflow-y: auto;
+          background: #f6f5e8; /* 奶油浅米底色 */
+          color: #29242d;
+          scrollbar-width: thin;
+          scrollbar-color: #d9deaa transparent;
+        }
+
+        .home-screen-content {
+          position: relative;
+          display: flex;
+          flex-direction: column;
+          min-height: 100%;
+          padding-bottom: 32px;
+        }
+
+        /* 时钟：大量留白，居中 */
+        .home-clock {
+          flex: 0 0 auto;
+          padding: 56px 16px 28px;
+          text-align: center;
+        }
+        .home-clock-time {
+          color: #211c25;
+          font-size: 72px;
+          font-weight: 200;
+          font-variant-numeric: tabular-nums;
+          letter-spacing: -0.06em;
+          line-height: 1;
+        }
+        .home-clock-date {
+          margin-top: 12px;
+          color: #55524c;
+          font-size: 14px;
+          font-weight: 400;
+        }
+
+        /* ===== 横向分页滑动 ===== */
+        .home-grid-section {
+          flex: 0 0 auto;
+          width: 100%;
+          margin-top: auto; /* 内容整体靠近底部，留出上方呼吸空间 */
+          overflow-x: auto;
+          scroll-snap-type: x mandatory;
+          scrollbar-width: none;
+        }
+        .home-grid-section::-webkit-scrollbar {
+          display: none;
+        }
+        .pages-container {
+          display: flex;
+          align-items: stretch;
+        }
+        .page {
+          flex: 0 0 100%;
+          display: flex;
+          flex-direction: column;
+          justify-content: flex-end; /* 各页 APP 网格底部对齐 */
+          gap: 18px;
+          /* 左右留白放在 page 内部：每页仍是满屏宽度，滑动时不会露出相邻页 */
+          padding: 0 20px;
+          box-sizing: border-box;
+          scroll-snap-align: start;
+        }
+        /* =========================== */
+
+        /* 【大图占位】第一页横向大图，后续替换为 PNG 图片 */
+        .home-banner {
+          width: 100%;
+          max-width: 480px;
+          margin: 0 auto;
+          aspect-ratio: 2.6 / 1;
+          border-radius: 26px;
+          background: rgba(255, 255, 255, 0.5);
+          border: 1px dashed rgba(41, 36, 45, 0.1);
+          overflow: hidden;
+        }
+        .home-banner-img {
+          display: block;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+
+        .home-grid {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          grid-auto-flow: dense;
+          grid-auto-rows: 90px;
+          gap: 16px 10px;
+          width: 100%;
+          max-width: 480px;
+          margin: 0 auto;
+        }
+
+        /* 黄色双人卡片：占 2 列 2 行，位置与逻辑不变 */
+        .home-family-card {
+          grid-column: 3 / span 2;
+          grid-row: span 2;
+          display: flex;
+          flex-direction: column;
+          width: 100%;
+          height: 100%;
+          padding: 14px;
+          border: 0;
+          border-radius: 28px;
+          background: #dce665;
+          box-shadow: 0 6px 16px rgba(88, 91, 33, 0.12);
+          color: #29242d;
+          font: inherit;
+          text-align: left;
+          cursor: pointer;
+          transition: transform 150ms ease;
+        }
+        .home-family-card:active {
+          transform: scale(0.98);
+        }
+        .home-family-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          margin-bottom: 12px;
+        }
+        .home-family-title {
+          color: #5c5d2d;
+          font-size: 10px;
+          font-weight: 600;
+          letter-spacing: 0.14em;
+          text-transform: uppercase;
+        }
+        .home-family-intimacy {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          color: #6d4b20;
+          font-size: 10px;
+          font-weight: 600;
+        }
+        .home-family-intimacy :global(svg) {
+          width: 12px;
+          height: 12px;
+        }
+        .home-family-statuses {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
+          flex: 1;
+        }
+        .home-family-status {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          padding: 8px;
+          border-radius: 20px;
+          background: rgba(255, 253, 247, 0.28);
+          text-align: center;
+        }
+        .home-family-emoji {
+          margin-bottom: 4px;
+          font-size: 28px;
+          line-height: 1;
+        }
+        .home-family-name {
+          font-size: 10px;
+          font-weight: 600;
+        }
+        .home-family-activity {
+          margin-top: 2px;
+          color: #66653d;
+          font-size: 8px;
+        }
+
+        /* APP 图标：白色圆角外壳，内部保留 imgSrc 图片位 */
+        .home-app-button {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 6px;
+          padding: 0;
+          border: 0;
+          background: transparent;
+          color: #29242d;
+          cursor: pointer;
+          transition: transform 150ms ease;
+        }
+        .home-app-button:active {
+          transform: scale(0.9);
+        }
+        .home-app-icon-wrap {
+          position: relative;
+        }
+        .home-app-icon-shell {
+          width: 62px;
+          height: 62px;
+          border-radius: 20px;
+          background: #fff;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          overflow: hidden;
+          box-shadow: 0 4px 12px rgba(63, 52, 31, 0.07);
+        }
+        .home-app-img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+        .home-app-label {
+          max-width: 76px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          font-size: 11px;
+          color: #55524c;
+          text-align: center;
+        }
+
+        /* 角标、红点、new 标记 */
+        .home-app-badge {
+          position: absolute;
+          top: -4px;
+          right: -4px;
+          min-width: 18px;
+          height: 18px;
+          padding: 0 4px;
+          border-radius: 999px;
+          background: #f2a94b;
+          color: #fff;
+          font-size: 10px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .home-app-dot {
+          position: absolute;
+          top: 3px;
+          right: 3px;
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          background: #9ead35;
+          border: 1px solid #fff;
+        }
+        .home-app-new {
+          position: absolute;
+          top: -4px;
+          right: -4px;
+          width: 16px;
+          height: 16px;
+          border-radius: 50%;
+          background: #dce665;
+          color: #29242d;
+          font-size: 7px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        /* 分页小圆点：当前页为橄榄绿长条，对齐参考图 */
+        .page-indicator {
+          display: flex;
+          gap: 6px;
+          justify-content: center;
+          margin-top: 22px;
+        }
+        .dot {
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          background: #dedbc4;
+          cursor: pointer;
+          transition: width 200ms ease, background 200ms ease;
+        }
+        .dot.active {
+          width: 24px;
+          border-radius: 4px;
+          background: #b9c33c;
+        }
+
+        /* 响应式适配 */
+        @container (min-width: 380px) {
+          .home-clock-time {
+            font-size: 80px;
+          }
+          .home-app-icon-shell {
+            width: 64px;
+            height: 64px;
+          }
+        }
+        @container (max-width: 320px) {
+          .home-clock {
+            padding-top: 40px;
+          }
+          .home-clock-time {
+            font-size: 56px;
+          }
+          .home-app-icon-shell {
+            width: 52px;
+            height: 52px;
+          }
+        }
+        @media (max-height: 720px) {
+          .home-clock {
+            padding: 32px 16px 20px;
+          }
+          .home-clock-time {
+            font-size: 56px;
+          }
+          .home-grid {
+            grid-auto-rows: 78px;
+          }
+          .home-app-icon-shell {
+            width: 50px;
+            height: 50px;
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .home-family-card,
+          .home-app-button,
+          .dot {
+            transition: none;
+          }
+        }
+      `}</style>
     </div>
   )
 }
