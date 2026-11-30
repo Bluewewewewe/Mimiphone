@@ -622,6 +622,9 @@ export async function POST(request: NextRequest) {
         signup_channel: byEmail ? "email" : "invite",
         // 邮箱注册的人也要等审核通过、点了激活链接才算验证过邮箱
         email_verified: false,
+        // 新注册的人一个码都还没有。这一列的默认值是 10，
+        // 不显式写 0 的话，createDefaultInviteCodes 会以为已经发过了，永远不发。
+        invite_quota: 0,
       };
 
       let inserted: Record<string, unknown> | null = null;
@@ -636,6 +639,7 @@ export async function POST(request: NextRequest) {
       if (insertError && /column|does not exist/i.test(insertError.message || "")) {
         delete insertPayload.signup_channel;
         delete insertPayload.email_verified;
+        delete insertPayload.invite_quota;
         const r = await supabase.from("users").insert(insertPayload).select().single();
         inserted = r.data as Record<string, unknown> | null;
         insertError = r.error;
