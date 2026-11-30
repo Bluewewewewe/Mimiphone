@@ -303,12 +303,12 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
         /* 时钟：大量留白，居中 */
         .home-clock {
           flex: 0 0 auto;
-          padding: 48px 16px 24px;
+          padding: 40px 16px 20px;
           text-align: center;
         }
         .home-clock-time {
           color: #211c25;
-          font-size: 72px;
+          font-size: 68px;
           font-weight: 200;
           font-variant-numeric: tabular-nums;
           letter-spacing: -0.06em;
@@ -341,12 +341,16 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           flex: 0 0 100%;
           display: flex;
           flex-direction: column;
-          justify-content: flex-end; /* 各页 APP 网格底部对齐 */
-          gap: 16px;
+          justify-content: flex-start; /* 第 2、3 页从顶部开始排 */
+          gap: 20px;
           /* 左右留白放在 page 内部：每页仍是满屏宽度，滑动时不会露出相邻页 */
           padding: 0 20px;
           box-sizing: border-box;
           scroll-snap-align: start;
+        }
+        /* 第一页内容较多，整体靠近底部，给上方留出呼吸空间 */
+        .page:first-child {
+          justify-content: flex-end;
         }
         /* =========================== */
 
@@ -355,7 +359,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           width: 100%;
           max-width: 480px;
           margin: 0 auto;
-          aspect-ratio: 3 / 1;
+          aspect-ratio: 3.2 / 1;
           border-radius: 26px;
           background: rgba(255, 255, 255, 0.5);
           border: 1px dashed rgba(41, 36, 45, 0.1);
@@ -392,7 +396,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           width: 100%;
           max-width: 480px;
           margin: 0 auto;
-          padding: 16px;
+          padding: 18px;
           border: 0;
           border-radius: 28px;
           background: #dce665;
@@ -410,7 +414,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          margin-bottom: 12px;
+          margin-bottom: 14px;
         }
         .home-family-title {
           color: #5c5d2d;
@@ -442,25 +446,26 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          padding: 10px;
+          padding: 12px;
           border-radius: 18px;
           background: rgba(255, 253, 247, 0.28);
           text-align: center;
         }
         .home-family-name {
-          font-size: 11px;
+          font-size: 12px;
           font-weight: 600;
         }
         .home-family-activity {
-          margin-top: 2px;
+          margin-top: 4px;
           color: #66653d;
-          font-size: 9px;
+          font-size: 10px;
+          line-height: 1.4;
         }
 
         /* 【双人卡片小人占位】文字下方预留的图片区域，替换时放入 couple.png */
         .home-family-couple {
           width: 100%;
-          height: clamp(80px, 21vw, 100px);
+          height: clamp(72px, 19vw, 92px);
           margin-top: 12px;
           border-radius: 18px;
           background: rgba(255, 253, 247, 0.28);
