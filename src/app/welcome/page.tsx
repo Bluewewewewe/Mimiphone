@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import styles from './welcome.module.css'
 
 // 移动端安全区适配说明：
@@ -33,16 +32,10 @@ export default function WelcomePage() {
 
         {/* 页面唯一交互按钮 */}
         <div className={styles.action}>
-          {/*
-           * 跳转逻辑：目标为登录页 /login。
-           * 方案 A（默认实现，可返回欢迎页）：使用 <Link> 默认 push 导航，
-           *        会在浏览器历史中新增一条记录，登录页点「返回」可回到欢迎页。
-           * 方案 B（不可返回）：把 <Link> 换成 useRouter().replace('/login')，
-           *        或用 <Link replace href="/login">，历史记录被替换，返回将跳过欢迎页。
-           */}
-          <Link href="/login" className={styles.button}>
+          {/* 普通链接直接请求 /login，避免云端鉴权影响客户端路由跳转。 */}
+          <a href="/login" className={styles.button}>
             进入米米宇宙
-          </Link>
+          </a>
         </div>
       </div>
     </main>
