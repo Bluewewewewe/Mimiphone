@@ -20,17 +20,14 @@ export default function PhonePage() {
   }
 
   return (
-    /*
     <div className="phone-page">
-      {/* 背景氛围光 - 桌面端 */}
-      <div className="hidden md:block absolute top-1/4 left-1/4 w-96 h-96 bg-purple-600/5 rounded-full blur-[100px] pointer-events-none" />
-      <div className="hidden md:block absolute bottom-1/4 right-1/4 w-96 h-96 bg-indigo-600/5 rounded-full blur-[100px] pointer-events-none" />
-
-      {/* 手机外框 */}
+      {/* 手机外框：phone-frame / phone-screen 的圆角、阴影等视觉样式
+          已由 globals.css 里的全局覆盖块归零；JSX 结构保留以维持布局层级
+          （PhoneScreen、StatusBar、home-indicator 仍需挂在 DOM 上）。
+          如果以后想彻底移除外框 DOM，可同步清理 globals.css 的覆盖块。 */}
       <div className="phone-frame">
         {/* Dynamic Island */}
         <div className="dynamic-island" />
-
         {/* 手机内屏 */}
         <div className="phone-screen">
           <StatusBar />
@@ -42,7 +39,7 @@ export default function PhonePage() {
           </div>
         </div>
       </div>
-      */
+
       <IntimacyPanel />
     </div>
   )
