@@ -413,6 +413,59 @@ html, body {
   }
 }
 
+/* ========== 全局覆盖：去掉手机外框（桌面+移动端） ==========
+   原始手机外框样式在上方 L316-414，全部保留未删。
+   恢复时删除此块即可。
+   效果：phone-frame / phone-screen 的圆角、阴影、内边距全部归零；
+         内容直接全屏铺满；Dynamic Island 和底部横条隐藏。
+   适用于：桌面端（≥768px）+ 移动端（≤768px） 全部覆盖 */
+.phone-container {
+  max-width: none !important;
+  width: 100vw !important;
+  margin: 0 !important;
+  min-height: 100vh !important;
+}
+
+.phone-page {
+  background: transparent !important;
+  align-items: stretch !important;
+  justify-content: stretch !important;
+  height: 100vh !important;
+  min-height: 100vh !important;
+  min-height: 100dvh !important;
+}
+
+.phone-frame {
+  border-radius: 0 !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  flex-shrink: 0;
+}
+
+.phone-frame::before {
+  display: none !important;
+}
+
+.phone-screen {
+  border-radius: 0 !important;
+  background: transparent !important;
+  overflow: auto !important; /* 内容多时允许滚动 */
+  height: 100vh !important;
+  height: 100dvh !important;
+}
+
+.dynamic-island {
+  display: none !important;
+}
+
+.home-indicator {
+  display: none !important;
+}
+
 /* 选中指示器 */
 .nav-indicator {
   width: 4px;
