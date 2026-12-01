@@ -118,7 +118,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
         {/* 横向滑动分页容器 */}
         <div id="page-scroll-wrap" className="home-grid-section" onScroll={handleScroll}>
           <div className="pages-container">
-            {/* 第1页：保留下移后的绿色双人卡片，APP 固定网格不变 */}
+            {/* 第1页：白色大图仅保留原占位并隐藏，绿色双人卡片下移，APP 固定网格不变 */}
             <div className="page">
               <button
                 className="home-family-card"
@@ -155,6 +155,17 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
                   />
                 </div>
               </button>
+
+              <div className="home-banner">
+                {/* 大图占位：上传 home-banner.png 到 public/images/home/ 后会自动铺满。
+                    文件缺失时占位框保持可见；图片加载成功后自动覆盖。 */}
+                <img
+                  src="/images/home/home-banner.png"
+                  alt="首页大图"
+                  className="home-banner-img"
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+                />
+              </div>
 
               <div className="home-grid">
                 {Array.from({ length: PAGE_SLOT_COUNTS[0] }).map((_, slotIndex) => {
@@ -386,6 +397,11 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
         /* 第一页内容较多，整体靠近底部，给上方留出呼吸空间 */
         .page:first-child {
           justify-content: flex-end;
+        }
+        /* 第一页白色框隐藏但保留原高度，避免删除后底部布局塌陷 */
+        .page:first-child .home-banner {
+          order: 1;
+          visibility: hidden;
         }
         /* 第一页绿色卡片保持下移，APP 位置不变 */
         .page:first-child .home-family-card {
