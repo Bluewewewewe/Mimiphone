@@ -2,14 +2,26 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import Image from 'next/image'
 import { useStore } from '@/store/useStore'
-import { Heart, Sparkles, Users, Lock } from 'lucide-react'
-import PhoneLayout from '@/components/PhoneLayout'
+import styles from './login.module.css'
 
-export default function HomePage() {
+/**
+ * 登录页（/login）
+ *
+ * 说明：
+ * - 本次只调整「页面 UI」为新版设计稿（浅米白底 + 嫩黄绿卡片 + 账号/密码输入框），
+ *   身份设置（爸爸/妈妈/你的称呼、家庭模式）等原有逻辑与组件全部原样保留。
+ * - 点击「登录」后继续走原有流程：弹出身份设置 → 保存到 store → 跳转 /phone。
+ * - 顶部头像素材：public/images/login_avatar.png（透明底 PNG）。
+ */
+export default function LoginPage() {
   const router = useRouter()
   const { hasCompletedSetup, identity } = useStore()
-  const [showSetup, setShowSetup] = useState(!hasCompletedSetup)
+  // 身份设置弹窗不再默认弹出，改为点击「登录」后出现，保证先看到登录页 UI
+  const [showSetup, setShowSetup] = useState(false)
+  const [account, setAccount] = useState('')
+  const [password, setPassword] = useState('')
 
   if (hasCompletedSetup && identity) {
     router.push('/phone')
@@ -17,59 +29,88 @@ export default function HomePage() {
   }
 
   return (
-    <PhoneLayout>
-      <div className="flex flex-col h-full px-6 py-4 overflow-y-auto">
-        <div className="text-center mb-6 mt-4 animate-fadeIn">
-          <div className="w-20 h-20 mx-auto mb-3 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center shadow-lg">
-            <Heart className="w-10 h-10 text-white" />
+    <main className={styles.page}>
+      <div className={styles.shell}>
+        {/* 顶部头像层：三个头像 + Hi 气泡的透明 PNG，底部被卡片盖住形成层叠效果 */}
+        <div className={styles.avatarBand} aria-hidden="true">
+          <div className={styles.avatarLayer}>
+            <Image
+              src="/images/login_avatar.png"
+              alt=""
+              fill
+              priority
+              sizes="(max-width: 460px) 100vw, 460px"
+              className={styles.avatarImg}
+              onError={(event) => {
+                // 素材缺失时隐藏，避免出现破图图标影响布局
+                event.currentTarget.style.visibility = 'hidden'
+              }}
+            />
           </div>
-          <h1 className="text-2xl font-bold mb-1 bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">
-            AI小手机
-          </h1>
-          <p className="text-white/40 text-xs">CP女儿模拟器</p>
         </div>
 
-        <div className="glass-card p-5 mb-5 animate-fadeIn" style={{ animationDelay: '0.1s' }}>
-          <h2 className="text-base font-medium mb-3 flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-purple-400" />
-            特色玩法
-          </h2>
-          <ul className="space-y-2 text-xs text-white/50">
-            <li className="flex items-start gap-2">
-              <Users className="w-3.5 h-3.5 text-pink-400 mt-0.5 flex-shrink-0" />
-              <span>跟爸爸、妈妈一起组建温暖的家</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <Heart className="w-3.5 h-3.5 text-purple-400 mt-0.5 flex-shrink-0" />
-              <span>通过聊天提升亲密度，解锁更多故事</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <Lock className="w-3.5 h-3.5 text-blue-400 mt-0.5 flex-shrink-0" />
-              <span>从地下秘密到官宣公开，体验完整叙事</span>
-            </li>
-          </ul>
-        </div>
+        {/* 嫩黄绿色表单卡片：超大顶部圆角 */}
+        <section className={styles.card}>
+          <h1 className={styles.title}>米米宇宙</h1>
+          <p className={styles.subtitle}>独属于甜玉米的宇宙</p>
 
-        <div className="animate-fadeIn" style={{ animationDelay: '0.2s' }}>
+          <div className={styles.form}>
+            <input
+              className={styles.input}
+              type="text"
+              value={account}
+              onChange={(event) => setAccount(event.target.value)}
+              placeholder="账号："
+              aria-label="账号"
+              autoComplete="username"
+            />
+            <input
+              className={styles.input}
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="密码："
+              aria-label="密码"
+              autoComplete="current-password"
+            />
+          </div>
+
+          {/* 忘记密码 / 注册：保持 a 标签与 href="#" */}
+          <div className={styles.links}>
+            <a className={styles.link} href="#">
+              忘记密码 ▶
+            </a>
+            <a className={styles.link} href="#">
+              注册 ▶
+            </a>
+          </div>
+
+          {/* 弹性留白：将登录按钮推到卡片底部 */}
+          <div className={styles.spacer} />
+
           <button
+            className={styles.loginButton}
+            type="button"
             onClick={() => setShowSetup(true)}
-            className="w-full py-3 text-base rounded-2xl bg-gradient-to-r from-purple-500 to-pink-500 text-white font-medium active:scale-[0.97] transition-transform"
           >
-            开始设置我的家 👨‍👩‍👧
+            登录
           </button>
-        </div>
-
-        {showSetup && (
-          <IdentitySetup onComplete={() => {
-            setShowSetup(false)
-            router.push('/phone')
-          }} />
-        )}
+        </section>
       </div>
-    </PhoneLayout>
+
+      {showSetup && (
+        <IdentitySetup onComplete={() => {
+          setShowSetup(false)
+          router.push('/phone')
+        }} />
+      )}
+    </main>
   )
 }
 
+/**
+ * 身份设置（原有逻辑与 UI 均未改动，只随页面一起挪到本文件）
+ */
 function IdentitySetup({ onComplete }: { onComplete: () => void }) {
   const { setIdentity, setHasCompletedSetup } = useStore()
   const [step, setStep] = useState(1)
