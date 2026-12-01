@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import { useStore } from '@/store/useStore'
@@ -12,7 +12,7 @@ import styles from './login.module.css'
  * 说明：
  * - 本次只调整「页面 UI」为新版设计稿（浅米白底 + 嫩黄绿卡片 + 账号/密码输入框），
  *   身份设置（爸爸/妈妈/你的称呼、家庭模式）等原有逻辑与组件全部原样保留。
- * - 点击「登录」后继续走原有流程：弹出身份设置 → 保存到 store → 跳转 /phone。
+ * - 首次登录：弹出身份设置 → 保存到 store → 跳转 /phone；已完成设置则直接跳转。
  * - 顶部头像素材：public/images/login_avatar.png（透明底 PNG）。
  */
 export default function LoginPage() {
@@ -23,15 +23,13 @@ export default function LoginPage() {
   const [account, setAccount] = useState('')
   const [password, setPassword] = useState('')
 
-  // 已完成身份设置的用户直接进入手机主页（在 effect 里跳转，避免渲染期改路由）
-  useEffect(() => {
+  // 始终展示登录页；已完成身份设置的用户点击登录后直接进入主页。
+  const handleLogin = () => {
     if (hasCompletedSetup && identity) {
-      router.replace('/phone')
+      router.push('/phone')
+      return
     }
-  }, [hasCompletedSetup, identity, router])
-
-  if (hasCompletedSetup && identity) {
-    return null
+    setShowSetup(true)
   }
 
   return (
@@ -97,7 +95,7 @@ export default function LoginPage() {
           <button
             className={styles.loginButton}
             type="button"
-            onClick={() => setShowSetup(true)}
+            onClick={handleLogin}
           >
             登录
           </button>
