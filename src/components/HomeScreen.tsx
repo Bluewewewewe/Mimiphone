@@ -118,7 +118,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
         {/* 横向滑动分页容器 */}
         <div id="page-scroll-wrap" className="home-grid-section" onScroll={handleScroll}>
           <div className="pages-container">
-            {/* 第1页：顶部时钟下方 → 绿色双人卡片 → 白色大图 → APP 固定网格 */}
+            {/* 第1页：白色大图仅保留原占位并隐藏，绿色双人卡片下移，APP 固定网格不变 */}
             <div className="page">
               <button
                 className="home-family-card"
@@ -397,6 +397,18 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
         /* 第一页内容较多，整体靠近底部，给上方留出呼吸空间 */
         .page:first-child {
           justify-content: flex-end;
+        }
+        /* 第一页白色框隐藏但保留原高度，避免删除后底部布局塌陷 */
+        .page:first-child .home-banner {
+          order: 1;
+          visibility: hidden;
+        }
+        /* 第一页绿色卡片保持下移，APP 位置不变 */
+        .page:first-child .home-family-card {
+          order: 2;
+        }
+        .page:first-child .home-grid {
+          order: 3;
         }
         /* =========================== */
 
