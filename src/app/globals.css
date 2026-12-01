@@ -63,7 +63,7 @@
 
 html, body {
   font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
-  background: var(--bg-primary);
+  background: #f6f5e8;
   color: var(--text-primary);
   min-height: 100vh;
   overflow-x: hidden;
