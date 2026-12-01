@@ -22,29 +22,41 @@ export default function StatusBar() {
 
   useEffect(() => {
     let mounted = true
+    // 用本地最小接口描述 Battery API，避免依赖 lib.dom 里可能缺失的全局类型
+    type BatteryLike = {
+      level: number
+      charging: boolean
+      addEventListener: (type: string, cb: () => void) => void
+      removeEventListener: (type: string, cb: () => void) => void
+    }
+    let manager: BatteryLike | null = null
+    let onLevel: (() => void) | null = null
+    let onCharge: (() => void) | null = null
 
-    const nav = navigator as Navigator & { getBattery?: () => Promise<BatteryManager> }
+    const nav = navigator as Navigator & { getBattery?: () => Promise<BatteryLike> }
     if (nav.getBattery) {
-      let manager: BatteryManager | null = null
       nav.getBattery()
         .then((m) => {
           if (!mounted) return
           manager = m
           setBatteryLevel(Math.round(m.level * 100))
           setIsCharging(m.charging)
-          const onLevel = () => mounted && setBatteryLevel(Math.round(m.level * 100))
-          const onCharge = () => mounted && setIsCharging(m.charging)
+          onLevel = () => mounted && setBatteryLevel(Math.round(m.level * 100))
+          onCharge = () => mounted && setIsCharging(m.charging)
           m.addEventListener('levelchange', onLevel)
           m.addEventListener('chargingchange', onCharge)
-          return () => {
-            manager?.removeEventListener('levelchange', onLevel)
-            manager?.removeEventListener('chargingchange', onCharge)
-          }
         })
         .catch(() => { /* 静默失败，保持 null */ })
     }
 
-    return () => { mounted = false }
+    // 统一在 effect 清理时移除监听，避免泄漏
+    return () => {
+      mounted = false
+      if (manager && onLevel && onCharge) {
+        manager.removeEventListener('levelchange', onLevel)
+        manager.removeEventListener('chargingchange', onCharge)
+      }
+    }
   }, [])
 
   // 首页有 HomeScreen 的 home-clock 大字时间，顶部 StatusBar 隐藏避免双重显示

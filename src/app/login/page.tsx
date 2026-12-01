@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import { useStore } from '@/store/useStore'
@@ -23,8 +23,14 @@ export default function LoginPage() {
   const [account, setAccount] = useState('')
   const [password, setPassword] = useState('')
 
+  // 已完成身份设置的用户直接进入手机主页（在 effect 里跳转，避免渲染期改路由）
+  useEffect(() => {
+    if (hasCompletedSetup && identity) {
+      router.replace('/phone')
+    }
+  }, [hasCompletedSetup, identity, router])
+
   if (hasCompletedSetup && identity) {
-    router.push('/phone')
     return null
   }
 
