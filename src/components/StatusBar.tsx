@@ -7,8 +7,7 @@ import { useEffect, useState } from 'react'
 export default function StatusBar() {
   const { currentApp } = useStore()
 
-  // 首页有 HomeScreen 的 home-clock 大字时间，顶部 StatusBar 隐藏避免双重显示
-  if (!currentApp || currentApp === 'home') return null
+  // ⚠️ 所有 hooks 必须写在任何条件 return 之前（React Hooks 规则）
 
   // 跟随系统时间（每秒刷新）
   const [time, setTime] = useState(() => new Date())
@@ -17,22 +16,16 @@ export default function StatusBar() {
     return () => clearInterval(t)
   }, [])
 
-  const timeString = time.toLocaleTimeString('zh-CN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false
-  })
-
   // 电量：从系统 Battery API 读取，不支持时降级隐藏百分比
   const [batteryLevel, setBatteryLevel] = useState<number | null>(null)
   const [isCharging, setIsCharging] = useState(false)
 
   useEffect(() => {
-    let manager: BatteryManager | null = null
     let mounted = true
 
     const nav = navigator as Navigator & { getBattery?: () => Promise<BatteryManager> }
     if (nav.getBattery) {
+      let manager: BatteryManager | null = null
       nav.getBattery()
         .then((m) => {
           if (!mounted) return
@@ -53,6 +46,16 @@ export default function StatusBar() {
 
     return () => { mounted = false }
   }, [])
+
+  // 首页有 HomeScreen 的 home-clock 大字时间，顶部 StatusBar 隐藏避免双重显示
+  // （条件 return 必须在所有 hooks 之后）
+  if (!currentApp || currentApp === 'home') return null
+
+  const timeString = time.toLocaleTimeString('zh-CN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  })
 
   return (
     <div className="status-bar-mimi">
