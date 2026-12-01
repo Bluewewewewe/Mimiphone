@@ -118,7 +118,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
         {/* 横向滑动分页容器 */}
         <div id="page-scroll-wrap" className="home-grid-section" onScroll={handleScroll}>
           <div className="pages-container">
-            {/* 第1页：顶部时钟下方 → 绿色双人卡片 → 白色大图 → APP 固定网格 */}
+            {/* 第1页：顶部时钟下方 → 绿色双人卡片 → APP 固定网格 */}
             <div className="page">
               <button
                 className="home-family-card"
@@ -144,28 +144,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
                   </div>
                 </div>
 
-                {/* 双人卡片小人占位：上传 couple.png 到 public/images/home/ 后会自动铺满。
-                    文字在上，图片在下，不会挡住标题和姓名；文件缺失时占位框保持可见。 */}
-                <div className="home-family-couple">
-                  <img
-                    src="/images/home/couple.png"
-                    alt=""
-                    className="home-family-couple-img"
-                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
-                  />
-                </div>
               </button>
-
-              <div className="home-banner">
-                {/* 大图占位：上传 home-banner.png 到 public/images/home/ 后会自动铺满。
-                    文件缺失时占位框保持可见；图片加载成功后自动覆盖。 */}
-                <img
-                  src="/images/home/home-banner.png"
-                  alt="首页大图"
-                  className="home-banner-img"
-                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
-                />
-              </div>
 
               <div className="home-grid">
                 {Array.from({ length: PAGE_SLOT_COUNTS[0] }).map((_, slotIndex) => {
@@ -506,24 +485,6 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           color: #66653d;
           font-size: 10px;
           line-height: 1.4;
-        }
-
-        /* 【双人卡片小人占位】文字下方预留的图片区域，替换时放入 couple.png */
-        .home-family-couple {
-          width: 100%;
-          height: clamp(72px, 19vw, 92px);
-          margin-top: 12px;
-          border-radius: 18px;
-          background: rgba(255, 253, 247, 0.28);
-          border: 1px dashed rgba(92, 93, 45, 0.16);
-          overflow: hidden;
-        }
-        .home-family-couple-img {
-          display: block;
-          width: 100%;
-          height: 100%;
-          object-fit: contain;
-          object-position: bottom center;
         }
 
         /* APP 图标：白色圆角外壳，内部保留 imgSrc 图片位 */
