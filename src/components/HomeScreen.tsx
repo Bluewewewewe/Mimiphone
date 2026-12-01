@@ -59,24 +59,22 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
       { id: 'gallery', imgSrc: '/images/apps/gallery.png', emoji: '🖼️', label: '米米相册', status: 'published' },
       { id: 'lpmi', imgSrc: '/images/apps/lpmi.png', emoji: '🌽', label: 'LPMI测试', status: 'published' },
     ],
-    // 第2页：对应 SECOND_PAGE_APPS 前 5 个
+    // 第2页：原第2页（5 个）+ 原第3页（6 个）= 合并后 11 个
     [
       { id: 'mixin', imgSrc: '/images/apps/mixin.png', emoji: '💬', label: '米信', status: 'dev' },
       { id: 'weibo', imgSrc: '/images/apps/weibo.png', emoji: '📱', label: '微博', status: 'hidden' },
       { id: 'home', imgSrc: '/images/apps/home.png', emoji: '🏠', label: '家里', status: 'dev' },
       { id: 'pet', imgSrc: '/images/apps/pet.png', emoji: '🐾', label: '宠物', status: 'beta' },
       { id: 'dressup', imgSrc: '/images/apps/dressup.png', emoji: '👗', label: '换装', status: 'dev' },
-    ],
-    // 第3页：对应 SECOND_PAGE_APPS 后 5 个
-    [
       { id: 'profile', imgSrc: '/images/apps/profile.png', emoji: '👤', label: '我的', status: 'published' },
       { id: 'call', imgSrc: '/images/apps/call.png', emoji: '📞', label: '通话', status: 'beta' },
       { id: 'browser', imgSrc: '/images/apps/browser.png', emoji: '🌐', label: '浏览器', status: 'published' },
       { id: 'music', imgSrc: '/images/apps/music.png', emoji: '🎵', label: '音乐', status: 'hidden' },
       { id: 'shopping', imgSrc: '/images/apps/shopping.png', emoji: '🛍️', label: '啪多多', status: 'published' },
-      // 不再使用底部 Dock，设置作为普通 APP 显示在第 3 页最后一格
       { id: 'settings', imgSrc: '/images/apps/settings.png', emoji: '⚙️', label: '设置', status: 'published' },
-    ]
+    ],
+    // 第3页：保留为空页（固定 6 格占位），后续可自由调整
+    []
   ]
   const totalPage = pageApps.length
 
@@ -95,9 +93,10 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
     wrap.scrollTo({ left: idx * wrap.clientWidth, behavior: 'smooth' })
   }
 
-  // 固定网格：第 1 页 7 格，第 2/3 页各 5 格，格子大小固定、不随 APP 状态收缩。
+  // 固定网格：第 1 页 7 格，第 2 页 11 格（原 5+6 合并），第 3 页 6 格（留空）。
+  // 格子大小固定、不随 APP 状态收缩。
   // 状态规则与 main 一致：published / beta 才显示；dev / hidden 或未安装只保留空位。
-  const PAGE_SLOT_COUNTS = [7, 5, 6]
+  const PAGE_SLOT_COUNTS = [7, 11, 6]
   const isAppVisible = (app: AppItem) =>
     (app.status === 'published' || app.status === 'beta') &&
     app.isInstalled !== false &&
@@ -121,11 +120,16 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           <div className="pages-container">
             {/* 第1页：顶部时钟下方 → 大图占位 → APP 固定网格 → 黄色双人卡片 */}
             <div className="page">
-              {/* 【大图占位】第一页顶部横向大图区域。
-                  后续替换为真实图片时，取消下面注释并放入 PNG：
-                  <img src="/images/home/home-banner.png" alt="首页大图" className="home-banner-img" />
-                  图片会按 object-fit: cover 铺满，圆角与占位框保持一致。 */}
-              <div className="home-banner" aria-hidden="true" />
+              <div className="home-banner">
+                {/* 大图占位：上传 home-banner.png 到 public/images/home/ 后会自动铺满。
+                    文件缺失时占位框保持可见；图片加载成功后自动覆盖。 */}
+                <img
+                  src="/images/home/home-banner.png"
+                  alt="首页大图"
+                  className="home-banner-img"
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+                />
+              </div>
 
               <div className="home-grid">
                 {Array.from({ length: PAGE_SLOT_COUNTS[0] }).map((_, slotIndex) => {
@@ -195,11 +199,16 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
                   </div>
                 </div>
 
-                {/* 【双人卡片小人占位】把两个小人的透明 PNG 放到
-                    public/images/home/couple.png，然后取消下面注释：
-                    <img src="/images/home/couple.png" alt="" className="home-family-couple-img" />
-                    图片位于文字下方，不会挡住上方标题、姓名和状态。 */}
-                <div className="home-family-couple" aria-hidden="true" />
+                {/* 双人卡片小人占位：上传 couple.png 到 public/images/home/ 后会自动铺满。
+                    文字在上，图片在下，不会挡住标题和姓名；文件缺失时占位框保持可见。 */}
+                <div className="home-family-couple">
+                  <img
+                    src="/images/home/couple.png"
+                    alt=""
+                    className="home-family-couple-img"
+                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+                  />
+                </div>
               </button>
             </div>
 
