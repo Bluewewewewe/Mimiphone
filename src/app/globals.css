@@ -466,6 +466,44 @@ html, body {
   display: none !important;
 }
 
+/* ========== 米色风格状态栏（APP 打开时显示，首页隐藏） ==========
+   颜色与 HomeScreen 主页面一致（home-screen #f6f5e8 / home-clock #211c25）
+   不设背景色，透出父容器（phone-screen transparent → home-screen #f6f5e8） */
+.status-bar-mimi {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px 4px;
+  font-size: 12px;
+  color: #211c25;
+  background: transparent;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+.status-bar-time {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.status-bar-icons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #211c25;
+}
+.status-bar-icon {
+  width: 14px;
+  height: 14px;
+  color: #211c25;
+}
+.status-bar-battery {
+  font-size: 10px;
+  font-weight: 500;
+  color: #55524c;
+  line-height: 1;
+}
+
 /* 选中指示器 */
 .nav-indicator {
   width: 4px;

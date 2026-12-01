@@ -65,17 +65,8 @@ export default function PhoneScreen() {
         <div className={`absolute inset-0 transition-all duration-300 ease-out ${
           animating && animDir === 'open' ? 'animate-appOpen' : ''
         }`}>
-          {/* APP内状态栏（覆盖式） */}
-          <div className="flex items-center justify-between px-6 h-8 flex-shrink-0">
-            <span className="text-xs font-medium">
-              {new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })}
-            </span>
-            <div className="flex items-center gap-2 text-xs">
-              <span>📶</span>
-              <span>87%</span>
-            </div>
-          </div>
-          
+          {/* 顶部状态栏已由 PhoneLayout 里的 StatusBar 组件统一处理（米色风格、APP 打开时自动显示） */}
+
           {/* APP内容 */}
           <div className="flex-1 overflow-hidden">
             {renderApp()}
@@ -83,14 +74,14 @@ export default function PhoneScreen() {
         </div>
       )}
 
-      {/* 底部Home条 - 在APP内显示，点击回桌面 */}
+      {/* 底部Home条 - APP打开时显示，点击回桌面 */}
       {!isHome && (
         <div className="absolute bottom-0 left-0 right-0 z-50">
           <button 
             onClick={goHome}
-            className="w-full flex items-center justify-center py-2 bg-black/40 backdrop-blur-md active:bg-black/60 transition-colors"
+            className="w-full flex items-center justify-center py-2 bg-[#f6f5e8]/80 backdrop-blur-md active:bg-[#f6f5e8] transition-colors"
           >
-            <div className="w-[134px] h-[5px] bg-white/30 rounded-full" />
+            <div className="w-[134px] h-[5px] bg-[#211c25]/25 rounded-full" />
           </button>
         </div>
       )}
