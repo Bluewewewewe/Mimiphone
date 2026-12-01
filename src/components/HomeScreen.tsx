@@ -118,8 +118,44 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
         {/* 横向滑动分页容器 */}
         <div id="page-scroll-wrap" className="home-grid-section" onScroll={handleScroll}>
           <div className="pages-container">
-            {/* 第1页：顶部时钟下方 → 大图占位 → APP 固定网格 → 黄色双人卡片 */}
+            {/* 第1页：顶部时钟下方 → 绿色双人卡片 → 白色大图 → APP 固定网格 */}
             <div className="page">
+              <button
+                className="home-family-card"
+                onClick={() => onOpenApp('family')}
+              >
+                <div className="home-family-header">
+                  <span className="home-family-title">家里现在</span>
+                  <div className="home-family-intimacy">
+                    <Heart />
+                    <span>{totalIntimacy}</span>
+                  </div>
+                </div>
+
+                {/* 文字区保持在卡片上方；下方才是小人图片区域，不会被图片遮挡 */}
+                <div className="home-family-statuses">
+                  <div className="home-family-status">
+                    <p className="home-family-name">{identity?.roleA_name || '田雷'}</p>
+                    <p className="home-family-activity">{tianleiStatus.activity}</p>
+                  </div>
+                  <div className="home-family-status">
+                    <p className="home-family-name">{identity?.roleB_name || '梓渝'}</p>
+                    <p className="home-family-activity">{ziyuStatus.activity}</p>
+                  </div>
+                </div>
+
+                {/* 双人卡片小人占位：上传 couple.png 到 public/images/home/ 后会自动铺满。
+                    文字在上，图片在下，不会挡住标题和姓名；文件缺失时占位框保持可见。 */}
+                <div className="home-family-couple">
+                  <img
+                    src="/images/home/couple.png"
+                    alt=""
+                    className="home-family-couple-img"
+                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+                  />
+                </div>
+              </button>
+
               <div className="home-banner">
                 {/* 大图占位：上传 home-banner.png 到 public/images/home/ 后会自动铺满。
                     文件缺失时占位框保持可见；图片加载成功后自动覆盖。 */}
@@ -174,46 +210,19 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
                   )
                 })}
               </div>
-
-              <button
-                className="home-family-card"
-                onClick={() => onOpenApp('family')}
-              >
-                <div className="home-family-header">
-                  <span className="home-family-title">家里现在</span>
-                  <div className="home-family-intimacy">
-                    <Heart />
-                    <span>{totalIntimacy}</span>
-                  </div>
-                </div>
-
-                {/* 文字区保持在卡片上方；下方才是小人图片区域，不会被图片遮挡 */}
-                <div className="home-family-statuses">
-                  <div className="home-family-status">
-                    <p className="home-family-name">{identity?.roleA_name || '田雷'}</p>
-                    <p className="home-family-activity">{tianleiStatus.activity}</p>
-                  </div>
-                  <div className="home-family-status">
-                    <p className="home-family-name">{identity?.roleB_name || '梓渝'}</p>
-                    <p className="home-family-activity">{ziyuStatus.activity}</p>
-                  </div>
-                </div>
-
-                {/* 双人卡片小人占位：上传 couple.png 到 public/images/home/ 后会自动铺满。
-                    文字在上，图片在下，不会挡住标题和姓名；文件缺失时占位框保持可见。 */}
-                <div className="home-family-couple">
-                  <img
-                    src="/images/home/couple.png"
-                    alt=""
-                    className="home-family-couple-img"
-                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
-                  />
-                </div>
-              </button>
             </div>
 
-            {/* 第2页：纯 APP 固定网格 */}
+            {/* 第2页：顶部白色大图 → APP 固定网格 */}
             <div className="page">
+              <div className="home-banner">
+                <img
+                  src="/images/home/home-banner.png"
+                  alt="大图"
+                  className="home-banner-img"
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+                />
+              </div>
+
               <div className="home-grid">
                 {Array.from({ length: PAGE_SLOT_COUNTS[1] }).map((_, slotIndex) => {
                   const app = pageApps[1]?.[slotIndex]
@@ -240,7 +249,6 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
                             alt={app.label}
                             className="home-app-img"
                             onError={(event) => {
-                              // PNG 未上传时隐藏图片，露出 emoji 兜底
                               event.currentTarget.style.display = 'none'
                             }}
                           />
