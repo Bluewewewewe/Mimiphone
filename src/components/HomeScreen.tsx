@@ -59,23 +59,22 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
       { id: 'gallery', imgSrc: '/images/apps/gallery.png', emoji: '🖼️', label: '米米相册', status: 'published' },
       { id: 'lpmi', imgSrc: '/images/apps/lpmi.png', emoji: '🌽', label: 'LPMI测试', status: 'published' },
     ],
-    // 第2页：合并后前 8 个（banner 下方，两行 × 4）
+    // 第2页：原第2页（5 个）+ 原第3页（6 个）= 合并后 11 个
     [
       { id: 'mixin', imgSrc: '/images/apps/mixin.png', emoji: '💬', label: '米信', status: 'dev' },
       { id: 'weibo', imgSrc: '/images/apps/weibo.png', emoji: '📱', label: '微博', status: 'hidden' },
       { id: 'home', imgSrc: '/images/apps/home.png', emoji: '🏠', label: '家里', status: 'dev' },
-      { id: 'pet', imgSrc: '/images/apps/pet.png', emoji: '🐾', label: '宠物', status: 'beta' },
       { id: 'dressup', imgSrc: '/images/apps/dressup.png', emoji: '👗', label: '换装', status: 'dev' },
+      { id: 'pet', imgSrc: '/images/apps/pet.png', emoji: '🐾', label: '宠物', status: 'beta' },
       { id: 'profile', imgSrc: '/images/apps/profile.png', emoji: '👤', label: '我的', status: 'published' },
       { id: 'call', imgSrc: '/images/apps/call.png', emoji: '📞', label: '通话', status: 'beta' },
       { id: 'browser', imgSrc: '/images/apps/browser.png', emoji: '🌐', label: '浏览器', status: 'published' },
-    ],
-    // 第3页：合并后剩余 3 个（一行 4 格里前 3 个）
-    [
       { id: 'music', imgSrc: '/images/apps/music.png', emoji: '🎵', label: '音乐', status: 'hidden' },
       { id: 'shopping', imgSrc: '/images/apps/shopping.png', emoji: '🛍️', label: '啪多多', status: 'published' },
       { id: 'settings', imgSrc: '/images/apps/settings.png', emoji: '⚙️', label: '设置', status: 'published' },
-    ]
+    ],
+    // 第3页：保留为空页（固定 6 格占位），后续可自由调整
+    []
   ]
   const totalPage = pageApps.length
 
@@ -94,10 +93,10 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
     wrap.scrollTo({ left: idx * wrap.clientWidth, behavior: 'smooth' })
   }
 
-  // 固定网格：第 1 页 7 格（4+3），第 2 页 8 格（4+4 满两行），第 3 页 4 格（一行 × 4）。
+  // 固定网格：第 1 页 7 格，第 2 页 11 格（原 5+6 合并），第 3 页 6 格（留空）。
   // 格子大小固定、不随 APP 状态收缩。
   // 状态规则与 main 一致：published / beta 才显示；dev / hidden 或未安装只保留空位。
-  const PAGE_SLOT_COUNTS = [7, 8, 4]
+  const PAGE_SLOT_COUNTS = [7, 11, 6]
   const isAppVisible = (app: AppItem) =>
     (app.status === 'published' || app.status === 'beta') &&
     app.isInstalled !== false &&
