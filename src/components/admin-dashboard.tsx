@@ -11,6 +11,7 @@ import { AdminRedeem } from "./admin/admin-redeem";
 import AdminChangelog from "./admin/admin-changelog";
 import { AdminPasswordResets } from "./admin/admin-password-resets";
 import { AdminEmailStats } from "./admin/admin-email-stats";
+import { AdminEmailTemplate } from "./admin/admin-email-template";
 
 interface AdminDashboardProps {
   token: string;
@@ -20,7 +21,7 @@ interface AdminDashboardProps {
   initialTab?: string;
 }
 
-type Tab = "overview" | "users" | "tree" | "review" | "invites" | "redeem" | "forum" | "announce" | "bugs" | "changelog" | "permissions" | "audit_log" | "password_reset" | "email_stats" | "settings";
+type Tab = "overview" | "users" | "tree" | "review" | "invites" | "redeem" | "forum" | "announce" | "bugs" | "changelog" | "permissions" | "audit_log" | "password_reset" | "email_stats" | "email_template" | "settings";
 
 interface InviteCode {
   code: string;
@@ -175,6 +176,7 @@ export default function AdminDashboard({ token, onClose, initialTab }: AdminDash
     { id: "users", label: "用户管理", icon: "👤", permission: "user_manage" },
     { id: "password_reset", label: "密码重置", icon: "🔑", permission: "user_manage" },
     { id: "email_stats", label: "邮件发送", icon: "✉️", permission: "user_manage" },
+    { id: "email_template", label: "邮件模板", icon: "📝", permission: "system_setting" },
     { id: "tree", label: "邀请树", icon: "🌳", permission: "tree_view" },
     { id: "review", label: "用户审核", icon: "👥", permission: "user_review" },
     { id: "invites", label: "邀请码", icon: "🎟️", permission: "invite_manage" },
@@ -186,6 +188,15 @@ export default function AdminDashboard({ token, onClose, initialTab }: AdminDash
     { id: "permissions", label: "权限管理", icon: "🔐", permission: "permissions" },
     { id: "audit_log", label: "操作日志", icon: "📜", permission: "audit_log" },
     { id: "settings", label: "系统设置", icon: "⚙️", permission: "system_setting" },
+  ];
+
+  // 后台功能按用途分组，侧边栏分块显示，比原来 15 个平铺好找
+  const NAV_GROUPS: { label: string; ids: Tab[] }[] = [
+    { label: "总览", ids: ["overview"] },
+    { label: "用户", ids: ["users", "review", "password_reset", "email_stats"] },
+    { label: "邀请与兑换", ids: ["tree", "invites", "redeem"] },
+    { label: "内容", ids: ["forum", "announce", "changelog", "bugs"] },
+    { label: "系统", ids: ["permissions", "audit_log", "email_template", "settings"] },
   ];
 
   const visibleTabs = useMemo(() => {
@@ -206,19 +217,28 @@ export default function AdminDashboard({ token, onClose, initialTab }: AdminDash
   const renderSidebar = () => (
     <nav className="admin-sidebar">
       <div className="admin-brand">米米宇宙管理后台</div>
-      {visibleTabs.map((t) => (
-        <button
-          key={t.id}
-          className={`admin-nav-item ${activeTab === t.id ? "active" : ""}`}
-          onClick={() => {
-            setActiveTab(t.id);
-            setSidebarOpen(false);
-          }}
-        >
-          <span className="admin-nav-icon">{t.icon}</span>
-          <span>{t.label}</span>
-        </button>
-      ))}
+      {NAV_GROUPS.map((g) => {
+        const items = visibleTabs.filter((t) => g.ids.includes(t.id));
+        if (items.length === 0) return null;
+        return (
+          <div key={g.label} className="admin-nav-group">
+            <div className="admin-nav-group-label">{g.label}</div>
+            {items.map((t) => (
+              <button
+                key={t.id}
+                className={`admin-nav-item ${activeTab === t.id ? "active" : ""}`}
+                onClick={() => {
+                  setActiveTab(t.id);
+                  setSidebarOpen(false);
+                }}
+              >
+                <span className="admin-nav-icon">{t.icon}</span>
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </div>
+        );
+      })}
       {visibleTabs.length === 0 && (
         <div className="admin-nav-empty">
           还没有后台权限
@@ -370,6 +390,7 @@ export default function AdminDashboard({ token, onClose, initialTab }: AdminDash
       case "audit_log": return <AdminAuditLog token={token} />;
       case "password_reset": return <AdminPasswordResets token={token} />;
       case "email_stats": return <AdminEmailStats token={token} />;
+      case "email_template": return <AdminEmailTemplate token={token} />;
       case "settings": return renderSettings();
       default: return null;
     }
@@ -396,7 +417,7 @@ export default function AdminDashboard({ token, onClose, initialTab }: AdminDash
         {message && <div className="admin-message">{message}</div>}
         {loading ? <div className="admin-loading">加载中...</div> : renderContent()}
       </main>
-      <style jsx>{`
+      <style>{`
         .admin-dashboard {
           position: fixed;
           inset: 0;
@@ -423,6 +444,17 @@ export default function AdminDashboard({ token, onClose, initialTab }: AdminDash
           margin-bottom: 24px;
           padding-bottom: 16px;
           border-bottom: 1px solid rgba(139, 92, 246, 0.2);
+        }
+        .admin-nav-group-label {
+          font-size: 11px;
+          font-weight: 600;
+          color: #8b7ec8;
+          letter-spacing: 0.08em;
+          padding: 14px 12px 4px;
+          text-transform: uppercase;
+        }
+        .admin-nav-group:first-of-type .admin-nav-group-label {
+          padding-top: 4px;
         }
         .admin-nav-item {
           display: flex;

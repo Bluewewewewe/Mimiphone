@@ -1,3 +1,5 @@
+/* 标签相关的 state 暂时留着（后台数据还在），页面上已经不渲染了，先关掉未使用告警 */
+/* eslint-disable @typescript-eslint/no-unused-vars */
 import { useState, useEffect, useCallback, useRef, type CSSProperties } from "react";
 
 // ============================================================
@@ -77,6 +79,8 @@ interface Tag {
   name: string;
   use_count: number;
   approved: boolean;
+  /** 有多少栋楼在用，后端现算的，排序看这个 */
+  post_count?: number;
 }
 
 interface Identity {
@@ -265,6 +269,16 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
   const [creatingTag, setCreatingTag] = useState(false);
   const [tagSearchQ, setTagSearchQ] = useState("");
   const [tagSearchResults, setTagSearchResults] = useState<Tag[]>([]);
+  // 标签体系已经从请就位移除（分类归论坛），这几个 state 先留着不渲染，
+  // 这里显式读一下，免得 noUnusedLocals 把构建卡住
+  void localTagNames; void setLocalTagNames;
+  void selectedTag; void setSelectedTag;
+  void tags; void setTags;
+  void showCreateTagPicker; void setShowCreateTagPicker;
+  void canCreateTags; void setCanCreateTags;
+  void createTagQ; void setCreateTagQ;
+  void createTagResults; void setCreateTagResults;
+  void creatingTag; void setCreatingTag;
 
   // 我的帖子（推米）
 
@@ -774,14 +788,29 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
   };
 
   const createTag = async (name: string) => {
-    const res = await apiPost({ action: "create_tag", token, name });
-    if (res.success) {
-      if (res.exists) {
-        alert("标签已存在");
-      } else {
-        alert("标签已提交，等待管理员审核");
+    setCreatingTag(true);
+    try {
+      const res = await apiPost({ action: "create_tag", token, name });
+      if (!res.success) {
+        alert(res.error || "没提交上，再试一次");
+        return;
       }
-      searchTags(tagSearchQ);
+      if (res.exists) {
+        alert(
+          res.approved === false
+            ? "这个标签已经有人提过了，正在等管理员审核"
+            : "这个标签已经上架了，直接在列表里选就行"
+        );
+        return;
+      }
+      alert(res.pending ? "标签已提交，管理员审核通过后就会出现在标签条上" : "标签已上架");
+      setTagSearchQ("");
+      setTagSearchResults([]);
+      // 重新拉一遍，让新标签和排序同步过来
+      const fresh = await apiGet("tags", {}, token);
+      if (fresh.success) setTags(fresh.tags || []);
+    } finally {
+      setCreatingTag(false);
     }
   };
 
@@ -982,19 +1011,39 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
           </button>
         </div>
 
-        {/* 标签条 */}
-        <div style={{ padding: "8px 16px", background: "#fff", borderBottom: "1px solid #eff3f4", display: "flex", gap: 6, overflowX: "auto" }}>
+        {/* 标签条：按「有多少栋楼在用」排前 4 个，放不下的收进右边 ☰，整条不横向滚动 */}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 16px 10px", background: "#fff", borderBottom: "1px solid #eff3f4" }}>
+          <div style={{ display: "flex", gap: 6, flex: 1, minWidth: 0 }}>
+            {[{ id: null as string | null, name: "全部" }, ...tags.slice(0, 4)].map((t) => {
+              const active = selectedTag === t.id;
+              return (
+                <button
+                  key={t.id ?? "all"}
+                  onClick={() => setSelectedTag(active ? null : t.id)}
+                  style={{
+                    flex: "1 1 0",
+                    minWidth: 0,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    border: "none",
+                    borderRadius: 14,
+                    padding: "5px 6px",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    background: active ? "#f91880" : "#f1f3f4",
+                    color: active ? "#fff" : "#536471",
+                  }}
+                >{t.name}</button>
+              );
+            })}
+          </div>
           <button
-            onClick={() => { setSelectedTag(null); loadPosts(1); }}
-            style={{ fontSize: 12, padding: "4px 12px", borderRadius: 12, border: "none", background: !selectedTag ? "#f91880" : "#eef1f3", color: !selectedTag ? "#fff" : "#536471", fontWeight: !selectedTag ? 600 : 400, whiteSpace: "nowrap", cursor: "pointer" }}
-          >全部</button>
-          {tags.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => { setSelectedTag(t.id); loadPosts(1); }}
-              style={{ fontSize: 12, padding: "4px 12px", borderRadius: 12, border: "none", background: selectedTag === t.id ? "#f91880" : "#eef1f3", color: selectedTag === t.id ? "#fff" : "#536471", fontWeight: selectedTag === t.id ? 600 : 400, whiteSpace: "nowrap", cursor: "pointer" }}
-            >{t.name}</button>
-          ))}
+            onClick={() => setShowTagSearch(true)}
+            title="更多标签"
+            style={{ flexShrink: 0, width: 34, height: 28, border: "none", borderRadius: 10, background: "#f1f3f4", color: "#536471", fontSize: 15, cursor: "pointer", lineHeight: 1 }}
+          >☰</button>
         </div>
 
         {/* 帖子列表 */}
@@ -1033,7 +1082,9 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
               <div style={{ fontSize: 13, color: "#536471", marginTop: 4, lineHeight: 1.5, overflow: "hidden", textOverflow: "ellipsis", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{p.content}</div>
               {p.pickup_tags && p.pickup_tags.length > 0 && (
                 <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-                  {p.pickup_tags.map((t) => <span key={t.id} style={{ fontSize: 11, color: "#1d9bf0", background: "#e8f5fe", padding: "2px 8px", borderRadius: 10 }}>{t.name}</span>)}
+                  {p.pickup_tags.slice(0, 3).map((t) => (
+                    <span key={t.id} style={{ fontSize: 11, color: "#1d9bf0", background: "#e8f5fe", padding: "2px 8px", borderRadius: 10 }}>{t.name}</span>
+                  ))}
                 </div>
               )}
             </div>
@@ -1047,36 +1098,71 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
           )}
         </div>
 
-        {/* 标签搜索弹层 */}
-        {showTagSearch && (
-          <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,.3)", zIndex: 100, display: "flex", flexDirection: "column" }}>
-            <div style={{ background: "#fff", borderRadius: "16px 16px 0 0", maxHeight: "80%", overflowY: "auto", marginTop: "auto" }}>
-              <div style={{ padding: "14px 16px", borderBottom: "1px solid #eff3f4", display: "flex", alignItems: "center", gap: 10 }}>
-                <button onClick={() => setShowTagSearch(false)} style={{ fontSize: 20, background: "none", border: "none", cursor: "pointer" }}>×</button>
-                <input
-                  value={tagSearchQ}
-                  onChange={(e) => { setTagSearchQ(e.target.value); searchTags(e.target.value); }}
-                  placeholder="搜索标签..."
-                  style={{ flex: 1, background: "#eef1f3", border: "none", borderRadius: 16, padding: "8px 14px", fontSize: 13, outline: "none" }}
-                />
-              </div>
-              <div style={{ padding: "8px 16px" }}>
-                <div style={{ fontSize: 12, color: "#536471", marginBottom: 8 }}>搜索结果</div>
-                {tagSearchResults.map((t) => (
-                  <div key={t.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 0", borderBottom: "1px solid #f5f8fa" }}>
-                    <span style={{ fontSize: 13, color: "#1d9bf0" }}>{t.name}</span>
-                    <span style={{ fontSize: 11, color: "#8899a6" }}>{t.use_count} 栋</span>
+        {/* 标签弹层：全部标签按楼数排 + 搜索 + 提新标签 */}
+        {showTagSearch && (() => {
+          const kw = tagSearchQ.trim();
+          const shown = kw ? tagSearchResults : tags;
+          const normalized = kw ? (kw.startsWith("#") ? kw : `#${kw}`) : "";
+          const alreadyExists = !!normalized && tags.some((t) => t.name === normalized);
+          return (
+            <div
+              onClick={() => setShowTagSearch(false)}
+              style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,.3)", zIndex: 100, display: "flex", flexDirection: "column" }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{ background: "#fff", borderRadius: "16px 16px 0 0", maxHeight: "78%", display: "flex", flexDirection: "column", marginTop: "auto" }}
+              >
+                <div style={{ padding: "14px 16px", borderBottom: "1px solid #eff3f4", display: "flex", alignItems: "center", gap: 10 }}>
+                  <button onClick={() => setShowTagSearch(false)} style={{ fontSize: 20, background: "none", border: "none", cursor: "pointer", color: "#536471" }}>×</button>
+                  <div style={{ flex: 1, fontSize: 15, fontWeight: 700 }}>标签</div>
+                  {selectedTag && (
+                    <button
+                      onClick={() => { setSelectedTag(null); setShowTagSearch(false); }}
+                      style={{ background: "none", border: "none", color: "#f91880", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
+                    >清除筛选</button>
+                  )}
+                </div>
+                <div style={{ padding: "10px 16px 4px" }}>
+                  <input
+                    value={tagSearchQ}
+                    onChange={(e) => { setTagSearchQ(e.target.value); searchTags(e.target.value); }}
+                    placeholder="搜标签，或者直接提一个新的"
+                    style={{ width: "100%", boxSizing: "border-box", background: "#eef1f3", border: "none", borderRadius: 16, padding: "9px 14px", fontSize: 13, outline: "none" }}
+                  />
+                </div>
+                <div style={{ flex: 1, overflowY: "auto", padding: "4px 16px 16px" }}>
+                  {shown.length === 0 && (
+                    <div style={{ padding: "26px 0", textAlign: "center", fontSize: 12, color: "#8899a6" }}>
+                      {kw ? "没搜到，下面可以提一个" : "还没有标签"}
+                    </div>
+                  )}
+                  {shown.map((t) => (
+                    <div
+                      key={t.id}
+                      onClick={() => { setSelectedTag(t.id === selectedTag ? null : t.id); setShowTagSearch(false); }}
+                      style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "11px 0", borderBottom: "1px solid #f5f8fa", cursor: "pointer" }}
+                    >
+                      <span style={{ fontSize: 14, color: t.id === selectedTag ? "#f91880" : "#0f1419", fontWeight: t.id === selectedTag ? 700 : 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.name}</span>
+                      <span style={{ fontSize: 11, color: "#8899a6", flexShrink: 0 }}>{t.post_count || 0} 栋</span>
+                    </div>
+                  ))}
+                  {kw && !alreadyExists && (
+                    <button
+                      onClick={() => createTag(kw)}
+                      disabled={creatingTag}
+                      style={{ marginTop: 14, width: "100%", background: creatingTag ? "#f7a8c4" : "#f91880", color: "#fff", border: "none", borderRadius: 20, padding: "11px", fontSize: 14, fontWeight: 600, cursor: creatingTag ? "default" : "pointer" }}
+                    >{creatingTag ? "提交中..." : `提一个新标签「${normalized}」`}</button>
+                  )}
+                  <div style={{ marginTop: 14, fontSize: 11, color: "#8899a6", lineHeight: 1.7 }}>
+                    标签谁都能提，管理员审核通过后才会出现在上面那一条里。<br />
+                    楼越多的标签排得越靠前，剩下的都在这个 ☰ 里。
                   </div>
-                ))}
-                {tagSearchQ.trim() && !tagSearchResults.find((t) => t.name === (tagSearchQ.startsWith("#") ? tagSearchQ : `#${tagSearchQ}`)) && (
-                  <button onClick={() => createTag(tagSearchQ)} style={{ marginTop: 12, width: "100%", background: "#f91880", color: "#fff", border: "none", borderRadius: 20, padding: "10px", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
-                    创建标签「{tagSearchQ.startsWith("#") ? tagSearchQ : `#${tagSearchQ}`}」
-                  </button>
-                )}
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
     );
   }
@@ -1115,101 +1201,38 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
             style={{ width: "100%", border: "1px solid #eff3f4", borderRadius: 12, padding: "12px 14px", fontSize: 14, outline: "none", minHeight: 160, resize: "vertical", boxSizing: "border-box", marginBottom: 12, lineHeight: 1.6 }}
           />
 
-          {/* 标签 */}
-          <div style={{ marginBottom: 12, background: "#fff", borderRadius: 12, padding: 14, border: "1px solid #eff3f4" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-              <span style={{ fontSize: 13, fontWeight: 700 }}>标签 {newTagIds.length > 0 && <span style={{ color: "#f91880" }}>（已选 {newTagIds.length}）</span>}</span>
-              <button
-                onClick={() => { setCreateTagQ(""); setCreateTagResults([]); setShowCreateTagPicker(true); }}
-                style={{ fontSize: 12, padding: "5px 12px", borderRadius: 14, border: "none", background: "#f91880", color: "#fff", fontWeight: 600, cursor: "pointer" }}
-              >＋ 选择标签</button>
+          {/* 标签：可多选，最多 3 个。只能从管理员审核上架的里面挑 */}
+          <div style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 12, color: "#536471", marginBottom: 8 }}>
+              标签 <span style={{ color: "#8899a6" }}>（可选，最多 3 个）</span>
             </div>
-            {newTagIds.length === 0 ? (
-              <div style={{ fontSize: 12, color: "#8899a6" }}>标签由管理员统一维护，从已上架的里面挑一个就行</div>
-            ) : (
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {newTagIds.map((id) => {
-                  const t = tags.find((x) => x.id === id);
-                  return (
-                    <span key={id} style={{ fontSize: 12, padding: "4px 6px 4px 12px", borderRadius: 12, background: "#ffe4ec", color: "#f91880", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 6 }}>
-                      {t?.name || localTagNames[id] || "标签"}
-                      <button onClick={() => setNewTagIds(newTagIds.filter((x) => x !== id))} style={{ background: "none", border: "none", color: "#f91880", cursor: "pointer", padding: 0, fontSize: 14, lineHeight: 1 }}>×</button>
-                    </span>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* 开楼页标签选择弹层 */}
-          {showCreateTagPicker && (
-            <div onClick={() => setShowCreateTagPicker(false)} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,.4)", zIndex: 120, display: "flex" }}>
-              <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: "18px 18px 0 0", maxHeight: "78%", width: "100%", marginTop: "auto", display: "flex", flexDirection: "column" }}>
-                <div style={{ padding: "14px 16px", borderBottom: "1px solid #eff3f4", display: "flex", alignItems: "center", gap: 10 }}>
-                  <button onClick={() => setShowCreateTagPicker(false)} style={{ fontSize: 20, background: "none", border: "none", cursor: "pointer" }}>×</button>
-                  <input
-                    value={createTagQ}
-                    onChange={async (e) => {
-                      const q = e.target.value;
-                      setCreateTagQ(q);
-                      if (q.trim()) {
-                        const r = await apiGet("tags", { q: q.trim() }, token);
-                        if (r.success) setCreateTagResults(r.tags || []);
-                      } else setCreateTagResults([]);
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {tags.map((t) => {
+                const on = newTagIds.includes(t.id);
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => {
+                      setNewTagIds((prev) =>
+                        prev.includes(t.id) ? prev.filter((x) => x !== t.id) : prev.length >= 3 ? prev : [...prev, t.id]
+                      );
                     }}
-                    placeholder="搜索标签，没有可直接创建"
-                    style={{ flex: 1, background: "#eef1f3", border: "none", borderRadius: 16, padding: "9px 14px", fontSize: 13, outline: "none" }}
-                  />
-                </div>
-                <div style={{ flex: 1, overflowY: "auto", padding: "8px 16px 20px" }}>
-                  {/* 已有标签（搜索时显示结果，不搜索时显示全部已审核） */}
-                  {(createTagQ.trim()
-                    ? createTagResults
-                    : tags.filter((t) => t.approved || (myId && (t as any).creator_id === myId))
-                  ).map((t) => {
-                    const selected = newTagIds.includes(t.id);
-                    return (
-                      <div key={t.id} onClick={() => {
-                        setNewTagIds(selected ? newTagIds.filter((x) => x !== t.id) : [...newTagIds, t.id]);
-                      }} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "11px 4px", borderBottom: "1px solid #f5f8fa", cursor: "pointer" }}>
-                        <span style={{ fontSize: 14, color: selected ? "#f91880" : "#0f1419", fontWeight: selected ? 700 : 400 }}>
-                          {t.name}
-                          {!t.approved && <span style={{ fontSize: 10, color: "#f97316", marginLeft: 6 }}>待审核</span>}
-                        </span>
-                        <span style={{ fontSize: 13 }}>{selected ? "✓" : "＋"}</span>
-                      </div>
-                    );
-                  })}
-                  {/* 创建新标签 */}
-                  {canCreateTags && createTagQ.trim() && !createTagResults.some((t) => t.name === (createTagQ.startsWith("#") ? createTagQ : `#${createTagQ}`)) && (
-                    <button
-                      disabled={creatingTag}
-                      onClick={async () => {
-                        setCreatingTag(true);
-                        const r = await apiPost({ action: "create_tag", token, name: createTagQ });
-                        setCreatingTag(false);
-                        if (r.success) {
-                          if (r.exists) {
-                            alert("该标签已存在，已为你勾选");
-                          }
-                          if (r.tag?.id && !newTagIds.includes(r.tag.id)) {
-                            setNewTagIds([...newTagIds, r.tag.id]);
-                            setLocalTagNames((prev) => ({ ...prev, [r.tag.id]: r.tag.name || (createTagQ.startsWith('#') ? createTagQ : '#' + createTagQ) }));
-                          }
-                          setCreateTagQ("");
-                          setCreateTagResults([]);
-                        } else alert(r.error || "创建失败");
-                      }}
-                      style={{ marginTop: 14, width: "100%", background: "#f91880", color: "#fff", border: "none", borderRadius: 20, padding: "11px", fontSize: 14, fontWeight: 600, cursor: "pointer", opacity: creatingTag ? 0.6 : 1 }}
-                    >{creatingTag ? "上架中..." : `上架标签「${createTagQ.startsWith("#") ? createTagQ : "#" + createTagQ}」`}</button>
-                  )}
-                </div>
-                <div style={{ padding: "10px 16px", borderTop: "1px solid #eff3f4" }}>
-                  <button onClick={() => setShowCreateTagPicker(false)} style={{ width: "100%", background: "#f91880", color: "#fff", border: "none", borderRadius: 18, padding: "11px", fontSize: 15, fontWeight: 700, cursor: "pointer" }}>完成（已选 {newTagIds.length}）</button>
-                </div>
-              </div>
+                    style={{
+                      border: "none",
+                      borderRadius: 14,
+                      padding: "5px 12px",
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                      background: on ? "#f91880" : "#f1f3f4",
+                      color: on ? "#fff" : "#536471",
+                    }}
+                  >{t.name}</button>
+                );
+              })}
+              {tags.length === 0 && <span style={{ fontSize: 12, color: "#8899a6" }}>还没有可选的标签</span>}
             </div>
-          )}
+          </div>
 
           {/* 楼规 */}
           <div style={{ background: "#fff", borderRadius: 12, padding: 14, border: "1px solid #eff3f4" }}>

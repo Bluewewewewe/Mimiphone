@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { pickAndCropAvatar } from "@/lib/avatar-crop";
 
 interface ProfilePostCard {
   id: string;
@@ -336,47 +337,40 @@ export default function UserProfileApp({
     }
   };
 
-  const handlePickAvatar = () => {
+  const handlePickAvatar = async () => {
     if (!isSelf) return;
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "image/jpeg,image/png,image/webp,image/gif";
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      if (file.size > 2 * 1024 * 1024) {
-        alert("头像图片超过 2MB，无法上传，请压缩或换一张");
-        return;
-      }
-      const token = localStorage.getItem("auth_token");
-      if (!token) {
-        alert("请先登录");
-        return;
-      }
-      setAvatarUploading(true);
-      try {
-        const fd = new FormData();
-        fd.append("file", file);
-        fd.append("kind", "avatar");
-        fd.append("token", token);
-        const up = await fetch("/api/upload", { method: "POST", body: fd });
-        const upj = await up.json() as { success?: boolean; url?: string; error?: string };
-        if (!upj.success || !upj.url) throw new Error(upj.error || "上传失败");
-        const sv = await fetch("/api/auth", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "update_avatar", authToken: token, avatarUrl: upj.url }),
-        });
-        const svj = await sv.json() as { success?: boolean; error?: string };
-        if (!svj.success) throw new Error(svj.error || "保存失败");
-        setProfile((prev) => (prev ? { ...prev, avatarUrl: upj.url as string } : prev));
-      } catch (e) {
-        alert(e instanceof Error ? e.message : "上传失败");
-      } finally {
-        setAvatarUploading(false);
-      }
-    };
-    input.click();
+    const token = localStorage.getItem("auth_token");
+    if (!token) {
+      alert("请先登录");
+      return;
+    }
+    // 先裁再传：裁成正方形、缩到 400px，出来的 webp 一般 20–40KB。
+    // 原来是把原图直接丢上去，有人传 1.9MB 的 PNG 显示在 40px 的圆圈里。
+    const blob = await pickAndCropAvatar(400);
+    if (!blob) return;
+    setAvatarUploading(true);
+    try {
+      const fd = new FormData();
+      const fname = blob.type === "image/jpeg" ? "avatar.jpg" : "avatar.webp";
+      fd.append("file", new File([blob], fname, { type: blob.type || "image/webp" }));
+      fd.append("kind", "avatar");
+      fd.append("token", token);
+      const up = await fetch("/api/upload", { method: "POST", body: fd });
+      const upj = await up.json() as { success?: boolean; url?: string; error?: string };
+      if (!upj.success || !upj.url) throw new Error(upj.error || "上传失败");
+      const sv = await fetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "update_avatar", authToken: token, avatarUrl: upj.url }),
+      });
+      const svj = await sv.json() as { success?: boolean; error?: string };
+      if (!svj.success) throw new Error(svj.error || "保存失败");
+      setProfile((prev) => (prev ? { ...prev, avatarUrl: upj.url as string } : prev));
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "上传失败");
+    } finally {
+      setAvatarUploading(false);
+    }
   };
 
   const displayName = profile?.displayName || username;

@@ -9,9 +9,12 @@ import {
   sendEmail,
   makeEmailCode,
   isValidEmail,
-  codeEmailHtml,
-  activationEmailHtml,
+  loadActivationTemplate,
+  renderActivationEmail,
+  loadCodeTemplate,
+  renderCodeEmail,
   getEmailUsage,
+  type CodePurpose,
 } from "@/lib/email";
 
 function generateInviteCode(prefix: string): string {
@@ -315,8 +318,8 @@ export async function POST(request: NextRequest) {
       weiboName,
       weiboLink,
       authToken: bodyAuthToken,
-      currentPassword,
-      newPassword,
+      currentPassword: bodyCurrentPassword,
+      newPassword: bodyNewPassword,
       newDisplayName,
       avatarUrl,
       bio,
@@ -324,11 +327,19 @@ export async function POST(request: NextRequest) {
       roleType,
       code,
       owner_id,
+      // 旧版页面传的是 oldPassword / old_pwd，手机上缓存没刷新的用户还在用老代码，
+      // 只认 currentPassword 就会一直被判「缺少必要参数」。这里全都兜住。
+      oldPassword,
+      old_password,
+      oldPwd,
     } = body;
 
     // 前端有的地方传 authToken、有的地方传 token，字段名不统一，
     // 之前改密码只认 authToken，手机端传的是 token，就被判成「缺少必要参数」了。这里兜一下。
     const authToken = bodyAuthToken || (token as string | undefined);
+
+    const currentPassword = bodyCurrentPassword || oldPassword || old_password || oldPwd;
+    const newPassword = bodyNewPassword;
 
     const supabase = await getSupabaseClient();
 
@@ -400,7 +411,7 @@ export async function POST(request: NextRequest) {
         const { data: resetUser } = await supabase
           .from("users")
           .select("id, username, email, status")
-          .eq("username", targetUsername)
+          .ilike("username", targetUsername)
           .maybeSingle();
         if (!resetUser) {
           return NextResponse.json({ error: "没有这个账号" }, { status: 404 });
@@ -444,10 +455,13 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      // 文案走后台可编辑的模板，改字不用再部署
+      const codeTpl = await loadCodeTemplate(supabase, purpose as CodePurpose);
+      const codeMail = renderCodeEmail(codeTpl, code, targetUsername || undefined);
       const sendResult = await sendEmail(supabase, {
         to: toEmail,
-        subject: purpose === "register" ? "米米宇宙 · 注册验证码" : "米米宇宙 · 找回密码验证码",
-        html: codeEmailHtml(code, purpose),
+        subject: codeMail.subject,
+        html: codeMail.html,
         kind: purpose === "register" ? "register_code" : "reset_code",
       });
 
@@ -1061,8 +1075,11 @@ export async function POST(request: NextRequest) {
 
     // ========== 更新头像 ==========
     if (action === "update_avatar") {
-      if (!authToken || avatarUrl === undefined) {
-        return NextResponse.json({ error: "缺少必要参数" }, { status: 400 });
+      if (!authToken) {
+        return NextResponse.json({ error: "登录已过期，请重新登录" }, { status: 401 });
+      }
+      if (avatarUrl === undefined) {
+        return NextResponse.json({ error: "没收到头像地址，重新选一张试试" }, { status: 400 });
       }
       const url = String(avatarUrl).trim();
       if (url.length > 1000 || (url && !/^https?:\/\//.test(url))) {
@@ -1243,10 +1260,12 @@ export async function POST(request: NextRequest) {
             const site =
               process.env.NEXT_PUBLIC_SITE_URL || "https://mimicosmos.com";
             const activateUrl = `${site.replace(/\/$/, "")}/activate?token=${activateToken}`;
+            const tpl = await loadActivationTemplate(supabase);
+            const mail = renderActivationEmail(tpl, activationTarget.username, activateUrl);
             const mailResult = await sendEmail(supabase, {
               to: activationTarget.email,
-              subject: "米米宇宙 · 你的注册申请通过了",
-              html: activationEmailHtml(activationTarget.username, activateUrl),
+              subject: mail.subject,
+              html: mail.html,
               kind: "activation",
             });
             if (!mailResult.ok) {
@@ -1374,10 +1393,12 @@ export async function POST(request: NextRequest) {
 
       const site = process.env.NEXT_PUBLIC_SITE_URL || "https://mimicosmos.com";
       const activateUrl = `${site.replace(/\/$/, "")}/activate?token=${activateToken}`;
+      const tpl = await loadActivationTemplate(supabase);
+      const mail = renderActivationEmail(tpl, String(target.username || ""), activateUrl);
       const mailResult = await sendEmail(supabase, {
         to: String(target.email),
-        subject: "米米宇宙 · 你的注册申请通过了",
-        html: activationEmailHtml(String(target.username || ""), activateUrl),
+        subject: mail.subject,
+        html: mail.html,
         kind: "activation",
       });
 
@@ -1647,11 +1668,11 @@ export async function POST(request: NextRequest) {
       const banReason = (body.reason as string) || "";
       const duration = body.duration ? parseInt(String(body.duration), 10) : 0;
 
-      if (!banTargetId || !banStatus) {
-        return NextResponse.json(
-          { error: "缺少必要参数" },
-          { status: 400 }
-        );
+      if (!banTargetId) {
+        return NextResponse.json({ error: "没选中要处罚的用户" }, { status: 400 });
+      }
+      if (!banStatus) {
+        return NextResponse.json({ error: "没选处罚方式" }, { status: 400 });
       }
 
       const validStatuses = [
@@ -1791,11 +1812,11 @@ export async function POST(request: NextRequest) {
 
       const { targetUserId: roleTargetId, role } = body;
 
-      if (!roleTargetId || !role) {
-        return NextResponse.json(
-          { error: "缺少必要参数" },
-          { status: 400 }
-        );
+      if (!roleTargetId) {
+        return NextResponse.json({ error: "没选中要改角色的用户" }, { status: 400 });
+      }
+      if (!role) {
+        return NextResponse.json({ error: "没选目标角色" }, { status: 400 });
       }
 
       const validRoles = ["user", "admin", "super_admin"];
@@ -2159,7 +2180,7 @@ export async function POST(request: NextRequest) {
       const { data: euRow } = await supabase
         .from("users")
         .select("id, username, email")
-        .eq("username", eu)
+        .ilike("username", eu)
         .maybeSingle();
 
       if (!euRow || !euRow.email) {
@@ -2242,10 +2263,23 @@ export async function POST(request: NextRequest) {
 
     // ========== 修改密码/昵称 ==========
     if (action === "change_password") {
-      if (!authToken || !currentPassword || !newPassword) {
+      // 分开报错，别甩「缺少必要参数」这种看不懂的话
+      if (!currentPassword) {
         return NextResponse.json(
-          { error: "缺少必要参数" },
+          { error: "先填一下现在的密码（忘了的话找管理员要临时密码）" },
           { status: 400 }
+        );
+      }
+      if (!newPassword) {
+        return NextResponse.json(
+          { error: "新密码还没填" },
+          { status: 400 }
+        );
+      }
+      if (!authToken) {
+        return NextResponse.json(
+          { error: "登录已过期，请重新登录" },
+          { status: 401 }
         );
       }
 
@@ -2449,11 +2483,11 @@ export async function POST(request: NextRequest) {
 
     // ========== 更新个人自传 ==========
     if (action === "update_bio") {
-      if (!authToken || bio === undefined) {
-        return NextResponse.json(
-          { error: "缺少必要参数" },
-          { status: 400 }
-        );
+      if (!authToken) {
+        return NextResponse.json({ error: "登录已过期，请重新登录" }, { status: 401 });
+      }
+      if (bio === undefined) {
+        return NextResponse.json({ error: "自传内容是空的" }, { status: 400 });
       }
 
       const bioText = String(bio).trim();
@@ -2501,11 +2535,11 @@ export async function POST(request: NextRequest) {
           { status: 429, headers: { "X-RateLimit-Reset": String(inviteLimit.resetAt) } }
         );
       }
-      if (!authToken || !count || count < 1) {
-        return NextResponse.json(
-          { error: "缺少必要参数" },
-          { status: 400 }
-        );
+      if (!authToken) {
+        return NextResponse.json({ error: "登录已过期，请重新登录" }, { status: 401 });
+      }
+      if (!count || count < 1) {
+        return NextResponse.json({ error: "生成数量至少填 1" }, { status: 400 });
       }
 
       const found = await getUserByToken(supabase, authToken as string);

@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { UnlockState, DEFAULT_UNLOCK_STATE, IDENTITY_QUESTIONS } from "@/lib/unlock-config";
 import { parseDebugParams, applyDebugLevel } from "@/lib/debug-config";
+import { pickAndCropAvatar } from "@/lib/avatar-crop";
 import { loadChatMemory, getRecentMemories, addMemoryBatch } from "@/lib/chat-memory";
 import { refreshWeiboData, generateSimComments, rollEasterEgg, } from "@/lib/weibo-simulator";
 import {
@@ -851,6 +852,24 @@ function RedeemCodePage({ authToken, onClose }: { authToken: string; onClose: ()
     );
 }
 
+// 绑定邮箱提醒：点「以后再说」就 7 天不再烦他，免得每次登录都弹
+const BIND_EMAIL_SNOOZE_KEY = "bind_email_snooze_until";
+function isBindEmailSnoozed() {
+    try {
+        const until = Number(localStorage.getItem(BIND_EMAIL_SNOOZE_KEY) || 0);
+        return until > Date.now();
+    } catch {
+        return false;
+    }
+}
+function snoozeBindEmail() {
+    try {
+        localStorage.setItem(BIND_EMAIL_SNOOZE_KEY, String(Date.now() + 7 * 24 * 3600 * 1000));
+    } catch {
+        // 存不了就算了，下次还会提醒
+    }
+}
+
 export default function PhonePage() {
     const [time, setTime] = useState("--:--");
     const [dateStr, setDateStr] = useState("");
@@ -924,6 +943,22 @@ export default function PhonePage() {
     const [dockAppIds, setDockAppIds] = useState<string[]>(DEFAULT_DOCK_APP_IDS);
     const [isDockReplacing, setIsDockReplacing] = useState(false);
     const [viewingUserProfile, setViewingUserProfile] = useState<string | null>(null);
+    // 主页是从哪进来的，关掉要回哪（论坛 / 我的 / 小作坊）
+    const [userProfileBack, setUserProfileBack] = useState<"forum" | "me" | "miniworkshop">("forum");
+    // 小作坊/课程表是 iframe，里面点头像没法直接跳路由，用 postMessage 叫父页面开主页
+    useEffect(() => {
+        const onIframeMessage = (e: MessageEvent) => {
+            const d = e.data as { type?: string; username?: string } | null;
+            if (!d || d.type !== "mimi:openProfile") return;
+            const name = String(d.username || "").trim();
+            if (!name) return;
+            setViewingUserProfile(name);
+            setUserProfileBack("miniworkshop");
+            setCurrentApp("user-profile");
+        };
+        window.addEventListener("message", onIframeMessage);
+        return () => window.removeEventListener("message", onIframeMessage);
+    }, []);
     const [forumInitialPostId, setForumInitialPostId] = useState<string | null>(null);
     const [wallpaper, setWallpaper] = useState<string>("default");
     const [knobStyle, setKnobStyle] = useState<string>("circle");
@@ -1337,8 +1372,8 @@ export default function PhonePage() {
                     if (userData.isDefaultPassword) {
                         setDefaultPasswordTip(true);
                     }
-                    // 老用户没绑邮箱，提醒补一个
-                    if (!userData.email) {
+                    // 老用户没绑邮箱，提醒补一个（点了「以后再说」就 7 天不弹）
+                    if (!userData.email && !isBindEmailSnoozed()) {
                         setBindEmailPrompt(true);
                     }
                 } else {
@@ -1435,7 +1470,7 @@ export default function PhonePage() {
         }
     }, [loginUsername]);
 
-    const [meSubPage, setMeSubPageState] = useState<"main" | "identity" | "unlock" | "about" | "invite" | "account" | "profile" | "wallpaper" | "theme" | "change-password" | "knob-style" | "bio" | "redeem" | "changelog" | "version-admin">("main");
+    const [meSubPage, setMeSubPageState] = useState<"main" | "identity" | "unlock" | "about" | "invite" | "account" | "profile" | "wallpaper" | "theme" | "change-password" | "knob-style" | "bio" | "redeem" | "changelog" | "version-admin" | "resources">("main");
 
     // —— 浏览器返回键：进 App、进设置子页都记一层，返回时退一层，而不是整页退出 ——
     // navRef 跟 state 同步保存一份「现在在哪」，事件回调里读它不用等渲染。
@@ -1649,6 +1684,12 @@ export default function PhonePage() {
     }, []);
 
     const handleChangePassword = useCallback(async () => {
+        // 忘了密码的人用临时密码进来，往往只填新密码、把「当前密码」空着，
+        // 以前这样会甩一句技术错误「缺少必要参数」，看不懂。
+        if (!changePasswordCurrent.trim()) {
+            setChangePasswordMessage("先填一下现在的密码（就是管理员给你的那个临时密码）");
+            return;
+        }
         const hasUpper = /[A-Z]/.test(changePasswordNew);
         const hasLower = /[a-z]/.test(changePasswordNew);
         const hasNumber = /\d/.test(changePasswordNew);
@@ -1667,6 +1708,13 @@ export default function PhonePage() {
         setChangePasswordLoading(true);
         setChangePasswordMessage("");
         const token = localStorage.getItem("auth_token");
+        // 手机浏览器（尤其微信内置）有时会把本地存的登录凭证清掉。
+        // 没凭证还发出去，只会换来一句看不懂的后端报错，不如直接说清楚。
+        if (!token) {
+            setChangePasswordMessage("登录状态丢了，退出去重新登录一次再来改");
+            setChangePasswordLoading(false);
+            return;
+        }
         try {
             const res = await fetch("/api/auth", {
                 method: "POST",
@@ -2317,8 +2365,8 @@ export default function PhonePage() {
             if (result.data?.isDefaultPassword) {
                 setDefaultPasswordTip(true);
             }
-            // 没绑邮箱的老用户，登录后提醒补一个
-            if (!result.data?.email) {
+            // 没绑邮箱的老用户，登录后提醒补一个（点了「以后再说」就 7 天不弹）
+            if (!result.data?.email && !isBindEmailSnoozed()) {
                 setBindEmailPrompt(true);
             }
 
@@ -7827,6 +7875,31 @@ export default function PhonePage() {
             );
         }
 
+        if (meSubPage === "resources") {
+            const row = (icon: string, label: string, onClick: () => void) => (
+                <div className="me-menu-item" onClick={onClick}>
+                    <span className="me-menu-icon">{icon}</span>
+                    <span className="me-menu-label">{label}</span>
+                    <span className="me-menu-arrow">›</span>
+                </div>
+            );
+            return (
+                <div className="me-page">
+                    <div style={{ padding: "12px 16px 8px", display: "flex", alignItems: "center", justifyContent: "center", position: "relative" }}>
+                        <button
+                            onClick={() => setMeSubPage("main")}
+                            style={{ position: "absolute", left: "16px", top: "50%", transform: "translateY(-50%)", background: "none", border: "none", fontSize: "20px", color: "#3d5c45", cursor: "pointer", padding: "8px" }}>←</button>
+                        <span style={{ fontSize: 17, fontWeight: 700, color: "#3d5c45" }}>资源管理</span>
+                    </div>
+                    <div className="me-menu">
+                        {row("📲", "应用管理", () => setCurrentApp("app-admin"))}
+                        {row("🖼️", "相册管理", () => setCurrentApp("gallery-admin"))}
+                        {row("📋", "发布更新日志", () => setMeSubPage("version-admin"))}
+                    </div>
+                </div>
+            );
+        }
+
         if (meSubPage === "version-admin") {
             return <VersionAdminPage authToken={authToken ?? ""} onClose={() => setMeSubPage("main")} />;
         }
@@ -7836,44 +7909,38 @@ export default function PhonePage() {
         }
 
         if (meSubPage === "profile") {
-            const handlePickAvatar = () => {
-                const input = document.createElement("input");
-                input.type = "file";
-                input.accept = "image/jpeg,image/png,image/webp,image/gif";
-                input.onchange = async () => {
-                    const file = input.files?.[0];
-                    if (!file) return;
-                    if (file.size > 2 * 1024 * 1024) { alert("头像图片超过 2MB，无法上传，请压缩或换一张"); return; }
-                    if (file.size > 500 * 1024) { if (!confirm("头像图片超过 500KB，可能加载较慢，是否继续？")) { input.value = ""; return; } }
-                    const token = localStorage.getItem("auth_token");
-                    if (!token) { alert("请先登录"); return; }
-                    setProfileUploading(true);
-                    setProfileMsg("");
-                    try {
-                        const fd = new FormData();
-                        fd.append("file", file);
-                        fd.append("kind", "avatar");
-                        fd.append("token", token);
-                        const up = await fetch("/api/upload", { method: "POST", body: fd });
-                        const upj = await up.json() as { success?: boolean; url?: string; error?: string };
-                        if (!upj.success || !upj.url) throw new Error(upj.error || "上传失败");
-                        const sv = await fetch("/api/auth", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ action: "update_avatar", authToken: token, avatarUrl: upj.url }),
-                        });
-                        const svj = await sv.json() as { success?: boolean; error?: string };
-                        if (!svj.success) throw new Error(svj.error || "保存失败");
-                        setProfileAvatar(upj.url);
-                        setMeHeadAvatar(upj.url);
-                        setProfileMsg("头像已更新");
-                    } catch (e) {
-                        setProfileMsg(e instanceof Error ? e.message : "上传失败");
-                    } finally {
-                        setProfileUploading(false);
-                    }
-                };
-                input.click();
+            const handlePickAvatar = async () => {
+                const token = localStorage.getItem("auth_token");
+                if (!token) { alert("请先登录"); return; }
+                // 先裁成正方形再传，页面上只显示几十像素，没必要存原图
+                const blob = await pickAndCropAvatar(400);
+                if (!blob) return;
+                setProfileUploading(true);
+                setProfileMsg("");
+                try {
+                    const fd = new FormData();
+                    const fname = blob.type === "image/jpeg" ? "avatar.jpg" : "avatar.webp";
+                    fd.append("file", new File([blob], fname, { type: blob.type || "image/webp" }));
+                    fd.append("kind", "avatar");
+                    fd.append("token", token);
+                    const up = await fetch("/api/upload", { method: "POST", body: fd });
+                    const upj = await up.json() as { success?: boolean; url?: string; error?: string };
+                    if (!upj.success || !upj.url) throw new Error(upj.error || "上传失败");
+                    const sv = await fetch("/api/auth", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ action: "update_avatar", authToken: token, avatarUrl: upj.url }),
+                    });
+                    const svj = await sv.json() as { success?: boolean; error?: string };
+                    if (!svj.success) throw new Error(svj.error || "保存失败");
+                    setProfileAvatar(upj.url);
+                    setMeHeadAvatar(upj.url);
+                    setProfileMsg("头像已更新");
+                } catch (e) {
+                    setProfileMsg(e instanceof Error ? e.message : "上传失败");
+                } finally {
+                    setProfileUploading(false);
+                }
             };
 
             const handleSaveName = async () => {
@@ -7974,7 +8041,17 @@ export default function PhonePage() {
             const handleUpdateAccount = async () => {
                 setAccountLoading(true);
                 setAccountMessage("");
+                if (!accountCurrentPassword.trim()) {
+                    setAccountMessage("先填一下现在的密码（忘了的话找管理员要临时密码）");
+                    setAccountLoading(false);
+                    return;
+                }
                 const token = localStorage.getItem("auth_token");
+                if (!token) {
+                    setAccountMessage("登录状态丢了，退出去重新登录一次再来改");
+                    setAccountLoading(false);
+                    return;
+                }
                 try {
                     const res = await fetch("/api/auth", {
                         method: "POST",
@@ -8476,6 +8553,11 @@ export default function PhonePage() {
                 <div className="me-menu">
                     <div className="me-group-label">个人资料</div>
                     {item("🪪", "编辑资料", goProfile)}
+                    {item("🏠", "我的主页", () => {
+                        setViewingUserProfile(loginUsername);
+                        setUserProfileBack("me");
+                        setCurrentApp("user-profile");
+                    })}
                     {item("📖", "我的自传", () => { setBioDraft(userBio); setBioMessage(""); setMeSubPage("bio"); })}
 
                     <div className="me-group-label">账号</div>
@@ -8492,18 +8574,12 @@ export default function PhonePage() {
                     {isAdmin && (
                         <>
                             <div className="me-group-label">管理员</div>
-                            {item("✅", "用户审核", () => setCurrentApp("admin-review"))}
                             {item("🛠️", "管理后台", () => {
                                 setAdminInitialTab("overview");
                                 setShowNewAdmin(true);
                             })}
-                            {item("🔑", "密码重置", () => {
-                                setAdminInitialTab("password_reset");
-                                setShowNewAdmin(true);
-                            })}
-                            {item("📲", "应用管理", () => setCurrentApp("app-admin"))}
-                            {item("🖼️", "相册管理", () => setCurrentApp("gallery-admin"))}
-                            {item("📋", "发布更新日志", () => setMeSubPage("version-admin"))}
+                            {item("✅", "用户审核", () => setCurrentApp("admin-review"))}
+                            {item("📦", "资源管理", () => setMeSubPage("resources"))}
                             {item("🎧", "客服工作台", () => setCurrentApp("support"))}
                         </>
                     )}
@@ -9894,6 +9970,7 @@ export default function PhonePage() {
                 onConsumeInitialPost={() => setForumInitialPostId(null)}
                 onViewUserProfile={(username) => {
                     setViewingUserProfile(username);
+                    setUserProfileBack("forum");
                     setCurrentApp("user-profile");
                 }}
             />
@@ -9907,7 +9984,14 @@ export default function PhonePage() {
                 isSelf={viewingUserProfile === loginUsername || !viewingUserProfile}
                 onClose={() => {
                     setViewingUserProfile(null);
-                    setCurrentApp("forum");
+                    if (userProfileBack === "me") {
+                        setCurrentApp("me");
+                        setMeSubPage("main");
+                    } else if (userProfileBack === "miniworkshop") {
+                        setCurrentApp("miniworkshop");
+                    } else {
+                        setCurrentApp("forum");
+                    }
                 }}
                 onOpenPost={(postId) => {
                     setViewingUserProfile(null);
@@ -10649,7 +10733,7 @@ export default function PhonePage() {
                             </div>
                             {!forgotPasswordSubmitted && !forgotCodeDone && (
                                 <div style={{ display: "flex", gap: 4, padding: 3, background: "rgba(165,214,167,0.18)", borderRadius: 999, marginBottom: 14 }}>
-                                    {([["email", "邮箱找回"], ["code", "管理员码"], ["apply", "提交申请"]] as const).map(([k, label]) => (
+                                    {([["email", "邮箱找回"], ["code", "我有码了"], ["apply", "申请重置"]] as const).map(([k, label]) => (
                                         <button
                                             key={k}
                                             onClick={() => setForgotMode(k)}
@@ -10733,7 +10817,12 @@ export default function PhonePage() {
                                                                 });
                                                                 const j = await r.json();
                                                                 if (!r.ok || j.error) {
-                                                                    alert(j.error || "验证码发不出去，稍后再试");
+                                                                    const msg = j.error || "验证码发不出去，稍后再试";
+                                                                    alert(msg);
+                                                                    // 账号没绑邮箱的话，直接把人送到「管理员码」那条路，别让他自己猜该去哪
+                                                                    if (msg.includes("没填邮箱")) {
+                                                                        setForgotMode("code");
+                                                                    }
                                                                     return;
                                                                 }
                                                                 setForgotEmailTip(j.message || "验证码已发出");
@@ -11280,7 +11369,7 @@ export default function PhonePage() {
                         )}
                         <div style={{ display: "flex", gap: 10 }}>
                             <button
-                                onClick={() => { setBindEmailPrompt(false); setBindEmailValue(""); setBindEmailError(""); }}
+                                onClick={() => { snoozeBindEmail(); setBindEmailPrompt(false); setBindEmailValue(""); setBindEmailError(""); }}
                                 style={{ flex: 1, padding: "10px 0", borderRadius: 10, border: "none", background: "#e5e7eb", color: "#3d5c45", fontWeight: 600, fontSize: 13 }}>
                                 以后再说
                             </button>
@@ -11303,7 +11392,9 @@ export default function PhonePage() {
                                         if (j.success) {
                                             setBindEmailPrompt(false);
                                             setBindEmailValue("");
-                                            setToast({ show: true, message: "邮箱绑好了，以后忘密码能自己找回" });
+                                            // 走统一的 showToast，2 秒后自己消失；
+                                            // 直接 setToast 的话没人收尾，那条提示会一直挂在屏幕中间
+                                            showToast("邮箱绑好了，以后忘密码能自己找回");
                                         } else {
                                             setBindEmailError(j.error || "保存失败，稍后再试");
                                         }

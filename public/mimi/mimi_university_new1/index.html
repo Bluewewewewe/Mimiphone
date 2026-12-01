@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="css/schedule.css?v=10">
 <link rel="stylesheet" href="css/teacher.css?v=10">
 <link rel="stylesheet" href="css/extra.css?v=10">
-<link rel="stylesheet" href="css/workshop.css?v=16">
+<link rel="stylesheet" href="css/workshop.css?v=17">
 <style>
     /* 按钮被点击时的样式：绿色背景，白色文字，持续300ms（不影响登录页切换按钮） */
     .btn-active:not(.auth-tab) {
@@ -309,6 +309,7 @@
                         <span>更多</span><i class="ws-more-arrow">▾</i>
                     </button>
                     <div class="ws-more-list" id="wsMoreList" hidden>
+                        <button type="button" class="ws-sidebar-btn" onclick="wsOpenMyProfile()">我的主页</button>
                         <button type="button" class="ws-sidebar-btn" onclick="wsReShowDisclaimer()">免责声明</button>
                         <button type="button" class="ws-sidebar-btn" onclick="wsOpenLeaderApply()">团长申请</button>
                         <button type="button" id="wsLeaderBtn" class="ws-sidebar-btn" style="display:none;" onclick="wsOpenLeaderPanel()">团长后台</button>
@@ -902,7 +903,7 @@
 <script src="js/schedule.js?v=10"></script>
 <script src="js/teacher.js?v=10"></script>
 <script src="js/extra.js?v=10"></script>
-<script src="js/workshop.js?v=16"></script>
+<script src="js/workshop.js?v=17"></script>
 
 </body>
 </html>

@@ -309,6 +309,30 @@ export async function GET(request: NextRequest) {
           likedPostIds = (pl || []).map((l: any) => l.post_id);
         }
 
+        // 列表上的数字必须和楼里一致，所以这里现数一遍。
+        // 表上那几个 *_count 是冗余字段，老帖子从来没回填过，直接信它会显示 0。
+        if (posts.length > 0) {
+          const postIds = posts.map((p: any) => p.id);
+          const tally = async (table: string, extra?: (q: any) => any) => {
+            let q = supabase.from(table).select("post_id").in("post_id", postIds).limit(50000);
+            if (extra) q = extra(q);
+            const { data: rows } = await q;
+            const m = new Map<string, number>();
+            (rows || []).forEach((r: any) => m.set(r.post_id, (m.get(r.post_id) || 0) + 1));
+            return m;
+          };
+          const [replyMap, favMap, likeMap] = await Promise.all([
+            tally("pickup_replies", (q) => q.eq("status", "active")),
+            tally("pickup_post_favorites"),
+            tally("pickup_post_likes"),
+          ]);
+          posts.forEach((p: any) => {
+            p.replies_count = replyMap.get(p.id) || 0;
+            p.favorites_count = favMap.get(p.id) || 0;
+            p.likes_count = likeMap.get(p.id) || 0;
+          });
+        }
+
         return NextResponse.json({ success: true, posts, total: count || 0, page, likedPostIds });
       }
 
@@ -440,37 +464,45 @@ export async function GET(request: NextRequest) {
       }
 
       case "tags": {
-        // 标签由管理员统一维护，用户只能从已上架的标签里选，不能自己建
+        // 标签谁都能提，提完进待审核队列，管理员点头才上架。
+        // 排序不能看 use_count——那个冗余字段从来没回填过，全是 0，
+        // 这里现数一遍「有多少栋楼在用」，楼多的排前面。
         const query = url.searchParams.get("q");
-        // 管理员才有「新建标签」入口，前端按这个决定要不要显示按钮
-        let canCreate = false;
-        if (viewerId) {
-          const { data: me } = await supabase.from("users").select("role").eq("id", viewerId).maybeSingle();
-          canCreate = !!me && (me.role === "admin" || me.role === "super_admin");
-        }
 
-        if (query) {
-          const { data, error } = await supabase
-            .from("pickup_tags")
-            .select("*")
-            .eq("approved", true)
-            .ilike("name", `%${query}%`)
-            .is("merged_into", null)
-            .order("use_count", { ascending: false })
-            .limit(30);
-          if (error) throw error;
-          return NextResponse.json({ success: true, tags: data || [], canCreate });
-        }
-
-        const { data, error } = await supabase
+        const { data: rawTags, error } = await supabase
           .from("pickup_tags")
           .select("*")
           .eq("approved", true)
-          .is("merged_into", null)
-          .order("use_count", { ascending: false })
-          .limit(50);
+          .is("merged_into", null);
         if (error) throw error;
-        return NextResponse.json({ success: true, tags: data || [], canCreate });
+
+        const { data: postsForTag } = await supabase
+          .from("pickup_posts")
+          .select("tag_ids")
+          .eq("status", "active")
+          .limit(50000);
+        const tagCount = new Map<string, number>();
+        (postsForTag || []).forEach((p: any) => {
+          (p.tag_ids || []).forEach((id: string) => tagCount.set(id, (tagCount.get(id) || 0) + 1));
+        });
+
+        let tagList: any[] = (rawTags || []).map((t: any) => ({
+          ...t,
+          post_count: tagCount.get(t.id) || 0,
+        }));
+        // 有楼的按楼数降序，一样多的让新建的排前面
+        tagList.sort(
+          (a: any, b: any) =>
+            b.post_count - a.post_count ||
+            String(b.created_at || "").localeCompare(String(a.created_at || ""))
+        );
+
+        if (query) {
+          const kw = query.replace(/^#/, "").toLowerCase();
+          tagList = tagList.filter((t: any) => String(t.name).toLowerCase().includes(kw)).slice(0, 30);
+        }
+
+        return NextResponse.json({ success: true, tags: tagList, canCreate: true });
       }
 
       case "identity": {
@@ -978,8 +1010,8 @@ export async function POST(request: NextRequest) {
       }
 
       case "create_tag": {
-        // 标签由管理员统一维护，用户不能自己建
-        await requirePickupAdmin(body);
+        // 用户自己提标签，提完 approved=false 挂着等管理员审核；
+        // 管理员自己提的不用审，直接上架。user 是 POST 入口已经验过的身份。
         const name = (body.name || "").toString().trim();
         if (!name || name.length > 20) return badRequest("标签名 1~20 字");
         const normalizedName = name.startsWith("#") ? name : `#${name}`;
@@ -987,16 +1019,28 @@ export async function POST(request: NextRequest) {
         const { data: existing } = await supabase
           .from("pickup_tags").select("id, name, approved").eq("name", normalizedName).maybeSingle();
         if (existing) {
-          return NextResponse.json({ success: true, tag: existing, exists: true });
+          return NextResponse.json({
+            success: true,
+            tag: existing,
+            exists: true,
+            approved: existing.approved,
+          });
         }
 
+        const isAdminUser = user.role === "admin" || user.role === "super_admin";
+        // 注意：pickup_tags 表上没有 creator_id 列，别往里塞，塞了 Supabase 直接报错
         const { data, error } = await supabase
           .from("pickup_tags")
-          .insert({ name: normalizedName, approved: true, use_count: 0, creator_id: user.id, admin_only: true })
+          .insert({
+            name: normalizedName,
+            approved: isAdminUser,
+            use_count: 0,
+            admin_only: false,
+          })
           .select()
           .single();
         if (error) throw error;
-        return NextResponse.json({ success: true, tag: data });
+        return NextResponse.json({ success: true, tag: data, pending: !isAdminUser });
       }
 
       case "like_post": {
@@ -1382,21 +1426,8 @@ export async function POST(request: NextRequest) {
         const approved = body.approved !== false;
         if (!tagId) return badRequest("缺少 tagId");
 
-        // 查询标签信息用于通知
-        const { data: tagInfo } = await supabase
-          .from("pickup_tags").select("name, creator_id").eq("id", tagId).single();
-
+        // 表上没有 creator_id 列，查了会直接报错，这里只更新状态
         await supabase.from("pickup_tags").update({ approved }).eq("id", tagId);
-
-        // 通知标签创建者
-        if (tagInfo?.creator_id) {
-          insertNotification({
-            userId: tagInfo.creator_id,
-            type: "admin_action",
-            title: `你创建的标签「${tagInfo.name}」已${approved ? "通过" : "拒绝"}`,
-          });
-        }
-
         return NextResponse.json({ success: true });
       }
 

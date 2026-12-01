@@ -677,6 +677,21 @@ function wsUpdateToolbar() {
     if (adminBtn) adminBtn.style.display = wsHasAnyWorkshopPerm() ? "block" : "none";
 }
 
+/** 作坊在 iframe 里，主页要父页面开，用 postMessage 递上去 */
+function wsOpenProfile(name) {
+    const n = String(name || "").trim();
+    if (!n) return;
+    try {
+        window.parent.postMessage({ type: "mimi:openProfile", username: n }, "*");
+    } catch (e) {
+        console.warn("打开主页失败", e);
+    }
+}
+
+function wsOpenMyProfile() {
+    wsOpenProfile((wsUser && wsUser.name) || "");
+}
+
 /** 侧栏「更多」折叠：免责声明 / 团长申请 / 团长后台 / 管理后台 / 通知 */
 function wsToggleMore(force) {
     const list = document.getElementById("wsMoreList");
@@ -1036,7 +1051,7 @@ function wsRenderGroupRank(body) {
             <span class="ws-rank-no${i < 3 ? " top" + (i + 1) : ""}">${i + 1}</span>
             <div class="ws-rank-info">
                 <div class="ws-rank-name">${wsEscape(r.g.name)} <span class="ws-card-status" style="color:${st.color};background:${st.bg};">${wsEscape(st.label)}</span></div>
-                <div class="ws-rank-meta">团长 ${wsEscape(r.g.leaderUser)} · ${r.count} 个制品</div>
+                <div class="ws-rank-meta">团长 <a href="javascript:void(0)" onclick="wsOpenProfile('${wsEscape(r.g.leaderUser)}')" style="color:inherit;">${wsEscape(r.g.leaderUser)}</a> · ${r.count} 个制品</div>
             </div>
             <span class="ws-rank-want">${r.want}</span>
         </div>`;
@@ -1735,7 +1750,7 @@ function wsRenderAdmin() {
             .join("");
         return `<div class="ws-admin-group-card">
             <div class="ws-list-row">
-                <span><b>${wsEscape(g.name)}</b> · 团长 ${wsEscape(g.leaderUser)}</span>
+                <span><b>${wsEscape(g.name)}</b> · 团长 <a href="javascript:void(0)" onclick="wsOpenProfile('${wsEscape(g.leaderUser)}')" style="color:inherit;">${wsEscape(g.leaderUser)}</a></span>
                 <span>${wsStatusBadgeHtml(g)}</span>
             </div>
             <div class="ws-admin-hint">${wsFormatDate(g.startAt)} ~ ${wsFormatDate(g.endAt)} · 上限 ${g.maxProducts} 个 · ${cyc.label}（${cyc.total}天）· 第 ${g.round} 轮${remainText}</div>

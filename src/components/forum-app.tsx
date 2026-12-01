@@ -652,7 +652,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
     const [notifications, setNotifications] = useState<any[]>([]);
     const [notifLoading, setNotifLoading] = useState(false);
     const [notifFilter, setNotifFilter] = useState<"all" | "like" | "comment">("all");
-    const [detailReturnView, setDetailReturnView] = useState<"sections" | "posts" | "notifications" | "me">("sections");
+    const [detailReturnView, setDetailReturnView] = useState<"sections" | "posts" | "search" | "notifications" | "me">("sections");
 
     const refreshUnread = useCallback(async () => {
         if (!getAuthToken()) return;
@@ -1198,6 +1198,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                             role="button"
                             tabIndex={0}
                             onClick={async () => {
+                                setDetailReturnView("sections");
                                 setView("postDetail");
                                 const fresh = await fetchForumPostDetail(pinnedAnnounce.id);
                                 setCurrentPost(fresh || pinnedAnnounce);
@@ -1593,6 +1594,8 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                 key={post.id}
                                 onClick={async () => {
                                     incrementViewCount(post.id);
+                                    // 记住是从帖子列表点进来的，返回要回列表，不能直接跳回板块主页
+                                    setDetailReturnView("posts");
                                     setView("postDetail");
                                     const fresh = await fetchForumPostDetail(post.id);
                                     setCurrentPost(fresh || post);
@@ -1710,6 +1713,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                             setCurrentPost(null);
                             if (mainTab === "home") {
                                 if (detailReturnView === "posts") setView("posts");
+                                else if (detailReturnView === "search") setView("search");
                                 else { setView("sections"); setCurrentSection(null); }
                             } else if (mainTab === "messages") {
                                 setView("messages");
@@ -2662,6 +2666,8 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                 key={post.id}
                                 onClick={async () => {
                                     incrementViewCount(post.id);
+                                    // 从搜索结果进来的，返回要回搜索页，别跳到板块主页
+                                    setDetailReturnView("search");
                                     setView("postDetail");
                                     const fresh = await fetchForumPostDetail(post.id);
                                     setCurrentPost(fresh || post);
