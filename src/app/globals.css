@@ -424,6 +424,8 @@ html, body {
   width: 100vw !important;
   margin: 0 !important;
   min-height: 100vh !important;
+  background: transparent !important; /* 修复：原 var(--bg-primary) 是黑色，导致内容区四周漏黑边 */
+  position: static !important;
 }
 
 .phone-page {
