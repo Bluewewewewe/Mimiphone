@@ -75,7 +75,14 @@ export default function FamilyHomeScreen({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="family-home-light h-full flex flex-col">
+      {/* 仅本页：把原来浅色/白色的文字统一改成深色，避免在浅色背景上看不清 */}
+      <style>{`
+        .family-home-light,
+        .family-home-light * {
+          color: #2f2a24 !important;
+        }
+      `}</style>
       {/* 顶栏 */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.04]">
         <button onClick={onBack} className="flex items-center gap-1 text-white/40 hover:text-white/70 transition-colors">
