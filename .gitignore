@@ -36,3 +36,6 @@ next-env.d.ts
 # IDE
 .idea
 .vscode
+
+# 用户上传的临时文件（不纳入版本库）
+.uploads/
