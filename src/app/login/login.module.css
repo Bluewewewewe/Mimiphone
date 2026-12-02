@@ -97,12 +97,13 @@
   box-shadow: none;
 }
 
-/* 链接层铺满 shell，两个 a 各自绝对定位 */
+/* 链接层铺满 shell，但不拦截输入框与按钮的点击 */
 .links {
   position: absolute;
   inset: 0;
   margin: 0;
   padding: 0;
+  pointer-events: none;
 }
 
 /* 链接文字透明，只保留与底图文字对齐的可点击热区 */
@@ -115,6 +116,7 @@
   white-space: nowrap;
   color: transparent;
   text-decoration: none;
+  pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -151,4 +153,165 @@
   font-size: inherit;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+
+.loginButton:disabled {
+  cursor: default;
+}
+
+/* ============================================================
+ * 身份设置弹窗（不依赖 Tailwind，全部用 CSS Module 实现）
+ * ============================================================ */
+.setupOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+}
+
+.setupPanel {
+  width: 100%;
+  max-width: 360px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  padding: 20px;
+  border-radius: 20px;
+  background: #fffdf5;
+  color: #150f32;
+  box-shadow: 0 24px 60px rgba(21, 15, 50, 0.28);
+}
+
+.setupProgress {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.setupBar {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: #e8e2c8;
+  transition: background 0.2s ease;
+}
+
+.setupBarActive {
+  background: #8b5cf6;
+}
+
+.setupStep {
+  display: grid;
+  gap: 10px;
+}
+
+.setupTitle {
+  margin: 0 0 4px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.setupAccent {
+  color: #8b5cf6;
+}
+
+.setupOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.setupOption {
+  padding: 12px 8px;
+  border: 1px solid #e8e2c8;
+  border-radius: 12px;
+  background: #f7f7e4;
+  color: #150f32;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.setupOptionActive {
+  border-color: #150f32;
+  background: #150f32;
+  color: #f7d94c;
+}
+
+.setupInput {
+  width: 100%;
+  margin-top: 2px;
+  padding: 10px 12px;
+  border: 1px solid #e8e2c8;
+  border-radius: 10px;
+  background: #fff;
+  color: #150f32;
+  font-size: 14px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.setupSummary {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 14px;
+  background: #f7f7e4;
+}
+
+.setupSummaryRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.setupSummaryLabel {
+  color: #8b8570;
+}
+
+.setupSummaryValue {
+  font-weight: 600;
+  color: #150f32;
+}
+
+.setupComplete {
+  width: 100%;
+  margin-top: 4px;
+  padding: 13px;
+  border: none;
+  border-radius: 14px;
+  background: #150f32;
+  color: #f7d94c;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.setupRestart {
+  width: 100%;
+  padding: 8px;
+  border: none;
+  background: transparent;
+  color: #8b8570;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.setupBack {
+  margin-top: 12px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #8b8570;
+  font-size: 12px;
+  cursor: pointer;
 }

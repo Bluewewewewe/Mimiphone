@@ -2,41 +2,81 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Image from 'next/image'
 import { useStore } from '@/store/useStore'
 import styles from './login.module.css'
 
 /**
  * 登录页（/login）
  *
- * 说明：
- * - 本次只调整「页面 UI」为新版设计稿（浅米白底 + 嫩黄绿卡片 + 账号/密码输入框），
- *   身份设置（爸爸/妈妈/你的称呼、家庭模式）等原有逻辑与组件全部原样保留。
- * - 首次登录：弹出身份设置 → 保存到 store → 跳转 /phone；已完成设置则直接跳转。
- * - 顶部头像素材：public/images/login_avatar.png（透明底 PNG）。
+ * 交互层（输入框 / 忘记密码 / 注册 / 登录按钮）按成品图位置绝对定位。
+ * 登录改为真实账号密码校验（对齐 main 的实现）：校验通过后才进入身份设置或主页。
  */
 export default function LoginPage() {
   const router = useRouter()
   const { hasCompletedSetup, identity } = useStore()
-  // 身份设置弹窗不再默认弹出，改为点击「登录」后出现，保证先看到登录页 UI
   const [showSetup, setShowSetup] = useState(false)
   const [account, setAccount] = useState('')
   const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  // 始终展示登录页；已完成身份设置的用户点击登录后直接进入主页。
-  const handleLogin = () => {
-    if (hasCompletedSetup && identity) {
-      router.push('/phone')
+  const handleLogin = async () => {
+    if (busy) return
+
+    const username = account.trim()
+    const pwd = password
+    if (!username) {
+      window.alert('请输入账号')
       return
     }
-    setShowSetup(true)
+    if (!pwd) {
+      window.alert('请输入密码')
+      return
+    }
+
+    setBusy(true)
+    try {
+      const response = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'login', username, password: pwd }),
+      })
+      const result = (await response.json()) as {
+        success?: boolean
+        error?: string
+        banReason?: string
+        data?: { token?: string; username?: string; displayName?: string }
+      }
+
+      if (!response.ok || !result.success || !result.data?.token) {
+        window.alert(result.error || result.banReason || '账号或密码错误')
+        return
+      }
+
+      localStorage.setItem('auth_token', result.data.token)
+      localStorage.setItem(
+        'auth_user',
+        JSON.stringify({
+          username: result.data.username || username,
+          displayName: result.data.displayName || username,
+        })
+      )
+
+      if (hasCompletedSetup && identity) {
+        router.push('/phone')
+        return
+      }
+      setShowSetup(true)
+    } catch {
+      window.alert('网络错误，请重试')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
     <main className={styles.page}>
       <div className={styles.shell}>
-        
-        {/* 嫩黄绿色表单卡片：超大顶部圆角 */}
+        {/* 表单卡片：只作为交互层容器，背景为整张成品图 */}
         <section className={styles.card}>
           <h1 className={styles.title}>米米宇宙</h1>
           <p className={styles.subtitle}>独属于甜玉米的宇宙</p>
@@ -72,13 +112,11 @@ export default function LoginPage() {
             </a>
           </div>
 
-          {/* 弹性留白：将登录按钮推到卡片底部 */}
-          <div className={styles.spacer} />
-
           <button
             className={styles.loginButton}
             type="button"
             onClick={handleLogin}
+            disabled={busy}
           >
             登录
           </button>
@@ -86,17 +124,19 @@ export default function LoginPage() {
       </div>
 
       {showSetup && (
-        <IdentitySetup onComplete={() => {
-          setShowSetup(false)
-          router.push('/phone')
-        }} />
+        <IdentitySetup
+          onComplete={() => {
+            setShowSetup(false)
+            router.push('/phone')
+          }}
+        />
       )}
     </main>
   )
 }
 
 /**
- * 身份设置（原有逻辑与 UI 均未改动，只随页面一起挪到本文件）
+ * 身份设置（原有逻辑不变；样式改为 CSS Module，避免依赖项目未安装的 Tailwind）
  */
 function IdentitySetup({ onComplete }: { onComplete: () => void }) {
   const { setIdentity, setHasCompletedSetup } = useStore()
@@ -130,39 +170,43 @@ function IdentitySetup({ onComplete }: { onComplete: () => void }) {
     onComplete()
   }
 
+  const renderOptions = (
+    options: string[],
+    current: string,
+    onSelect: (option: string) => void
+  ) => (
+    <div className={styles.setupOptions}>
+      {options.map((option) => (
+        <button
+          key={option}
+          onClick={() => onSelect(option)}
+          className={`${styles.setupOption} ${current === option ? styles.setupOptionActive : ''}`}
+        >
+          {option}
+        </button>
+      ))}
+    </div>
+  )
+
   const renderStep = () => {
     switch (step) {
       case 1:
         return (
-          <div className="space-y-3">
-            <h3 className="text-base font-medium text-center mb-3">
-              你想怎么称呼<span className="text-purple-400">爸爸</span>？
+          <div className={styles.setupStep}>
+            <h3 className={styles.setupTitle}>
+              你想怎么称呼<span className={styles.setupAccent}>爸爸</span>？
             </h3>
-            <div className="grid grid-cols-2 gap-2">
-              {roleAOptions.map((option) => (
-                <button
-                  key={option}
-                  onClick={() => {
-                    setFormData({ ...formData, roleA_name: option })
-                    setStep(2)
-                  }}
-                  className={`p-3 rounded-xl text-sm font-medium transition-all ${
-                    formData.roleA_name === option
-                      ? 'bg-purple-500 text-white shadow-lg'
-                      : 'glass hover:bg-glass-hover'
-                  }`}
-                >
-                  {option}
-                </button>
-              ))}
-            </div>
+            {renderOptions(roleAOptions, formData.roleA_name, (option) => {
+              setFormData({ ...formData, roleA_name: option })
+              setStep(2)
+            })}
             {formData.roleA_name === '自定义' && (
               <input
                 type="text"
                 value={customRoleA}
                 onChange={(e) => setCustomRoleA(e.target.value)}
                 placeholder="输入自定义称呼"
-                className="input mt-2"
+                className={styles.setupInput}
                 autoFocus
               />
             )}
@@ -170,125 +214,99 @@ function IdentitySetup({ onComplete }: { onComplete: () => void }) {
         )
       case 2:
         return (
-          <div className="space-y-3">
-            <h3 className="text-base font-medium text-center mb-3">
-              你想怎么称呼<span className="text-pink-400">妈妈</span>？
+          <div className={styles.setupStep}>
+            <h3 className={styles.setupTitle}>
+              你想怎么称呼<span className={styles.setupAccent}>妈妈</span>？
             </h3>
-            <div className="grid grid-cols-2 gap-2">
-              {roleBOptions.map((option) => (
-                <button
-                  key={option}
-                  onClick={() => {
-                    setFormData({ ...formData, roleB_name: option })
-                    setStep(3)
-                  }}
-                  className={`p-3 rounded-xl text-sm font-medium transition-all ${
-                    formData.roleB_name === option
-                      ? 'bg-pink-500 text-white shadow-lg'
-                      : 'glass hover:bg-glass-hover'
-                  }`}
-                >
-                  {option}
-                </button>
-              ))}
-            </div>
+            {renderOptions(roleBOptions, formData.roleB_name, (option) => {
+              setFormData({ ...formData, roleB_name: option })
+              setStep(3)
+            })}
           </div>
         )
       case 3:
         return (
-          <div className="space-y-3">
-            <h3 className="text-base font-medium text-center mb-3">
-              爸妈怎么<span className="text-cyan-400">称呼你</span>？
+          <div className={styles.setupStep}>
+            <h3 className={styles.setupTitle}>
+              爸妈怎么<span className={styles.setupAccent}>称呼你</span>？
             </h3>
-            <div className="grid grid-cols-2 gap-2">
-              {userNameOptions.map((option) => (
-                <button
-                  key={option}
-                  onClick={() => {
-                    setFormData({ ...formData, user_name: option })
-                    setStep(4)
-                  }}
-                  className={`p-3 rounded-xl text-sm font-medium transition-all ${
-                    formData.user_name === option
-                      ? 'bg-cyan-500 text-white shadow-lg'
-                      : 'glass hover:bg-glass-hover'
-                  }`}
-                >
-                  {option}
-                </button>
-              ))}
-            </div>
+            {renderOptions(userNameOptions, formData.user_name, (option) => {
+              setFormData({ ...formData, user_name: option })
+              setStep(4)
+            })}
           </div>
         )
       case 4:
         return (
-          <div className="space-y-3">
-            <h3 className="text-base font-medium text-center mb-3">
-              选择家庭<span className="text-amber-400">称谓模式</span>
+          <div className={styles.setupStep}>
+            <h3 className={styles.setupTitle}>
+              选择家庭<span className={styles.setupAccent}>称谓模式</span>
             </h3>
-            <div className="grid grid-cols-2 gap-2">
-              {familyModeOptions.map((option) => (
-                <button
-                  key={option}
-                  onClick={() => {
-                    setFormData({ ...formData, family_mode: option })
-                    setStep(5)
-                  }}
-                  className={`p-3 rounded-xl text-sm font-medium transition-all ${
-                    formData.family_mode === option
-                      ? 'bg-amber-500 text-white shadow-lg'
-                      : 'glass hover:bg-glass-hover'
-                  }`}
-                >
-                  {option}
-                </button>
-              ))}
-            </div>
+            {renderOptions(familyModeOptions, formData.family_mode, (option) => {
+              setFormData({ ...formData, family_mode: option })
+              setStep(5)
+            })}
           </div>
         )
       case 5:
         return (
-          <div className="space-y-3">
-            <h3 className="text-base font-medium text-center mb-2">确认你的家庭设定</h3>
-            <div className="glass-card p-4 space-y-2">
-              <div className="flex justify-between text-sm">
-                <span className="text-white/40">爸爸称呼：</span>
-                <span className="font-medium text-purple-400">{formData.roleA_name === '自定义' ? customRoleA : formData.roleA_name}</span>
+          <div className={styles.setupStep}>
+            <h3 className={styles.setupTitle}>确认你的家庭设定</h3>
+            <div className={styles.setupSummary}>
+              <div className={styles.setupSummaryRow}>
+                <span className={styles.setupSummaryLabel}>爸爸称呼：</span>
+                <span className={styles.setupSummaryValue}>
+                  {formData.roleA_name === '自定义' ? customRoleA : formData.roleA_name}
+                </span>
               </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-white/40">妈妈称呼：</span>
-                <span className="font-medium text-pink-400">{formData.roleB_name === '自定义' ? customRoleB : formData.roleB_name}</span>
+              <div className={styles.setupSummaryRow}>
+                <span className={styles.setupSummaryLabel}>妈妈称呼：</span>
+                <span className={styles.setupSummaryValue}>
+                  {formData.roleB_name === '自定义' ? customRoleB : formData.roleB_name}
+                </span>
               </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-white/40">你的称呼：</span>
-                <span className="font-medium text-cyan-400">{formData.user_name === '自定义' ? customUserName : formData.user_name}</span>
+              <div className={styles.setupSummaryRow}>
+                <span className={styles.setupSummaryLabel}>你的称呼：</span>
+                <span className={styles.setupSummaryValue}>
+                  {formData.user_name === '自定义' ? customUserName : formData.user_name}
+                </span>
               </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-white/40">家庭模式：</span>
-                <span className="font-medium text-amber-400">{formData.family_mode === '自定义' ? customFamilyMode : formData.family_mode}</span>
+              <div className={styles.setupSummaryRow}>
+                <span className={styles.setupSummaryLabel}>家庭模式：</span>
+                <span className={styles.setupSummaryValue}>
+                  {formData.family_mode === '自定义' ? customFamilyMode : formData.family_mode}
+                </span>
               </div>
             </div>
-            <button onClick={handleComplete} className="w-full py-3 rounded-2xl bg-gradient-to-r from-purple-500 to-pink-500 text-white font-medium active:scale-[0.97] transition-transform mt-2">
+            <button onClick={handleComplete} className={styles.setupComplete}>
               ❤️ 开始温馨之旅
             </button>
-            <button onClick={() => setStep(1)} className="w-full py-2 text-sm text-white/40">重新设置</button>
+            <button onClick={() => setStep(1)} className={styles.setupRestart}>
+              重新设置
+            </button>
           </div>
         )
-      default: return null
+      default:
+        return null
     }
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-      <div className="glass-card w-full max-w-sm p-5 animate-slideUp">
-        <div className="flex gap-1.5 mb-4">
+    <div className={styles.setupOverlay}>
+      <div className={styles.setupPanel}>
+        <div className={styles.setupProgress}>
           {[1, 2, 3, 4, 5].map((i) => (
-            <div key={i} className={`flex-1 h-1 rounded-full transition-all ${i <= step ? 'bg-purple-500' : 'bg-white/20'}`} />
+            <div
+              key={i}
+              className={`${styles.setupBar} ${i <= step ? styles.setupBarActive : ''}`}
+            />
           ))}
         </div>
         {renderStep()}
         {step > 1 && step < 5 && (
-          <button onClick={() => setStep(step - 1)} className="text-white/30 text-xs mt-3 hover:text-white/60 transition-colors">← 返回上一步</button>
+          <button onClick={() => setStep(step - 1)} className={styles.setupBack}>
+            ← 返回上一步
+          </button>
         )}
       </div>
     </div>
