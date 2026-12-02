@@ -1,10 +1,7 @@
-# dependencies
+# Dependencies
 /node_modules
 /.pnp
 .pnp.js
-
-# testing
-/coverage
 
 # next.js
 /.next/
@@ -37,5 +34,46 @@ next-env.d.ts
 .idea
 .vscode
 
-# 用户上传的临时文件（不纳入版本库）
+# 用户上传的临时文件
 .uploads/
+
+# main 上游追加
+.cozeproj/reduction
+.preview
+.dist/
+build/
+out/
+.next/
+.rsbuild/
+coverage/
+*.lcov
+.nyc_output
+logs/
+*.log
+pnpm-debug.log*
+lerna-debug.log*
+.pids
+*.pid
+*.seed
+*.pid.lock
+.cache/
+.parcel-cache/
+.eslintcache
+.stylelintcache
+.npm
+.yarn/cache
+.yarn/unplugged
+.yarn/build-state.yml
+.yarn/install-state.gz
+node-compile-cache/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+*.swp
+*.swo
+*~
+.turbo
+.coze-logs
+.codegraph

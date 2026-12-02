@@ -1,0 +1,38 @@
+# Fly.io 部署配置
+# app 名全局唯一。如果 mimi-cosmos-hk 已被占用，
+# 先 fly apps create 换一个名字，再把这里改一致。
+
+app = "mimi-cosmos-hk"
+primary_region = "hkg"          # 香港，到大陆 30-50ms
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "5000"
+  NODE_ENV = "production"
+
+[http_service]
+  internal_port = 5000
+  force_https = true
+
+  # 常驻 1 台。scale-to-zero 会让空闲后的第一次访问等机器启动 + 健康检查通过，
+  # Fly 代理在这种场景下超时就返回 502，粉丝会以为站挂了。
+  # 保持 1 台常驻，换来稳定首屏；有流量时仍会自动扩。
+  min_machines_running = 1
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  processes = ["app"]
+
+  [[http_service.checks]]
+    # /api/health 是纯存活探针（不碰数据库），所以可以检查得勤一些。
+    # 依赖状态在 /api/ready 里查，由 CI 部署后验证。
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/api/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"                # Next.js 16 跑 SSR，1GB 是底线

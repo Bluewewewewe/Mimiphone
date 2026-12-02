@@ -1,0 +1,55 @@
+name: Deploy to Fly.io
+
+# 推到 main 就自动部署，等价于 Vercel 那套体验
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: fly-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install flyctl
+        run: |
+          curl -fsSL https://fly.io/install.sh | sh
+          echo "$HOME/.fly/bin" >> $GITHUB_PATH
+
+      - name: Ensure app exists
+        # app 名全局唯一，首次部署前必须先创建。已存在时这条会报错，用 || true 吞掉；
+        # 真正的错误（权限、org）会在下一步 deploy 里暴露出来。
+        run: flyctl apps create mimi-cosmos-hk || true
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+      - name: Deploy
+        run: flyctl deploy --remote-only --app mimi-cosmos-hk
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+      - name: Smoke test /api/ready
+        # 部署成功 ≠ 服务可用。/api/health 只证明进程活着，
+        # /api/ready 才检查环境变量齐不齐、Supabase 通不通。
+        # 漏灌 secret 的时候，就是这一步把流水线打红。
+        run: |
+          URL="https://mimi-cosmos-hk.fly.dev/api/ready"
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /tmp/ready.json -w '%{http_code}' "$URL" || echo 000)
+            echo "attempt $i -> HTTP $code"
+            if [ "$code" = "200" ]; then
+              echo "readiness OK:"
+              cat /tmp/ready.json
+              exit 0
+            fi
+            sleep 6
+          done
+          echo "::error::/api/ready 在 120 秒内没有返回 200，最后一次响应如下："
+          cat /tmp/ready.json || true
+          exit 1

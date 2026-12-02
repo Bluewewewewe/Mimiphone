@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <!-- ========================================
+         1. 页面基础信息
+    ========================================= -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>米米宇宙 - 智能教务管理系统</title>
+    <link rel="stylesheet" href="css/core.css?v=10">
+<link rel="stylesheet" href="css/auth.css?v=10">
+<link rel="stylesheet" href="css/schedule.css?v=10">
+<link rel="stylesheet" href="css/teacher.css?v=10">
+<link rel="stylesheet" href="css/extra.css?v=10">
+<link rel="stylesheet" href="css/workshop.css?v=11">
+<style>
+    /* 按钮被点击时的样式：绿色背景，白色文字，持续300ms（不影响登录页切换按钮） */
+    .btn-active:not(.auth-tab) {
+        background-color: #c0e070 !important;
+        color: white !important;
+    }
+</style>
+</head>
+
+<body onclick="autoPlayAttempt()">
+
+<audio id="bgm" loop preload="auto" style="display:none;">
+    <source src="Tyu me.m4a" type="audio/mp4">
+</audio>
+
+<!-- ========================================
+     3. 登录 / 注册页面
+========================================= -->
+<div id="authPage" class="auth-page" style="display:none;">
+    <div class="auth-card">
+        <div class="auth-header">
+            <h1>🌿 米米宇宙</h1>
+            <p>甜玉米专属 ✨ 栩你渝生CP粉丝空间</p>
+        </div>
+
+        <!-- 登录/注册切换 -->
+        <div id="authTabs" class="auth-tabs">
+            <button class="auth-tab active" onclick="switchAuthTab('login')">登录</button>
+            <button class="auth-tab" onclick="switchAuthTab('register')">注册</button>
+        </div>
+
+        <!-- 登录页 -->
+        <div id="loginPage" class="gate-step">
+            <div class="gate-welcome-icon">🌽</div>
+            <h2 class="gate-title">欢迎回来</h2>
+            <p class="gate-desc">使用账号密码登录</p>
+            <div class="gate-weibo-form">
+                <div class="gate-form-group">
+                    <label>用户名</label>
+                    <input type="text" id="loginUsername" placeholder="输入用户名">
+                </div>
+                <div class="gate-form-group">
+                    <label>密码</label>
+                    <input type="password" id="loginPassword" placeholder="输入密码">
+                </div>
+                <button class="gate-btn gate-btn-primary" onclick="doLogin()">登录 🚀</button>
+            </div>
+            <p id="loginError" class="gate-error" style="display:none;"></p>
+        </div>
+
+        <!-- 注册页 -->
+        <div id="registerPage" class="gate-step" style="display:none;">
+            <h2 class="gate-title">加入米米宇宙</h2>
+            <p class="gate-desc">需要栩你渝生超话7级以上才能注册</p>
+            <div class="gate-weibo-form">
+                <div class="gate-form-group">
+                    <label>用户名</label>
+                    <input type="text" id="regUsername" placeholder="设置用户名（登录用）">
+                </div>
+                <div class="gate-form-group">
+                    <label>密码</label>
+                    <input type="password" id="regPassword" placeholder="设置密码">
+                </div>
+                <div class="gate-form-group">
+                    <label>微博UID</label>
+                    <input type="text" id="weiboUid" placeholder="输入你的微博UID（纯数字）">
+                    <p class="gate-hint">如何获取UID：微博主页 → 右上角 → 复制链接 → 末尾数字</p>
+                </div>
+                <button class="gate-btn" onclick="generateVerifyCode()">获取验证码</button>
+                <div id="codeArea" class="gate-code-area" style="display:none;">
+                    <div class="gate-code-label">请将以下验证码添加到微博简介中：</div>
+                    <div class="gate-code-display" id="codeDisplay">------</div>
+                    <p class="gate-hint">去微博 → 编辑个人资料 → 修改简介 → 填入上面的验证码</p>
+                    <button class="gate-btn gate-btn-primary" id="verifyBtn" onclick="doVerify()">🔍 验证并注册</button>
+                    <p class="gate-hint">验证成功后可以把简介改回去哦</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 注册成功 -->
+        <div id="gateSuccess" class="gate-step" style="display:none;">
+            <div class="gate-success-icon">🎉</div>
+            <h2 class="gate-title">注册成功！</h2>
+            <p class="gate-desc">欢迎加入米米宇宙，甜玉米！🌽</p>
+            <button class="gate-btn gate-btn-primary" onclick="enterMainPage()">进入米米宇宙 ✨</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================
+     4. 主页面
+========================================= -->
+<div id="mainPage" class="main-page">
+
+    <!-- ========================================
+         4.1 顶部导航栏（隐藏，功能保留）
+    ========================================= -->
+    <div class="header" id="mainHeader">
+        <div style="font-weight:bold; color:var(--primary-dark); font-size:20px;">🌿 米米宇宙</div>
+
+        <div class="nav">
+            <a id="navS" class="active" onclick="changePage('S')">课程表</a>
+            <a id="navT" onclick="changePage('T')">教师档案</a>
+            <a id="navR" onclick="changePage('R')">排行榜</a>
+            <a id="navW" onclick="changePage('W')">米米小作坊</a>
+        </div>
+
+        <div>
+            <!-- 按钮：点击时显示绿色反馈 -->
+            <button id="teacherSelfBtn" class="btn-ui-secondary" style="padding:6px 12px; font-size:11px; margin-right:8px; display:none;" onclick="handleTeacherSelf() ">🎓 我的主页</button>
+            <button id="passBtn" class="btn-ui-secondary" style="padding:6px 12px; font-size:11px; margin-right:8px; display:none;" onclick="handlePassModal()">🔒 改密码</button>
+            <button id="adminManageBtn" class="btn-ui-secondary" style="padding:6px 12px; font-size:11px; margin-right:8px; display:none;" onclick="handleAdminManage()">🧾 管理员管理</button>
+            <!-- 聊天/意见箱/刷新/退出按钮：功能保留，页面隐藏（后续作为独立 APP 或移到其他地方） -->
+            <button id="chatToggleBtn" onclick="handleChatToggle()" class="btn-ui-secondary" style="padding:6px 12px; font-size:11px; margin-right:8px; display:none;">💬 聊天</button>
+            <button id="feedbackBtn" onclick="handleFeedback()" class="btn-ui-secondary" style="padding:6px 12px; font-size:11px; margin-right:8px; display:none;">📝 意见箱</button>
+            <span id="userDisp"></span>
+            <!-- 刷新按钮：点击刷新当前页面，显示绿色反馈 -->
+            <button id="refreshBtn" onclick="handleRefresh()" class="btn-ui-secondary" style="padding:6px 12px; font-size:11px; margin-left:10px; display:none;">🔄 刷新</button>
+            <!-- 退出按钮：点击返回登录界面，显示绿色反馈 -->
+            <button id="logoutBtn" onclick="handleLogout()" class="btn-ui-secondary" style="padding:6px 12px; font-size:11px; margin-left:8px; color:var(--danger); display:none;">退出</button>
+        </div>
+    </div>
+
+    <!-- ========================================
+         4.2 页面一：课程表
+    ========================================= -->
+    <div id="pageS" class="container">
+        <div class="toolbar">
+            <div class="tool-card card-week">
+                <span>📅 第</span>
+                <select id="weekSel" onchange="loadWeek()"></select>
+                <span>周</span>
+            </div>
+
+            <div class="tool-card card-date">
+                <span>🗓️ 日期：</span>
+                <input type="date" id="dateViewInp" onchange="jumpToDate()">
+            </div>
+
+            <div id="adminDateSet" class="tool-card card-date" style="display:none;">
+                <span>⚙️ 起始日：</span>
+                <input type="date" id="startDateInp" onchange="updateDate()">
+            </div>
+
+            <div class="tool-card card-search">
+                <span>🔍</span>
+                <input type="text" id="searchInp" placeholder="查询关键词标黄..." oninput="doSearch()">
+            </div>
+
+            <button class="btn-ui-secondary" onclick="exportScheduleImage()">📷 导出当前课表</button>
+            <button class="btn-ui-secondary" onclick="openMyScheduleModal()">🗓️ 我的行程</button>
+            <button id="adminScheduleBtn" class="btn-ui-secondary" style="display:none;" onclick="openPublicScheduleModal()">📋 排课（公开）</button>
+        </div>
+
+        <div id="searchResults" class="search-results"></div>
+        <div id="notifyBar" class="notify-bar"></div>
+        <div id="tagFilters" class="tag-filters"></div>
+
+        <div class="calendar-wrapper">
+            <div id="calendarHead" class="calendar-head"></div>
+            <div id="calendarBody" class="calendar-body"></div>
+        </div>
+
+        <div style="text-align:center; margin-top:25px;">
+            <button id="adminBtnS" class="btn-ui-primary" style="display:none; width:220px;" onclick="openSModal()">
+                ✏️ 编辑此周课程
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================
+         4.3 页面二：教师档案
+    ========================================= -->
+    <div id="pageT" class="container" style="display:none;">
+        <div class="invite-panel" id="invitePanel" style="display:none;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <b>老师邀请码</b>
+                <button class="btn-ui-secondary" style="font-size:11px;" onclick="generateInviteCode()">生成邀请码</button>
+            </div>
+            <div id="inviteList" style="margin-top:8px;"></div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+            <h3>教师团队</h3>
+            <div style="display:flex; gap:8px;">
+                <button id="adminCatBtn" class="btn-ui-secondary" style="display:none;" onclick="openCategoryModal()">分类管理</button>
+                <button id="adminBtnT" class="btn-ui-primary" style="display:none; width:130px;" onclick="openTModal()">+ 新增老师</button>
+            </div>
+        </div>
+
+        <div class="teacher-page-layout">
+            <div class="teacher-side">
+                <b>分类</b>
+                <div id="teacherCategories" style="margin-top:8px;"></div>
+            </div>
+
+            <div class="teacher-main">
+                <div class="teacher-search">
+                    <input id="teacherSearchInp" placeholder="搜索老师/分类" oninput="filterTeachers()">
+                    <button class="btn-ui-secondary" onclick="clearTeacherSearch()">清空</button>
+                </div>
+                <div id="teacherGrid" class="teacher-grid"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================
+         4.4 页面三：排行榜
+    ========================================= -->
+    <div id="pageR" class="container" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h3>排行榜</h3>
+            <div class="rank-tabs">
+                <button class="btn-ui-secondary" onclick="renderRanks('week')">本周</button>
+                <button class="btn-ui-secondary" onclick="renderRanks('month')">本月</button>
+            </div>
+        </div>
+
+        <div class="rank-grid">
+            <div class="rank-card">
+                <b>热门课程</b>
+                <div id="rankCourses"></div>
+            </div>
+            <div class="rank-card">
+                <b>热门老师</b>
+                <div id="rankTeachers"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================
+         4.5 页面四：意见收集箱
+    ========================================= -->
+    <div id="pageF" class="container" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; gap:10px; flex-wrap:wrap;">
+            <h3>意见收集箱</h3>
+            <span id="feedbackHint" style="color:#666; font-size:13px;"></span>
+        </div>
+
+        <div class="rank-card" style="padding:20px; margin-bottom:20px;">
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
+                <span style="font-size:13px; color:#555;">意见分类：</span>
+                <select id="feedbackCategory"></select>
+            </div>
+            <textarea id="feedbackText" placeholder="请输入你的意见，学生与老师只会看见自己提交的意见，管理员和大管理可以查看所有意见。" style="width:100%; min-height:140px; padding:14px; border-radius:16px; border:1px solid #e8f0f6; resize:vertical; font-size:14px;"></textarea>
+            <div style="display:flex; justify-content:flex-end; margin-top:12px; gap:10px; flex-wrap:wrap;">
+                <button id="feedbackSubmitBtn" class="btn-ui-primary" onclick="submitFeedback()">提交意见</button>
+            </div>
+        </div>
+
+        <div class="rank-card" style="padding:20px;">
+            <h4 id="feedbackListTitle">我的反馈</h4>
+            <div class="feedback-toolbar" style="margin-top:12px; margin-bottom:14px;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span style="font-size:13px; color:#555;">全部反馈分类：</span>
+                    <select id="feedbackFilterCategory" onchange="renderFeedbackPage()"></select>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-left:18px;">
+                    <span style="font-size:13px; color:#555;">状态筛选：</span>
+                    <select id="feedbackFilterStatus" onchange="renderFeedbackPage()"></select>
+                </div>
+                <button class="btn-ui-secondary" style="margin-left:auto;" onclick="clearFeedbackFilters()">清空筛选</button>
+            </div>
+            <div id="feedbackList" style="display:grid; gap:12px; margin-top:14px;"></div>
+        </div>
+    </div>
+
+    <!-- 4.6 米米小作坊 -->
+    <div id="pageW" class="container ws-page" style="display:none;">
+        <section class="ws-featured-section">
+            <div class="ws-featured-header">
+                <div class="ws-featured-header-left">
+                    <h4 class="ws-featured-title">✨ 精品推荐</h4>
+                    <span class="ws-featured-hint">自动轮播 · 点击查看详情</span>
+                </div>
+            </div>
+            <div class="ws-notice-wrap">
+                <div class="ws-notice-card" id="wsNoticeCard">
+                    <img class="ws-notice-hero" id="wsNoticeImg" alt="">
+                    <div class="ws-notice-overlay">
+                        <span class="ws-notice-tag" id="wsNoticeTag">通知</span>
+                        <span class="ws-notice-name" id="wsNoticeName">暂无推荐</span>
+                        <p class="ws-notice-desc" id="wsNoticeDesc">上架商品后将在此展示</p>
+                        <span class="ws-notice-cta" aria-hidden="true">查看详情 →</span>
+                    </div>
+                </div>
+                <div class="ws-carousel-dots" id="wsCarouselDots"></div>
+            </div>
+        </section>
+        <div class="ws-layout">
+            <aside class="ws-cat-side">
+                <b class="ws-cat-side-title">分类</b>
+                <div id="wsCatTree" class="ws-cat-tree"></div>
+                <div class="ws-sidebar-actions">
+                    <button type="button" class="ws-sidebar-btn" onclick="wsReShowDisclaimer()">免责声明</button>
+                    <button type="button" class="ws-sidebar-btn" onclick="wsOpenLeaderApply()">团长申请</button>
+                    <button type="button" class="ws-sidebar-btn" onclick="wsOpenWantedList()">我的想要</button>
+                    <button type="button" id="wsListBtn" class="ws-sidebar-btn ws-sidebar-btn-primary" style="display:none;" onclick="wsOpenListModal()">我要上架</button>
+                    <button type="button" id="wsLeaderBtn" class="ws-sidebar-btn ws-sidebar-btn-primary" style="display:none;" onclick="wsOpenLeaderPanel()">团长后台</button>
+                    <button type="button" id="wsAdminBtn" class="ws-sidebar-btn ws-sidebar-btn-primary" style="display:none;" onclick="wsOpenAdmin()">管理后台</button>
+                    <button type="button" id="wsCookieBtn" class="ws-sidebar-btn" style="display:none;" onclick="wsAdminSetCookie()">微博Cookie</button>
+                </div>
+            </aside>
+            <div class="ws-main-col">
+                <div class="ws-view-bar">
+                    <button type="button" class="ws-view-btn active" id="wsViewGridBtn" onclick="wsSwitchView('grid')">逛团</button>
+                    <button type="button" class="ws-view-btn" id="wsViewRankBtn" onclick="wsSwitchView('rank')">排行榜</button>
+                </div>
+                <div id="wsGroupTabs" class="ws-group-tabs"></div>
+                <div id="wsProductGrid" class="ws-product-grid"></div>
+                <div id="wsArchivedSection" class="ws-archived-section" style="display:none;"></div>
+                <div id="wsRankPanel" class="ws-rank-panel" style="display:none;">
+                    <div class="ws-rank-tabs">
+                        <button type="button" class="ws-rank-tab active" data-scope="product" onclick="wsRankSetScope('product')">制品榜</button>
+                        <button type="button" class="ws-rank-tab" data-scope="group" onclick="wsRankSetScope('group')">团榜</button>
+                    </div>
+                    <div id="wsRankBody"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================
+     5. 课程表相关弹窗
+========================================= -->
+
+<!-- 5.1 批量编辑课表 -->
+<div id="modalS" class="modal">
+    <div class="modal-content">
+        <h3 style="margin:0">第 <span id="weekNumTitle"></span> 周 - 批量编辑课表</h3>
+
+        <div class="modal-scroll-area">
+            <table style="min-width:1800px; width:100%;">
+                <thead>
+                    <tr>
+                        <th width="50">操作</th>
+                        <th width="100">时段</th>
+                        <th>周日</th>
+                        <th>周一</th>
+                        <th>周二</th>
+                        <th>周三</th>
+                        <th>周四</th>
+                        <th>周五</th>
+                        <th>周六</th>
+                    </tr>
+                </thead>
+                <tbody id="editSBody"></tbody>
+            </table>
+        </div>
+
+        <div style="display:flex; gap:12px; border-top:1px solid #eee; padding-top:15px;">
+            <button class="btn-ui-primary" onclick="addRow()">+ 新增时间段</button>
+            <button class="btn-ui-primary" style="background:var(--edit)" onclick="saveS()">💾 保存本周修改</button>
+            <button class="btn-ui-secondary" onclick="closeM('modalS')">取消</button>
+        </div>
+    </div>
+</div>
+
+<!-- 5.2 我的行程 -->
+<div id="modalMySchedule" class="modal">
+    <div class="modal-content" style="max-width:520px;">
+        <h3>我的行程（仅自己可见）</h3>
+        <div id="myScheduleList"></div>
+        <button class="btn-ui-secondary" style="width:100%; margin-top:8px;" onclick="addMyScheduleRow()">+ 新增行程</button>
+        <button class="btn-ui-primary" style="width:100%; margin-top:8px;" onclick="saveMySchedule()">保存</button>
+        <button class="btn-ui-secondary" style="width:100%; margin-top:8px;" onclick="closeM('modalMySchedule')">关闭</button>
+    </div>
+</div>
+
+<!-- 5.2b 公开排课（管理员 / 有排课权限的人） -->
+<div id="modalPublicSchedule" class="modal">
+    <div class="modal-content" style="max-width:560px;">
+        <h3 style="margin:0 0 6px;">📋 排课 · 第 <span id="pubWeekTitle"></span> 周</h3>
+        <p style="font-size:12px;color:#8a8f98;margin:0 0 12px;line-height:1.6;">
+            这里排的课会直接写进公共课表，<b>所有登录的人都能看到</b>。<br>
+            想记自己的私事，用「🗓️ 我的行程」。
+        </p>
+        <div id="publicScheduleList"></div>
+        <button class="btn-ui-secondary" style="width:100%; margin-top:8px;" onclick="addPublicScheduleRow()">+ 新增一节课</button>
+        <button class="btn-ui-primary" style="width:100%; margin-top:8px;" onclick="savePublicSchedule()">保存并发布</button>
+        <button class="btn-ui-secondary" style="width:100%; margin-top:8px;" onclick="closeM('modalPublicSchedule')">关闭</button>
+    </div>
+</div>
+
+<!-- 5.3 课程详情 -->
+<div id="modalD" class="modal">
+    <div class="modal-content" style="max-width:520px; text-align:center; max-height:85vh; overflow-y:auto;">
+        <h2 id="dTitle" style="color:var(--primary-dark); margin:0;"></h2>
+        <div id="dTeacherInfo" style="display:flex; align-items:center; justify-content:center; background:var(--bg); padding:15px; border-radius:15px; margin:15px 0;"></div>
+        <div id="dVideoArea"></div>
+
+        <div class="detail-section">
+            <div id="dSeries"></div>
+            <div id="dTags" class="detail-tags"></div>
+            <button class="btn-ui-secondary" style="margin:8px 0;" onclick="scrollToOutline()">课程大纲</button>
+            <div id="dMaterials"></div>
+            <div id="dOutline" class="detail-outline"></div>
+        </div>
+
+        <div class="detail-actions">
+            <button id="wantBtn" class="btn-ui-secondary" onclick="toggleWant()">🤍 想看</button>
+            <button id="followBtn" class="btn-ui-secondary" onclick="toggleFollowFromDetail()">关注并订阅</button>
+        </div>
+
+        <div id="dEditArea" class="edit-area" style="display:none;">
+            <b>编辑课程详情</b>
+            <input id="dSeriesName" placeholder="系列名称">
+            <input id="dSeriesSub" placeholder="系列副标题">
+            <input id="dSeriesColor" placeholder="系列颜色(如 #4dabf7)">
+            <input id="dTagsInp" placeholder="标签(用逗号分隔)">
+            <input id="dMaterialsInp" placeholder="资料链接(可多条，用逗号分隔)">
+            <input id="dVideoInp" placeholder="回放链接">
+            <textarea id="dOutlineInp" placeholder="课程大纲"></textarea>
+            <button class="btn-ui-primary" onclick="saveCourseDetail()">保存详情</button>
+        </div>
+
+        <div class="detail-section">
+            <b>讨论区</b>
+            <div class="comment-list" id="dComments"></div>
+            <div class="reply-input">
+                <input id="dCommentInput" placeholder="提问/评论">
+                <button class="btn-ui-secondary" onclick="addComment()">发送</button>
+            </div>
+        </div>
+
+        <button class="btn-ui-secondary" style="width:100%; margin-top:15px;" onclick="closeM('modalD')">关闭详情</button>
+    </div>
+</div>
+
+<!-- ========================================
+     6. 教师相关弹窗
+========================================= -->
+
+<!-- 6.1 教师信息管理 -->
+<div id="modalT" class="modal">
+    <div class="modal-content" style="max-width:450px;">
+        <h3>教师信息管理</h3>
+        <div style="text-align:center">
+            <div id="avaPrev" class="avatar-circle"></div>
+            <input type="file" id="tFile" accept="image/*" style="display:none" onchange="preview(this)">
+            <button class="btn-ui-secondary" style="font-size:11px; padding:6px 16px;" onclick="document.getElementById('tFile').click()">更改头像</button>
+        </div>
+        <input type="hidden" id="editTId">
+        <input type="text" id="tName" placeholder="姓名">
+        <select id="tSub"></select>
+
+        <div style="background:#f4f9eb; padding:15px; border-radius:15px; margin:10px 0;">
+            <input type="text" id="tLinkLabel1" placeholder="链接1名称 (如 公众号)">
+            <input type="text" id="tLinkUrl1" placeholder="链接1地址">
+            <input type="text" id="tLinkLabel2" placeholder="链接2名称 (如 B站)">
+            <input type="text" id="tLinkUrl2" placeholder="链接2地址">
+        </div>
+
+        <button class="btn-ui-primary" style="width:100%" onclick="saveT()">💾 保存档案</button>
+        <button class="btn-ui-secondary" style="width:100%; margin-top:10px;" onclick="closeM('modalT')">返回</button>
+    </div>
+</div>
+
+<!-- 6.2 教师主页 -->
+<div id="modalTeacher" class="modal">
+    <div class="modal-content" style="max-width:520px;">
+        <div class="teacher-modal-header">
+            <div id="teacherAva" class="avatar-circle"></div>
+            <div>
+                <h3 id="teacherName" style="margin:0;"></h3>
+                <div id="teacherSub" style="color:var(--primary-dark); font-size:12px;"></div>
+            </div>
+        </div>
+
+        <div id="teacherLinks" class="teacher-links"></div>
+        <div id="teacherSignature" class="teacher-signature"></div>
+
+        <div style="display:flex; gap:8px;">
+            <button id="teacherFollowBtn" class="btn-ui-secondary" onclick="toggleFollowTeacher()">关注</button>
+            <button id="teacherEditBtn" class="btn-ui-secondary" onclick="editTeacherSelf()" style="display:none;">编辑主页</button>
+        </div>
+
+        <div class="teacher-course-list" id="teacherCourses"></div>
+        <button class="btn-ui-secondary" style="width:100%; margin-top:10px;" onclick="closeM('modalTeacher')">关闭</button>
+    </div>
+</div>
+
+<!-- 6.3 编辑老师主页 -->
+<div id="modalTeacherEdit" class="modal">
+    <div class="modal-content" style="max-width:520px;">
+        <h3>编辑老师主页</h3>
+
+        <div style="text-align:center;">
+            <div id="teacherEditAva" class="avatar-circle"></div>
+            <input type="file" id="teacherEditFile" accept="image/*" style="display:none" onchange="previewTeacherEdit(this)">
+            <button class="btn-ui-secondary" style="font-size:11px; padding:6px 16px;" onclick="document.getElementById('teacherEditFile').click()">更换头像</button>
+        </div>
+
+        <input id="teacherEditName" placeholder="姓名（只读）" disabled>
+        <input id="teacherEditSub" placeholder="科目（只读）" disabled>
+        <input id="teacherEditSign" placeholder="个性签名">
+        <select id="teacherEditCat"></select>
+        <div id="teacherEditLinks"></div>
+
+        <select id="platformOptions" style="display:none;">
+            <option value="微博"></option>
+            <option value="抖音"></option>
+            <option value="小红书"></option>
+            <option value="B站"></option>
+            <option value="公众号"></option>
+            <option value="视频号"></option>
+            <option value="知乎"></option>
+            <option value="小宇宙"></option>
+        </select>
+
+        <button class="btn-ui-secondary" style="width:100%; margin-top:8px;" onclick="addTeacherLinkRow()">+ 添加链接</button>
+        <button class="btn-ui-primary" style="width:100%; margin-top:8px;" onclick="saveTeacherProfile()">保存主页</button>
+        <button class="btn-ui-secondary" style="width:100%; margin-top:8px;" onclick="closeM('modalTeacherEdit')">关闭</button>
+    </div>
+</div>
+
+<!-- 6.4 教师分类管理 -->
+<div id="modalCat" class="modal">
+    <div class="modal-content" style="max-width:420px;">
+        <h3>分类管理</h3>
+        <input id="catInp" placeholder="新增分类">
+        <button class="btn-ui-primary" style="width:100%; margin-top:8px;" onclick="addCategory()">添加</button>
+        <div id="catList" style="margin-top:10px;"></div>
+        <button class="btn-ui-secondary" style="width:100%; margin-top:8px;" onclick="closeM('modalCat')">关闭</button>
+    </div>
+</div>
+
+<!-- ========================================
+     7. 系统功能相关弹窗
+========================================= -->
+
+<!-- 7.1 排行推荐理由 -->
+<div id="modalRankReason" class="modal">
+    <div class="modal-content" style="max-width:420px;">
+        <button class="btn-ui-secondary modal-close" onclick="closeM('modalRankReason')">×</button>
+        <h3 id="rankReasonTitle">推荐理由</h3>
+        <textarea id="rankReasonText" placeholder="写一句推荐理由"></textarea>
+        <button class="btn-ui-primary" style="width:100%; margin-top:8px;" onclick="saveRankReason()">保存</button>
+        <button class="btn-ui-secondary" style="width:100%; margin-top:8px;" onclick="closeM('modalRankReason')">关闭</button>
+    </div>
+</div>
+
+<!-- 7.2 修改密码 -->
+<div id="modalPass" class="modal">
+    <div class="modal-content" style="max-width:420px;">
+        <h3>修改密码</h3>
+        <input id="oldPass" type="password" placeholder="旧密码">
+        <input id="newPass" type="password" placeholder="新密码（至少8位，数字+英文）">
+        <input id="newPass2" type="password" placeholder="确认新密码">
+        <button class="btn-ui-primary" style="width:100%; margin-top:8px;" onclick="changeMyPassword()">保存</button>
+        <button class="btn-ui-secondary" style="width:100%; margin-top:8px;" onclick="closeM('modalPass')">关闭</button>
+    </div>
+</div>
+
+<!-- 7.3 管理员管理 -->
+<div id="modalAdminManage" class="modal">
+    <div class="modal-content" style="max-width:520px;">
+        <h3>管理员管理（仅大管理）</h3>
+        <div class="edit-form">
+            <input id="adminUserInp" placeholder="管理员用户名">
+            <input id="adminPassInp" placeholder="管理员密码（至少8位）">
+        </div>
+        <button class="btn-ui-primary" style="width:100%; margin-top:8px;" onclick="addAdminAccount()">新增管理员</button>
+        <div id="adminList" style="margin-top:10px;"></div>
+        <button class="btn-ui-secondary" style="width:100%; margin-top:8px;" onclick="closeM('modalAdminManage')">关闭</button>
+    </div>
+</div>
+
+<!-- 7.4 找回密码 -->
+<div id="forgotModal" class="modal">
+    <div class="modal-content" style="max-width:400px; text-align:center;">
+        <h3>找回密码</h3>
+        <input type="email" id="forgotEmail" placeholder="输入绑定邮箱">
+        <button class="btn-ui-primary" style="width:100%; margin-top:15px;" onclick="sendForgotEmail()">找回信息</button>
+        <button class="btn-ui-secondary" style="width:100%; margin-top:10px;" onclick="closeM('forgotModal')">取消</button>
+    </div>
+</div>
+
+
+<!-- 米米小作坊弹窗 -->
+<div id="modalWsDisclaimer" class="modal">
+    <div class="modal-content" style="max-width:480px;">
+        <h3>米米宇宙免责说明</h3>
+        <div id="wsDisclaimerBody" class="ws-disclaimer-body"></div>
+        <p id="wsDisclaimerHint" class="ws-disclaimer-hint">请滚动至底部阅读全文</p>
+        <button id="wsDisclaimerOk" class="btn-ui-secondary" style="width:100%;" disabled onclick="wsCloseDisclaimer()">确定进入</button>
+    </div>
+</div>
+
+<!-- 团长申请 -->
+<div id="modalWsLeaderApply" class="modal">
+    <div class="modal-content" style="max-width:440px;">
+        <h3>团长申请</h3>
+        <div id="wsLeaderApplyStatus" class="ws-leader-apply-status"></div>
+        <p style="font-size:12px;color:#666;">流程：提交申请 → 管理员审核 → 为您创建团 → 使用「我要上架」</p>
+        <p style="font-size:12px;color:#666;">请下载说明文档填写后，发送至下方邮箱</p>
+        <a id="wsApplyDoc" href="#" target="_blank" class="btn-ui-secondary" style="display:block;text-align:center;margin:10px 0;">📄 团长申请说明文档</a>
+        <p id="wsApplyEmail" style="font-size:13px;background:#f8ffe6;padding:10px;border-radius:8px;"></p>
+        <textarea id="wsApplyNote" placeholder="在此简述申请说明、拟开团名（最多2个团）等…" style="min-height:80px;"></textarea>
+        <button class="btn-ui-primary" style="width:100%;margin-top:8px;" onclick="wsSubmitLeaderApply()">提交申请</button>
+        <button class="btn-ui-secondary" style="width:100%;margin-top:8px;" onclick="closeM('modalWsLeaderApply')">关闭</button>
+    </div>
+</div>
+
+<!-- 上架：步骤1 -->
+<div id="modalWsList" class="modal">
+    <div class="modal-content" style="max-width:520px;max-height:90vh;overflow-y:auto;">
+        <h3>我要上架</h3>
+        <div id="wsListStep1" class="ws-form-step active">
+            <label>团名</label>
+            <select id="wsListGroup" onchange="wsOnListGroupChange()"></select>
+            <div id="wsListExpireHint" class="ws-expire-hint"></div>
+            <label>制品名</label>
+            <input id="wsListName" placeholder="制品名称">
+            <div id="wsListGroupTagWrap" style="display:none;">
+                <label>制品分组</label>
+                <input id="wsListGroupTag" placeholder="例如：立牌 / 挂件 / 手幅，或 基础款 / 进阶款">
+                <div id="wsListGroupTagHint" class="ws-admin-hint"></div>
+            </div>
+            <label>大类 / 小类</label>
+            <select id="wsListMajor" onchange="wsOnListMajorChange()"></select>
+            <select id="wsListMinor"></select>
+            <label>制品图片</label>
+            <div id="wsListImageWrap">
+                <input type="file" accept="image/*" onchange="wsReadFileAsDataURL(this, 'product', d=>{wsListDraft.image=d; document.getElementById('wsListImgPrev').src=d;})">
+                <img id="wsListImgPrev" style="max-width:100%;max-height:120px;margin-top:8px;border-radius:8px;display:block;">
+            </div>
+            <label>制品介绍（选填）</label>
+            <textarea id="wsListDesc" placeholder="简要介绍"></textarea>
+            <button class="btn-ui-primary" style="width:100%;margin-top:12px;" onclick="wsListNextStep()">下一步</button>
+        </div>
+        <div id="wsListStep2" class="ws-form-step">
+            <label><input type="checkbox" id="wsListHasQa" onchange="wsToggleListQa()"> 设置验证问题（勾选后需填写问题与答案才能展示联系方式）</label>
+            <label>联系方式图片（二维码等，可随时在重新上架时更新）</label>
+            <input type="file" accept="image/*" onchange="wsReadFileAsDataURL(this, 'contact', d=>{wsListDraft.contactImage=d; document.getElementById('wsListContactPrev').src=d;})">
+            <img id="wsListContactPrev" style="max-width:100%;max-height:120px;margin-top:8px;border-radius:8px;display:block;">
+            <div id="wsListQaBlock" class="ws-qa-block" style="display:none;">
+                <p class="ws-qa-hint">请设置购买者需要回答的问题，答对后才显示联系方式。</p>
+                <label>输入问题</label>
+                <input id="wsListQuestion" placeholder="例如：本团截团日期是？">
+                <label>答案</label>
+                <input id="wsListAnswer" placeholder="与问题对应的准确答案">
+            </div>
+            <div id="wsListQaConfirmRow" style="display:none;margin-top:8px;">
+                <button class="btn-ui-secondary" onclick="wsConfirmQa()">确认问题与答案已填写完成</button>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:12px;">
+                <button class="btn-ui-secondary" style="flex:1;" onclick="wsListPrevStep()">上一步</button>
+                <button class="btn-ui-primary" style="flex:1;" onclick="wsSubmitList()">确认上架</button>
+            </div>
+        </div>
+        <button class="btn-ui-secondary" style="width:100%;margin-top:8px;" onclick="closeM('modalWsList')">取消</button>
+    </div>
+</div>
+
+<!-- 制品详情 -->
+<div id="modalWsProduct" class="modal">
+    <div class="modal-content" style="max-width:480px;max-height:88vh;overflow-y:auto;text-align:center;">
+        <h3 id="wsDetailTitle"></h3>
+        <p id="wsDetailGroup" style="font-size:12px;color:#888;"></p>
+        <img id="wsDetailImg" class="ws-detail-img" alt="">
+        <p id="wsDetailDesc" style="text-align:left;font-size:13px;margin:12px 0;"></p>
+        <div id="wsDetailRelated"></div>
+        <button id="wsDetailWantBtn" class="btn-ui-secondary" style="width:100%;margin:10px 0;" onclick="wsToggleWant()">🤍 想要</button>
+        <div id="wsDetailQaBlock" style="display:none;text-align:left;">
+            <p><b id="wsDetailQuestion"></b></p>
+            <input id="wsDetailAnswerInp" placeholder="请输入答案">
+            <button class="btn-ui-primary" style="width:100%;margin-top:6px;" onclick="wsCheckDetailAnswer()">验证答案</button>
+            <p id="wsDetailAnswerErr" class="ws-error-msg"></p>
+        </div>
+        <div id="wsDetailContact" style="text-align:center;"></div>
+        <button class="btn-ui-secondary" style="width:100%;margin-top:10px;" onclick="closeM('modalWsProduct')">关闭</button>
+    </div>
+</div>
+
+<!-- 管理后台 -->
+<div id="modalWsNewGroup" class="modal">
+    <button type="button" class="modal-close-fab" onclick="closeM('modalWsNewGroup')" aria-label="关闭">×</button>
+    <div class="modal-content" style="max-width:420px;">
+        <h3>开新团</h3>
+        <div id="wsNewGroupQuota" class="ws-admin-hint"></div>
+        <label>团名</label>
+        <input id="wsNewGroupName" placeholder="例如：雷朋生日应援团">
+        <label>开始日期</label>
+        <input type="date" id="wsNewGroupStart">
+        <label>周期</label>
+        <select id="wsNewGroupCycle" onchange="wsOnNewGroupCycleChange()">
+            <option value="fast">快团 · 25 天</option>
+            <option value="standard" selected>标准 · 42 天</option>
+            <option value="long">长团 · 70 天</option>
+        </select>
+        <div id="wsNewGroupPreview" class="ws-admin-hint"></div>
+        <label>结束日期（留空按周期自动算）</label>
+        <input type="date" id="wsNewGroupEnd">
+        <div style="display:flex;gap:8px;margin-top:12px;">
+            <button class="btn-ui-secondary" style="flex:1;" onclick="closeM('modalWsNewGroup')">取消</button>
+            <button class="btn-ui-primary" style="flex:1;" onclick="wsSubmitNewGroup()">开团</button>
+        </div>
+    </div>
+</div>
+
+<div id="modalWsWanted" class="modal">
+    <button type="button" class="modal-close-fab" onclick="closeM('modalWsWanted')" aria-label="关闭">×</button>
+    <div class="modal-content modal-admin-scroll">
+        <h3>我的想要</h3>
+        <div id="wsWantedBody"></div>
+    </div>
+</div>
+
+<div id="modalWsWantNotice" class="modal">
+    <div class="modal-content" style="max-width:460px;">
+        <h3>你想要的团有动静了</h3>
+        <div id="wsWantNoticeBody"></div>
+        <button class="btn-ui-primary" style="width:100%;margin-top:12px;" onclick="closeM('modalWsWantNotice')">知道了</button>
+    </div>
+</div>
+
+<div id="modalWsLeader" class="modal">
+    <button type="button" class="modal-close-fab" onclick="closeM('modalWsLeader')" aria-label="关闭">×</button>
+    <div class="modal-content modal-admin-scroll">
+        <h3>团长后台</h3>
+        <div class="ws-leader-panel">
+            <div class="ws-leader-side" id="wsLeaderGroupList"></div>
+            <div class="ws-leader-detail" id="wsLeaderDetail"></div>
+        </div>
+    </div>
+</div>
+
+<div id="modalWsAdmin" class="modal">
+    <div class="modal-dialog-wrap modal-dialog-wrap--admin">
+        <button type="button" class="modal-close-fab" onclick="closeM('modalWsAdmin')" aria-label="关闭">×</button>
+        <div class="modal-content modal-admin-scroll">
+            <h3>小作坊管理后台</h3>
+            <div class="ws-admin-section ws-admin-demo-bar" data-ws-perm="workshop_group_manage">
+                <b>演示 / 测试</b>
+                <p class="ws-admin-hint">无团长或商品时可一键生成演示环境。</p>
+                <button type="button" class="btn-ui-secondary" style="width:100%;margin-bottom:6px;" onclick="wsDemoMakeCurrentUserLeader()">演示：当前账号开通团长</button>
+                <button type="button" class="btn-ui-primary" style="width:100%;" onclick="wsDemoSeedWorkshop()">演示：加载示例团 + 3 件商品（含编号）</button>
+            </div>
+            <div class="ws-admin-section" data-ws-perm="workshop_leader_review">
+                <b>待审核团长申请</b>
+                <div id="wsAdminApps"></div>
+            </div>
+            <div class="ws-admin-section" data-ws-perm="workshop_leader_review">
+                <b>团长列表</b>
+                <div id="wsAdminLeaders"></div>
+            </div>
+            <div class="ws-admin-section" data-ws-perm="workshop_group_manage">
+                <b>创建团（团长最多2个团）</b>
+                <input id="wsAdminGroupLeader" placeholder="团长用户名">
+                <input id="wsAdminGroupName" placeholder="团名">
+                <input type="date" id="wsAdminGroupStart">
+                <select id="wsAdminGroupCycle" onchange="wsOnAdminCycleChange()">
+                    <option value="fast">快团 · 25 天</option>
+                    <option value="standard" selected>标准 · 42 天</option>
+                    <option value="long">长团 · 70 天</option>
+                </select>
+                <div id="wsAdminCyclePreview" class="ws-admin-hint"></div>
+                <input type="date" id="wsAdminGroupEnd" placeholder="留空按周期自动算">
+                <input type="number" id="wsAdminGroupMax" placeholder="可上架制品数" value="5" min="1">
+                <button class="btn-ui-primary" style="width:100%;margin-top:6px;" onclick="wsAdminAddGroup()">创建团</button>
+            </div>
+            <div class="ws-admin-section" data-ws-perm="workshop_group_manage">
+                <b>团列表（点状态牌可改状态）</b>
+                <div id="wsAdminGroups"></div>
+            </div>
+            <div class="ws-admin-section" data-ws-perm="workshop_content_manage">
+                <b>分类管理（大类 + 小类，逗号分隔小类）</b>
+                <input id="wsAdminCatName" placeholder="大类名，如：娃娃">
+                <input id="wsAdminCatSubs" placeholder="小类：10cm娃,15cm娃">
+                <button class="btn-ui-secondary" style="width:100%;margin-top:6px;" onclick="wsAdminAddCategory()">添加分类</button>
+                <div id="wsAdminCats" style="margin-top:8px;"></div>
+            </div>
+            <div class="ws-admin-section" data-ws-perm="workshop_content_manage">
+                <b>精品推荐（共 5 个，可混搭）</b>
+                <p class="ws-admin-hint">自由分配：例如 2 个自定义 + 3 个想要榜，或 1 个自定义 + 4 个想要榜。自定义位在前，其余按想要数自动补齐。</p>
+                <div class="ws-carousel-split-row">
+                    <label class="ws-carousel-split-label">
+                        自定义数量
+                        <select id="wsAdminCarouselCustomCount" onchange="wsSetCarouselCustomCount(+this.value)">
+                            <option value="0">0</option>
+                            <option value="1">1</option>
+                            <option value="2">2</option>
+                            <option value="3">3</option>
+                            <option value="4">4</option>
+                            <option value="5">5</option>
+                        </select>
+                    </label>
+                    <span id="wsAdminCarouselWantCountLabel" class="ws-carousel-split-want">想要榜：5 个（自动）</span>
+                </div>
+                <div id="wsAdminCarouselCustom" class="ws-admin-carousel-panel">
+                    <b class="ws-admin-carousel-subtitle">自定义商品</b>
+                    <div id="wsAdminCarouselList"></div>
+                    <div class="ws-admin-carousel-add ws-admin-carousel-add--code" id="wsAdminCarouselCodeRow">
+                        <input type="text" id="wsAdminCarouselCodeInp" placeholder="输入编号，如 10001 或 WS-10001">
+                        <button type="button" class="btn-ui-primary" onclick="wsAdminCarouselAddByCode()">按编号添加</button>
+                    </div>
+                    <div class="ws-admin-carousel-add" id="wsAdminCarouselAddRow">
+                        <select id="wsAdminCarouselPick"></select>
+                        <button type="button" class="btn-ui-secondary" onclick="wsAdminCarouselAdd()">从列表添加</button>
+                    </div>
+                </div>
+                <div id="wsAdminCarouselWant" class="ws-admin-carousel-panel">
+                    <b class="ws-admin-carousel-subtitle">想要榜预览（自动）</b>
+                    <div id="wsAdminCarouselWantPreview"></div>
+                </div>
+            </div>
+            <div class="ws-admin-section" data-ws-perm="workshop_product_review">
+                <b>待审核制品</b>
+                <div id="wsAdminPendingProducts"></div>
+            </div>
+            <div class="ws-admin-section">
+                <b>制品管理（下架/变灰/推荐）</b>
+                <div id="wsAdminProducts"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================
+     8. 聊天组件
+========================================= -->
+<!-- 聊天组件：功能保留，默认隐藏（后续作为独立 APP） -->
+<div class="chat-widget" id="chatWidget" style="display:none;">
+    <div id="chatMini" class="chat-mini" onclick="toggleChatBox()">
+        <span class="chat-mini-icon">💬</span>
+        <span>聊天室</span>
+        <span id="chatUnread" class="chat-unread" style="display:none">0</span>
+    </div>
+    <div id="chatExpand" class="chat-expand">
+        <div class="chat-header">
+            <span class="chat-header-title">聊天室</span>
+            <div class="chat-header-actions">
+                <button class="chat-btn-icon" onclick="loadMoreChat()" title="加载更多">⬆</button>
+                <button class="chat-btn-icon" onclick="toggleChatBox()" title="收起">✕</button>
+            </div>
+        </div>
+        <div id="chatMessages" class="chat-messages"></div>
+        <div id="chatLoading" class="chat-loading" style="display:none">加载中...</div>
+        <div class="chat-input">
+            <input id="chatInput" placeholder="输入消息..." onkeydown="if(event.key==='Enter')sendChat()">
+            <button class="chat-send-btn" onclick="sendChat()">发送</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================
+     9. 外部库与业务脚本
+========================================= -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="js/api.js?v=10"></script>
+<script src="js/core.js?v=10"></script>
+<script src="js/quiz-data.js?v=10"></script>
+<script src="js/auth.js?v=10"></script>
+<script src="js/schedule.js?v=10"></script>
+<script src="js/teacher.js?v=10"></script>
+<script src="js/extra.js?v=10"></script>
+<script src="js/workshop.js?v=11"></script>
+
+</body>
+</html>
