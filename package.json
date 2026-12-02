@@ -1,13 +1,18 @@
 {
-  "name": "ai-little-phone",
-  "version": "4.0.0",
+  "name": "projects",
+  "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "next lint",
-    "ts-check": "tsc -p tsconfig.json"
+    "build": "bash ./scripts/build.sh",
+    "dev": "bash ./scripts/dev.sh",
+    "preinstall": "npx only-allow pnpm",
+    "lint": "eslint",
+    "lint:build": "eslint . --quiet",
+    "start": "bash ./scripts/start.sh",
+    "ts-check": "tsc -p tsconfig.json",
+    "validate": "pnpm run --parallel '/^(ts-check|lint:build)$/'",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.958.0",
@@ -44,6 +49,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
+    "coze-coding-dev-sdk": "^0.7.23",
     "date-fns": "^4.1.0",
     "dotenv": "^17.2.3",
     "drizzle-kit": "^0.31.8",
