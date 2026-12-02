@@ -35,24 +35,7 @@ export default function LoginPage() {
   return (
     <main className={styles.page}>
       <div className={styles.shell}>
-        {/* 顶部头像层：三个头像 + Hi 气泡的透明 PNG，底部被卡片盖住形成层叠效果 */}
-        <div className={styles.avatarBand} aria-hidden="true">
-          <div className={styles.avatarLayer}>
-            <Image
-              src="/images/login_avatar.png"
-              alt=""
-              fill
-              priority
-              sizes="(max-width: 460px) 100vw, 460px"
-              className={styles.avatarImg}
-              onError={(event) => {
-                // 素材缺失时隐藏，避免出现破图图标影响布局
-                event.currentTarget.style.visibility = 'hidden'
-              }}
-            />
-          </div>
-        </div>
-
+        
         {/* 嫩黄绿色表单卡片：超大顶部圆角 */}
         <section className={styles.card}>
           <h1 className={styles.title}>米米宇宙</h1>
