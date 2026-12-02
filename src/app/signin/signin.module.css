@@ -1,173 +1,154 @@
 /* ============================================================
  * 登录页样式（/signin）
- * 参考效果图比例（原图 1921×3508）换算为相对单位：
- * - 页面底色 #F7F7E4，卡片嫩黄绿 #D0FF50
- * - 卡片顶部圆角 ≈ 17.7% 宽度
- * - 内容左右内边距 ≈ 10.5% 宽度
+ * 整页以成品图 public/images/login_avatar.png 作为背景，
+ * 所有交互元素按原图（1921 × 3508）中的位置换算成百分比，
+ * 以 shell 容器为基准绝对定位，随底图等比缩放始终对齐。
  * ============================================================ */
 
-/* 页面底色：柔和浅米白；水平居中内容列 */
+/* 页面底色；内容列水平垂直居中 */
 .page {
   min-height: 100vh;
   min-height: 100dvh;
   background: #f7f7e4;
   display: flex;
+  align-items: center;
   justify-content: center;
-  overflow-x: hidden; /* 禁止横向滚动条 */
+  overflow: hidden;
 }
 
-/* 内容列：移动端满宽，电脑端最大 460px 居中，自动留白不变形 */
+/* 内容列：最大宽度 460px；宽高比与原图一致，
+ * 配合 contain 背景确保图片完整铺满、交互层不偏移。 */
 .shell {
-  width: 100%;
-  max-width: 460px;
-  min-height: 100vh;
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
   position: relative;
+  width: min(100%, 460px, calc(100vh * 1921 / 3508));
+  width: min(100%, 460px, calc(100dvh * 1921 / 3508));
+  aspect-ratio: 1921 / 3508;
+  isolation: isolate;
 }
 
-/* 头像区：高度按宽度比例（753 / 1921）计算，
- * 保证不同屏幕宽度下头像与卡片的相对位置一致。 */
-.avatarBand {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 1921 / 753;
-  flex: 0 0 auto;
-  z-index: 1; /* 层级低于卡片，卡片会盖住头像下半部分 */
-  pointer-events: none; /* 纯装饰，不拦截点击 */
-}
-
-/* 头像图片容器：铺满头像区，并向下压入卡片一点，
- * 配合卡片更高的 z-index 形成“头像从卡片背后探出”的层叠效果。 */
-.avatarLayer {
+/* 整张成品图作为背景，contain 等比缩放并居中 */
+.shell::before {
+  content: '';
   position: absolute;
   inset: 0;
-  bottom: -5%;
+  background: url('/images/login_avatar.png') center / contain no-repeat;
+  z-index: 0;
+  pointer-events: none;
 }
 
-.avatarImg {
-  object-fit: contain;
-  object-position: bottom center;
-}
-
-/* 表单卡片：嫩黄绿色、超大顶部圆角，填满剩余高度 */
+/* 卡片只作为交互层容器，不再绘制背景、圆角和流式布局 */
 .card {
-  position: relative;
-  z-index: 2; /* 高于头像层，遮住头像底部 */
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  margin-top: -1.5%; /* 与头像层轻微重叠（百分比相对宽度） */
-  padding: 5% 10.5% 0;
-  background: #d0ff50;
-  border-radius: clamp(64px, 17.7vw, 82px) clamp(64px, 17.7vw, 82px) 0 0;
-  min-height: 0;
-}
-
-/* 主标题：深色粗体大字 */
-.title {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
   margin: 0;
-  text-align: center;
-  font-size: clamp(46px, 13vw, 60px);
-  line-height: 1.05;
-  font-weight: 900;
-  color: #150f32;
-  letter-spacing: 0.02em;
+  padding: 0;
+  background: none;
+  border-radius: 0;
 }
 
-/* 副标题：浅橘黄色小字，字距拉开 */
+/* 标题已画在底图里，隐藏 */
+.title,
 .subtitle {
-  margin: 0.55em 0 0;
-  text-align: center;
-  font-size: clamp(10px, 2.4vw, 12px);
-  font-weight: 500;
-  color: #f89f46;
-  letter-spacing: 0.32em;
-  text-indent: 0.32em; /* 抵消末字字距，视觉居中 */
+  display: none;
 }
 
-/* 输入区与副标题的间距 */
+/* 表单层铺满 shell，供两个输入框按百分比定位 */
 .form {
-  margin-top: 11.5%;
+  position: absolute;
+  inset: 0;
+  margin: 0;
 }
 
-/* 白色大圆角输入框 */
+/* 输入框：背景透明、占位文字透明，只保留输入文字与光标；
+ * 盒子与底图白色输入框完全重合。 */
 .input {
-  width: 100%;
-  height: clamp(50px, 12.7vw, 58px);
-  padding: 0 1.3em;
-  border: none;
-  border-radius: 999px;
-  background: #ffffff;
-  color: #150f32;
-  font-size: clamp(15px, 4vw, 18px);
-  outline: none;
+  position: absolute;
+  left: 10.5%;
+  width: 79%;
+  height: 6.96%;
   box-sizing: border-box;
+  padding: 0 2.6%;
+  border: none;
+  outline: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #150f32;
+  caret-color: #150f32;
+  font-size: clamp(13px, 4vw, 18px);
+  line-height: 1;
+}
+
+/* 账号框 / 密码框位置（原图 42.65% 与 51.65% 处） */
+.form .input:nth-of-type(1) {
+  top: 42.65%;
+}
+
+.form .input:nth-of-type(2) {
+  top: 51.65%;
 }
 
 .input::placeholder {
-  color: #7f7b92;
-}
-
-/* 两个输入框之间的间距 */
-.input + .input {
-  margin-top: 3.8%;
+  color: transparent;
 }
 
 .input:focus {
-  box-shadow: 0 0 0 3px rgba(21, 15, 50, 0.08);
+  box-shadow: none;
 }
 
-/* 忘记密码 / 注册 链接行 */
+/* 链接层铺满 shell，两个 a 各自绝对定位 */
 .links {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 3.5%;
-  padding: 0 2.5%;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
 }
 
+/* 链接文字透明，只保留与底图文字对齐的可点击热区 */
 .link {
-  color: #150f32;
-  font-size: clamp(11px, 2.8vw, 13px);
-  font-weight: 500;
+  position: absolute;
+  top: 59.3%;
+  height: 4.4%;
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  color: transparent;
   text-decoration: none;
-  transition: opacity 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.link:hover {
-  opacity: 0.65;
+/* 忘记密码热区（原图文字横向 13.95%–24.78%） */
+.link:nth-of-type(1) {
+  left: 11.5%;
+  width: 15.5%;
 }
 
-/* 弹性留白：把登录按钮推到卡片底部 */
+/* 注册热区（原图文字横向 78.92%–85.01%） */
+.link:nth-of-type(2) {
+  right: 12.5%;
+  width: 11%;
+}
+
+/* 占位留白不再参与布局 */
 .spacer {
-  flex: 1 1 auto;
-  min-height: 32px;
+  display: none;
 }
 
-/* 底部登录按钮：深黑紫色大圆角长按钮，淡黄色文字 */
+/* 登录按钮：透明热区，盖住底图黑色登录按钮 */
 .loginButton {
-  width: 100%;
-  height: clamp(50px, 9.5vw, 58px);
+  position: absolute;
+  left: 10.5%;
+  top: 77.1%;
+  width: 79%;
+  height: 5.2%;
+  margin: 0;
+  padding: 0;
   border: none;
   border-radius: 999px;
-  background: #150f32;
-  color: #d0ff50;
-  font-size: clamp(18px, 4.8vw, 22px);
-  font-weight: 700;
-  letter-spacing: 0.28em;
-  text-indent: 0.28em;
+  background: transparent;
+  color: transparent;
+  font-size: inherit;
   cursor: pointer;
-  /* 底部留白，并兼顾移动端安全区 */
-  margin-bottom: max(clamp(32px, 16dvh, 150px), calc(env(safe-area-inset-bottom) + 16px));
-  transition: transform 0.15s ease, opacity 0.15s ease;
-}
-
-.loginButton:hover {
-  opacity: 0.94;
-}
-
-.loginButton:active {
-  transform: scale(0.985);
+  -webkit-tap-highlight-color: transparent;
 }

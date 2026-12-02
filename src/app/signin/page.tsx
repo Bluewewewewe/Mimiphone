@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Image from 'next/image'
 import styles from './signin.module.css'
 
 /**
@@ -25,29 +24,6 @@ export default function SignInPage() {
     <main className={styles.page}>
       {/* 内容列：移动端满宽；电脑端 max-width 460px 居中，两侧自动留白 */}
       <div className={styles.shell}>
-        {/*
-          头像层：三个头像 + Hi 气泡的透明 PNG。
-          - 使用 Next.js Image 组件，fill 铺满头像区，object-fit: contain 保持比例；
-          - z-index: 1，低于下方卡片（z-index: 2），底部被卡片盖住，形成“探出”的层叠效果；
-          - 素材路径：public/images/login_avatar.png
-        */}
-        <div className={styles.avatarBand} aria-hidden="true">
-          <div className={styles.avatarLayer}>
-            <Image
-              src="/images/login_avatar.png"
-              alt=""
-              fill
-              priority
-              sizes="(max-width: 460px) 100vw, 460px"
-              className={styles.avatarImg}
-              onError={(event) => {
-                // 素材尚未上传时隐藏破图图标，避免影响整体布局
-                event.currentTarget.style.visibility = 'hidden'
-              }}
-            />
-          </div>
-        </div>
-
         {/* 嫩黄绿色表单卡片：超大顶部圆角 */}
         <section className={styles.card}>
           <h1 className={styles.title}>米米宇宙</h1>
