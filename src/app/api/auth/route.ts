@@ -25,7 +25,118 @@ export async function POST(request: NextRequest) {
       action?: string
       username?: string
       password?: string
+      displayName?: string
+      weiboName?: string
+      weiboLink?: string
+      invitationCode?: string
       deviceInfo?: string
+    }
+
+    // ========== 注册（对齐 main 分支：邀请码 + 微博信息，提交后待审核） ==========
+    if (body.action === 'register') {
+      const regUsername = typeof body.username === 'string' ? body.username.trim() : ''
+      const regPassword = typeof body.password === 'string' ? body.password : ''
+      const weiboName = typeof body.weiboName === 'string' ? body.weiboName.trim() : ''
+      const weiboLink = typeof body.weiboLink === 'string' ? body.weiboLink.trim() : ''
+      const invitationCode = typeof body.invitationCode === 'string' ? body.invitationCode.trim() : ''
+      const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : ''
+
+      if (!regUsername || !regPassword || !weiboName || !invitationCode) {
+        return NextResponse.json(
+          { error: '请填写用户名、密码、微博昵称和邀请码' },
+          { status: 400 }
+        )
+      }
+      if (!weiboLink) {
+        return NextResponse.json({ error: '请填写微博主页链接' }, { status: 400 })
+      }
+      if (!/^https?:\/\//i.test(weiboLink)) {
+        return NextResponse.json(
+          { error: '微博主页链接必须以 http:// 或 https:// 开头' },
+          { status: 400 }
+        )
+      }
+      if (regPassword.toLowerCase() === regUsername.toLowerCase()) {
+        return NextResponse.json(
+          { error: '密码不能和用户名相同，请设置一个不同的密码' },
+          { status: 400 }
+        )
+      }
+
+      if (!isSupabaseConfigured()) {
+        return NextResponse.json({
+          success: true,
+          pending: true,
+          message: '注册成功，请等待管理员审核（演示环境，未写入数据库）',
+        })
+      }
+
+      const { data: existing } = await supabaseAdmin
+        .from('users')
+        .select('id')
+        .eq('username', regUsername)
+        .single()
+      if (existing) {
+        return NextResponse.json({ error: '用户名已存在，请换一个' }, { status: 409 })
+      }
+
+      const normalizedCode = invitationCode.toUpperCase()
+      const { data: invite } = await supabaseAdmin
+        .from('invite_codes')
+        .select('*')
+        .eq('code', normalizedCode)
+        .single()
+
+      if (!invite) {
+        return NextResponse.json({ error: '邀请码无效' }, { status: 400 })
+      }
+      if (invite.revoked_at) {
+        return NextResponse.json({ error: '邀请码已作废' }, { status: 400 })
+      }
+      if (invite.used_by) {
+        return NextResponse.json({ error: '邀请码已被使用' }, { status: 400 })
+      }
+      if (invite.status !== 'active') {
+        return NextResponse.json({ error: '邀请码无效或已被使用' }, { status: 400 })
+      }
+
+      const passwordHash = await bcrypt.hash(regPassword, 10)
+      const { data: created, error: createError } = await supabaseAdmin
+        .from('users')
+        .insert({
+          username: regUsername,
+          password: passwordHash,
+          display_name: displayName || regUsername,
+          weibo_name: weiboName,
+          weibo_link: weiboLink,
+          role: invite.role_type === 'admin' ? 'admin' : 'user',
+          status: 'pending',
+          invite_code_used: normalizedCode,
+          referrer_id: invite.owner_id,
+        })
+        .select()
+        .single()
+
+      if (createError) {
+        console.error('注册失败:', createError)
+        return NextResponse.json({ error: '注册失败，请重试' }, { status: 500 })
+      }
+
+      await supabaseAdmin
+        .from('invite_codes')
+        .update({
+          used_by: created.id,
+          status: 'used',
+          used_at: new Date().toISOString(),
+        })
+        .eq('code', normalizedCode)
+
+      return NextResponse.json({
+        success: true,
+        pending: true,
+        message: '注册成功，请等待管理员审核',
+        data: { id: created.id, username: created.username, status: created.status },
+      })
     }
 
     if (body.action !== 'login') {
