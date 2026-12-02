@@ -12,6 +12,18 @@ import PetScreen from './PetScreen'
 import FamilyHomeScreen from './FamilyHomeScreen'
 import DressUpScreen from './DressUpScreen'
 
+// App 内部页面（一 / 二级页面结构按原仓库归属拆分）
+import AppStoreApp from './apps/app-store'
+import ForumApp from './apps/forum'
+import PickupApp from './apps/pickup'
+import GalleryApp from './apps/gallery'
+import BrowserApp from './apps/browser'
+import ProfileApp from './apps/profile'
+import CallApp from './apps/call'
+import MusicApp from './apps/music'
+import ShoppingApp from './apps/shopping'
+import EmbeddedApp from './apps/embedded'
+
 export default function PhoneScreen() {
   const { currentApp, setCurrentApp, incomingCall } = useStore()
   const [showNotifications, setShowNotifications] = useState(false)
@@ -38,14 +50,58 @@ export default function PhoneScreen() {
 
   const renderApp = () => {
     switch (currentApp) {
+      // ===== 已有页面 =====
       case 'chat': return <ChatScreen chatType="family" onBack={goHome} />
       case 'chat-dad': return <ChatScreen chatType="dad" onBack={goHome} />
       case 'chat-mom': return <ChatScreen chatType="mom" onBack={goHome} />
       case 'moments': return <MomentsScreen onBack={goHome} />
       case 'weibo': return <WeiboScreen onBack={goHome} />
+      case 'pet':
       case 'pets': return <PetScreen onBack={goHome} />
       case 'family': return <FamilyHomeScreen onBack={goHome} />
       case 'dressup': return <DressUpScreen onBack={goHome} />
+
+      // ===== 一级 / 二级页面 App =====
+      case 'app-store':
+        return <AppStoreApp onOpenApp={(appId) => setCurrentApp(appId)} onBack={goHome} />
+      case 'forum':
+        return <ForumApp onBack={goHome} />
+      case 'pickup':
+        return <PickupApp onBack={goHome} />
+      case 'gallery':
+        return <GalleryApp onBack={goHome} />
+      case 'browser':
+        return <BrowserApp onBack={goHome} />
+      case 'profile':
+      case 'settings':
+        return <ProfileApp onBack={goHome} />
+      case 'call':
+        return <CallApp onBack={goHome} />
+      case 'music':
+        return <MusicApp onBack={goHome} />
+      case 'shopping':
+        return <ShoppingApp onBack={goHome} />
+
+      // ===== 外部静态 App（入口即一级页面，内部层级由静态页自身处理） =====
+      case 'mimicosmo':
+        return (
+          <EmbeddedApp
+            title="米米课程表"
+            src="/mimi/mimi_university_new1/index.html?hideWorkshop=true"
+            onBack={goHome}
+          />
+        )
+      case 'miniworkshop':
+        return (
+          <EmbeddedApp
+            title="迷你小作坊"
+            src="/mimi/mimi_university_new1/index.html?workshopOnly=true"
+            onBack={goHome}
+          />
+        )
+      case 'lpmi':
+        return <EmbeddedApp title="LPMI测试" src="/lpmi/index.html" onBack={goHome} />
+
       default: return null
     }
   }

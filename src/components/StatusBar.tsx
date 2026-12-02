@@ -4,6 +4,14 @@ import { useStore } from '@/store/useStore'
 import { Wifi, Signal, Battery } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+// 部分 TS lib 版本未内置 BatteryManager 类型，这里补一个最小声明
+type BatteryManager = {
+  level: number
+  charging: boolean
+  addEventListener: (type: string, listener: () => void) => void
+  removeEventListener: (type: string, listener: () => void) => void
+}
+
 export default function StatusBar() {
   const { currentApp } = useStore()
 
