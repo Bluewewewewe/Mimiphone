@@ -10684,9 +10684,12 @@ export default function PhonePage() {
                                 <div className="home-page">
                                     <div className="app-page-grid page-one">
                                         {homeAppIds.map((appId, idx) => {
-                                            const app = FIRST_PAGE_APPS.find(a => a.id === appId);
-                                            if (!app)
+                                            // 统一从 ALL_HOME_APPS 查找，支持跨页 App ID + mismatch 日志
+                                            const app = ALL_HOME_APPS.find(a => a.id === appId);
+                                            if (!app) {
+                                                console.warn(`[desktop] Page 1 homeAppIds: unknown app id "${appId}", skipping render`);
                                                 return null;
+                                            }
                                             return renderAppIcon(app, false, idx);
                                         })}
                                     </div>
@@ -10698,7 +10701,15 @@ export default function PhonePage() {
                                             // 开发中/隐藏/未安装的内测应用 不显示
                                             const isInstalled = installedStoreApps.some(a => a.id === app.id);
                                             return isInstalled;
-                                        }).map((app, idx) => renderAppIcon(app, false, idx))}
+                                        }).map((app, idx) => {
+                                            // 统一从 ALL_HOME_APPS 查找 canonical 对象 + mismatch 日志
+                                            const canonical = ALL_HOME_APPS.find(a => a.id === app.id);
+                                            if (!canonical) {
+                                                console.warn(`[desktop] Page 2: SECOND_PAGE_APPS id "${app.id}" not found in ALL_HOME_APPS`);
+                                                return null;
+                                            }
+                                            return renderAppIcon(canonical, false, idx);
+                                        })}
                                     </div>
                                 </div>
                             </div>
@@ -10711,7 +10722,10 @@ export default function PhonePage() {
                     <div className="dock">
                         {dockAppIds.map((appId, idx) => {
                             const app = getAppById(appId);
-                            if (!app) return null;
+                            if (!app) {
+                                console.warn(`[desktop] Dock: unknown app id "${appId}", skipping render`);
+                                return null;
+                            }
                             return (
                                 <div
                                     key={appId}
