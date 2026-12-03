@@ -123,8 +123,8 @@ export default function PhoneScreen() {
         }`}>
           {/* 顶部状态栏已由 PhoneLayout 里的 StatusBar 组件统一处理（米色风格、APP 打开时自动显示） */}
 
-          {/* APP内容 */}
-          <div className="flex-1 overflow-hidden">
+          {/* APP内容：父层 absolute inset-0 有确定高度，这里需 h-full 才能让内部 App 撑满 */}
+          <div className="h-full overflow-hidden">
             {renderApp()}
           </div>
         </div>
