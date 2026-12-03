@@ -11201,18 +11201,18 @@ export default function PhonePage() {
             {isLoggedIn && !isPageLoading && !currentApp && <VersionPopup onOpenChangelog={() => { setCurrentApp("me"); setMeSubPage("changelog"); }} />}
             {isLoggedIn && !isPageLoading && !currentApp && (
                 <>
-                <div className="phone-screen home-screen">
-                    {/* 新版桌面（HomeScreen 组件）：大时钟 + 家里卡片 + 分页图标网格。
-                        旧桌面那套底部 dock、拖动编辑、内联 emoji 图标已经整个换掉了，
-                        跟 /login 的视觉是同一套。 */}
-                    <HomeScreen
-                        onOpenApp={(id) => openApp(id)}
-                        dadName={dadLabel}
-                        momName={momLabel}
-                        dadActivity={parentStatus.dadDesc || parentStatus.dadStatus}
-                        momActivity={parentStatus.momDesc || parentStatus.momStatus}
-                    />
-                </div>
+                {/* 新版桌面（HomeScreen 组件）：大时钟 + 家里卡片 + 分页图标网格。
+                    旧桌面那套底部 dock、拖动编辑、内联 emoji 图标已经整个换掉了，
+                    跟 /login 的视觉是同一套。
+                    这里不再套 .phone-screen/.home-screen：globals.css 里那两条是给旧桌面
+                    写的（position:absolute + flex column），套在新组件上会让高度和滚动打架。 */}
+                <HomeScreen
+                    onOpenApp={(id) => openApp(id)}
+                    dadName={dadLabel}
+                    momName={momLabel}
+                    dadActivity={parentStatus.dadDesc || parentStatus.dadStatus}
+                    momActivity={parentStatus.momDesc || parentStatus.momStatus}
+                />
             </>
             )}
 
