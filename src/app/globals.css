@@ -902,14 +902,16 @@ html, body {
 .app-emoji-box {
   display: flex; align-items: center; justify-content: center;
   width: 50px; height: 50px; font-size: 24px;
-  background: rgba(255,255,255,0.25);
-  backdrop-filter: blur(28px); -webkit-backdrop-filter: blur(28px);
-  border: 1px solid rgba(255,255,255,0.4);
+  /* 图标换成 public/images/apps 的成品 PNG 后，外壳只负责圆角裁剪和投影，
+     不再用半透明白底（会在浅色桌面背景上糊成一片） */
+  background: #fff;
+  border: none;
   border-radius: 15px;
   position: relative;
+  overflow: hidden;
   box-shadow:
-    0 2px 8px rgba(0,0,0,0.04),
-    inset 0 1px 0 rgba(255,255,255,0.35);
+    0 4px 14px rgba(33,28,37,0.10),
+    0 1px 3px rgba(33,28,37,0.06);
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 .app-icon:hover .app-emoji-box {
@@ -920,11 +922,13 @@ html, body {
     inset 0 1px 0 rgba(255,255,255,0.5);
 }
 .app-emoji-box::before {
+  /* PNG 图标自带高光，这层白色渐变会糊在图上，直接关掉 */
+  display: none;
   content: ''; position: absolute; top: 0; left: 0; right: 0; height: 50%;
   background: linear-gradient(180deg, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0) 100%);
   border-radius: 15px 15px 0 0; pointer-events: none;
 }
-.app-label { font-size: 10px; color: #fff; font-weight: 500; max-width: 60px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0.02em; text-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+.app-label { font-size: 10px; color: #211c25; font-weight: 600; max-width: 62px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0.02em; }
 
 /* 编辑模式 - 图标抖动 */
 .app-icon.editing {
@@ -1001,12 +1005,12 @@ html, body {
   width: 6px;
   height: 6px;
   border-radius: 3px;
-  background: rgba(255,255,255,0.35);
+  background: rgba(33,28,37,0.20);
   transition: all 0.3s ease;
 }
 .page-indicator span.active {
   width: 18px;
-  background: rgba(255,255,255,0.85);
+  background: #b9c33c;
 }
 
 /* First page icons slightly larger */

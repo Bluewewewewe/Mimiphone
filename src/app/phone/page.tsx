@@ -1302,6 +1302,13 @@ export default function PhonePage() {
 
         // 自动登录：检查是否有有效的 token
         const savedToken = localStorage.getItem("auth_token");
+        if (!savedToken) {
+            // 没登录过就直接去新版登录页。
+            // /phone 里还内联着一套旧的登录 UI（绿底「验证通」），
+            // 跟新 UI 的 /login 是两套东西，留着只会让人以为改版没生效。
+            window.location.replace("/login");
+            return;
+        }
         if (savedToken) {
             // 本地 mock 管理员 token 直接恢复，仅开发环境
             if (process.env.NODE_ENV !== "production" && savedToken.startsWith("mock_admin_")) {
@@ -3093,23 +3100,32 @@ export default function PhonePage() {
                     handleAppItemClick(app.id);
                 }}>
                 <div
-                    className={isDock ? "" : "app-emoji-box"}
+                    className={isDock ? "app-icon-img-shell" : "app-emoji-box"}
                     style={isDock ? {
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
                         width: 48,
                         height: 48,
-                        fontSize: 24,
-                        background: "rgba(255,255,255,0.25)",
-                        backdropFilter: "blur(28px)",
-                        WebkitBackdropFilter: "blur(28px)",
                         borderRadius: 13,
                         position: "relative",
-                        border: "1px solid rgba(255,255,255,0.35)",
-                        boxShadow: "0 2px 8px rgba(0,0,0,0.04), inset 0 1px 0 rgba(255,255,255,0.3)"
+                        overflow: "hidden",
+                        boxShadow: "0 4px 12px rgba(33,28,37,0.12)"
                     } : {}}>
-                    {app.emoji}
+                    {/* 优先用 public/images/apps 下的成品图标；没有图时自动退回 emoji */}
+                    <img
+                        src={`/images/apps/${app.id}.png`}
+                        alt={displayLabel}
+                        draggable={false}
+                        style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                        onError={(e) => {
+                            e.currentTarget.style.display = "none";
+                            const fb = e.currentTarget.nextElementSibling as HTMLElement | null;
+                            if (fb) fb.style.display = "flex";
+                        }} />
+                    <span
+                        className="app-icon-fallback"
+                        style={{ display: "none" }}>{app.emoji}</span>
                 </div>
                 {!isDock && <span className="app-label">{displayLabel}</span>}
             </div>
