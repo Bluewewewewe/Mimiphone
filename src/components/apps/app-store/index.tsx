@@ -20,6 +20,7 @@ export default function AppStoreApp({
       <Level2
         app={detail}
         onBack={() => setDetail(null)}
+        onClose={onBack}
         onOpenApp={onOpenApp}
       />
     )
