@@ -10,8 +10,20 @@ export const metadata: Metadata = {
     '米米宇宙 — AI 小手机 V4，一个温馨有趣的虚拟家庭互动空间。',
   keywords: ['米米宇宙', 'AI 小手机', '虚拟家庭', '互动空间'],
   authors: [{ name: '米米宇宙', url: 'https://code.coze.cn' }],
+  // PWA：装到手机桌面后是全屏 APP，不再是浏览器里的一条地址栏
+  manifest: '/manifest.webmanifest',
   icons: {
-    icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">📱</text></svg>',
+    icon: [
+      { url: '/icons/favicon-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
+  appleWebApp: {
+    capable: true,
+    title: '米米宇宙',
+    statusBarStyle: 'default',
   },
   openGraph: {
     title: '米米宇宙',
@@ -31,6 +43,7 @@ export const viewport: Viewport = {
   userScalable: false,
   viewportFit: 'cover',
   interactiveWidget: 'resizes-content',
+  themeColor: '#f6f5e8',
 }
 
 export default function RootLayout({
