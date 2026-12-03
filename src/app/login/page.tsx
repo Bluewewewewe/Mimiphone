@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useStore } from '@/store/useStore'
 import styles from './login.module.css'
@@ -27,22 +27,34 @@ type AuthResponse = {
 
 export default function LoginPage() {
   const router = useRouter()
-  const { hasCompletedSetup, identity } = useStore()
+  const { hasCompletedSetup, identity, setIdentity, setHasCompletedSetup } = useStore()
 
   const [account, setAccount] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const [showSetup, setShowSetup] = useState(false)
   const [showRegister, setShowRegister] = useState(false)
   const [showForgot, setShowForgot] = useState(false)
 
+  // 从 /welcome 点「进入米米宇宙」过来时带 ?mode=register，直接开注册弹窗
+  useEffect(() => {
+    const mode = new URLSearchParams(window.location.search).get('mode')
+    if (mode === 'register') setShowRegister(true)
+  }, [])
+
+  // 登录 / 注册成功直接进桌面。原来这里会弹「你想怎么称呼爸爸」那套引导，
+  // 按主人要求去掉；没设置过就静默写入默认称呼，保证桌面有名字可显示。
   const enterPhone = () => {
-    if (hasCompletedSetup && identity) {
-      router.push('/phone')
-      return
+    if (!hasCompletedSetup || !identity) {
+      setIdentity({
+        roleA_name: '爸爸',
+        roleB_name: '妈妈',
+        user_name: '宝贝',
+        family_mode: '爸妈',
+      })
+      setHasCompletedSetup(true)
     }
-    setShowSetup(true)
+    router.push('/phone')
   }
 
   const persistSession = (result: AuthResponse, fallbackName: string) => {
@@ -171,14 +183,6 @@ export default function LoginPage() {
 
       {showForgot && <ForgotPasswordModal onClose={() => setShowForgot(false)} />}
 
-      {showSetup && (
-        <IdentitySetup
-          onComplete={() => {
-            setShowSetup(false)
-            router.push('/phone')
-          }}
-        />
-      )}
     </main>
   )
 }
@@ -334,29 +338,199 @@ function RegisterModal({
 }
 
 /**
- * 忘记密码弹窗：与原本地申请流程一致
+ * 忘记密码弹窗
+ *
+ * 两条路，跟原版一致：
+ * 1. 邮箱找回 —— 绑了邮箱的自己收验证码改（10 分钟有效）
+ * 2. 找管理员 —— 提交申请，管理员通过微博私信把 6 位码发过来，再回来填
  */
 function ForgotPasswordModal({ onClose }: { onClose: () => void }) {
-  const [form, setForm] = useState({ username: '', weiboNickname: '', weiboLink: '' })
-  const [submitted, setSubmitted] = useState(false)
+  const [tab, setTab] = useState<'email' | 'admin'>('email')
+  const [form, setForm] = useState({ username: '', code: '', password: '', confirm: '' })
+  const [apply, setApply] = useState({ nickname: '', contact: '' })
+  const [busy, setBusy] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [cooldown, setCooldown] = useState(0)
+  const [tip, setTip] = useState('')
+  const [applied, setApplied] = useState(false)
+  const [done, setDone] = useState(false)
 
-  const handleSubmit = () => {
-    if (!form.username || !form.weiboNickname || !form.weiboLink) {
-      window.alert('请填写所有必填项')
+  // 发码倒计时
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const timer = setTimeout(() => setCooldown((value) => value - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [cooldown])
+
+  const sendEmailCode = async () => {
+    const username = form.username.trim()
+    if (!username) {
+      window.alert('先填账号')
       return
     }
-    setSubmitted(true)
-    setTimeout(() => {
-      onClose()
-    }, 3000)
+    setSending(true)
+    try {
+      const response = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'send_email_code', purpose: 'reset', username }),
+      })
+      const result = await response.json()
+      if (!response.ok || result.error) {
+        const message = result.error || '验证码发不出去，稍后再试'
+        window.alert(message)
+        // 账号没绑邮箱的话直接送去管理员那条路，别让人自己猜该去哪
+        if (message.includes('邮箱')) setTab('admin')
+        return
+      }
+      setTip(result.message || '验证码已发出，10 分钟内有效')
+      setCooldown(60)
+    } catch {
+      window.alert('网络不太好，稍后再试')
+    } finally {
+      setSending(false)
+    }
   }
+
+  const submitReset = async () => {
+    if (busy) return
+    if (!form.username.trim() || !form.code.trim() || !form.password) {
+      window.alert('账号、验证码、新密码都要填')
+      return
+    }
+    if (form.password.length < 6) {
+      window.alert('新密码至少 6 位')
+      return
+    }
+    if (form.password !== form.confirm) {
+      window.alert('两次输入的新密码不一样')
+      return
+    }
+    setBusy(true)
+    try {
+      const response = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: tab === 'email' ? 'redeem_email_code' : 'redeem_password_reset_code',
+          username: form.username.trim(),
+          code: form.code.trim(),
+          newPassword: form.password,
+        }),
+      })
+      const result = await response.json()
+      if (!response.ok || result.error) {
+        window.alert(result.error || '改密码失败，稍后再试')
+        return
+      }
+      setDone(true)
+    } catch {
+      window.alert('网络不太好，稍后再试')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const submitApply = async () => {
+    if (busy) return
+    if (!form.username.trim() || !apply.nickname.trim()) {
+      window.alert('账号和微博昵称要填一下')
+      return
+    }
+    setBusy(true)
+    try {
+      const response = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'request_password_reset',
+          username: form.username.trim(),
+          weiboName: apply.nickname.trim(),
+          contact: apply.contact.trim(),
+        }),
+      })
+      const result = await response.json()
+      if (!response.ok || result.error) {
+        window.alert(result.error || '提交失败，稍后再试')
+        return
+      }
+      setApplied(true)
+      setTip('申请已提交，管理员会把 6 位验证码通过微博私信发你')
+    } catch {
+      window.alert('网络不太好，稍后再试')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const codeFields = (withSendButton: boolean) => (
+    <>
+      <ModalField label="账号" required>
+        <input
+          className={styles.fieldInput}
+          value={form.username}
+          onChange={(event) => setForm({ ...form, username: event.target.value })}
+          placeholder="请输入账号"
+          autoComplete="username"
+        />
+      </ModalField>
+      <ModalField label="验证码" required>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input
+            className={styles.fieldInput}
+            style={{ flex: 1, minWidth: 0 }}
+            value={form.code}
+            inputMode="numeric"
+            onChange={(event) => setForm({ ...form, code: event.target.value })}
+            placeholder="6 位数字"
+          />
+          {withSendButton && (
+            <button
+              type="button"
+              className={styles.btnPrimary}
+              onClick={sendEmailCode}
+              disabled={sending || cooldown > 0}
+              style={{
+                flex: '0 0 auto',
+                padding: '0 12px',
+                whiteSpace: 'nowrap',
+                opacity: sending || cooldown > 0 ? 0.55 : 1,
+              }}
+            >
+              {cooldown > 0 ? `${cooldown}s` : sending ? '发送中' : '发验证码'}
+            </button>
+          )}
+        </div>
+      </ModalField>
+      <ModalField label="新密码" required>
+        <input
+          className={styles.fieldInput}
+          type="password"
+          value={form.password}
+          onChange={(event) => setForm({ ...form, password: event.target.value })}
+          placeholder="至少 6 位"
+          autoComplete="new-password"
+        />
+      </ModalField>
+      <ModalField label="再输一次新密码" required>
+        <input
+          className={styles.fieldInput}
+          type="password"
+          value={form.confirm}
+          onChange={(event) => setForm({ ...form, confirm: event.target.value })}
+          placeholder="和新密码保持一致"
+          autoComplete="new-password"
+        />
+      </ModalField>
+    </>
+  )
 
   return (
     <div className={styles.setupOverlay}>
       <div className={styles.setupPanel}>
         <h3 className={styles.setupTitle}>
-          {submitted ? (
-            '申请已提交'
+          {done ? (
+            '密码已修改'
           ) : (
             <>
               忘记<span className={styles.setupAccent}>密码</span>
@@ -364,51 +538,115 @@ function ForgotPasswordModal({ onClose }: { onClose: () => void }) {
           )}
         </h3>
 
-        {submitted ? (
-          <div className={styles.modalSuccess}>
-            <div className={styles.successIcon}>✅</div>
-            <p className={styles.successText}>
-              申请已提交，请关注您的微博私信
-              <br />
-              管理员会尽快联系您
-            </p>
-          </div>
+        {done ? (
+          <>
+            <div className={styles.modalSuccess}>
+              <div className={styles.successIcon}>✅</div>
+              <p className={styles.successText}>
+                密码改好了
+                <br />
+                用新密码登录就行
+              </p>
+            </div>
+            <button className={styles.btnPrimary} onClick={onClose}>
+              去登录
+            </button>
+          </>
         ) : (
           <>
-            <p className={styles.modalHint}>提交申请后，管理员会通过微博私信将新密码发送给您</p>
-            <ModalField label="账号" required>
-              <input
-                className={styles.fieldInput}
-                value={form.username}
-                onChange={(event) => setForm({ ...form, username: event.target.value })}
-                placeholder="请输入账号"
-              />
-            </ModalField>
-            <ModalField label="微博昵称" required>
-              <input
-                className={styles.fieldInput}
-                value={form.weiboNickname}
-                onChange={(event) => setForm({ ...form, weiboNickname: event.target.value })}
-                placeholder="请输入微博昵称"
-              />
-            </ModalField>
-            <ModalField label="微博主页链接" required>
-              <input
-                className={styles.fieldInput}
-                value={form.weiboLink}
-                onChange={(event) => setForm({ ...form, weiboLink: event.target.value })}
-                placeholder="请输入微博主页链接"
-              />
-            </ModalField>
-
-            <div className={styles.modalActions}>
-              <button className={styles.btnCancel} onClick={onClose}>
-                取消
+            <div className={styles.setupOptions}>
+              <button
+                className={`${styles.setupOption} ${tab === 'email' ? styles.setupOptionActive : ''}`}
+                onClick={() => {
+                  setTab('email')
+                  setTip('')
+                }}
+              >
+                邮箱找回
               </button>
-              <button className={styles.btnPrimary} onClick={handleSubmit}>
-                提交申请
+              <button
+                className={`${styles.setupOption} ${tab === 'admin' ? styles.setupOptionActive : ''}`}
+                onClick={() => {
+                  setTab('admin')
+                  setTip('')
+                }}
+              >
+                找管理员
               </button>
             </div>
+
+            {tab === 'email' && (
+              <>
+                <p className={styles.modalHint}>验证码会发到你注册时留的邮箱，10 分钟内有效</p>
+                {codeFields(true)}
+                {tip && <p className={styles.modalHint}>{tip}</p>}
+                <div className={styles.modalActions}>
+                  <button className={styles.btnCancel} onClick={onClose}>
+                    取消
+                  </button>
+                  <button className={styles.btnPrimary} onClick={submitReset} disabled={busy}>
+                    {busy ? '处理中…' : '改密码'}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {tab === 'admin' && !applied && (
+              <>
+                <p className={styles.modalHint}>
+                  提交后管理员会通过微博私信把 6 位验证码发给你
+                </p>
+                <ModalField label="账号" required>
+                  <input
+                    className={styles.fieldInput}
+                    value={form.username}
+                    onChange={(event) => setForm({ ...form, username: event.target.value })}
+                    placeholder="请输入账号"
+                  />
+                </ModalField>
+                <ModalField label="微博昵称" required>
+                  <input
+                    className={styles.fieldInput}
+                    value={apply.nickname}
+                    onChange={(event) => setApply({ ...apply, nickname: event.target.value })}
+                    placeholder="请输入微博昵称"
+                  />
+                </ModalField>
+                <ModalField label="怎么联系你">
+                  <input
+                    className={styles.fieldInput}
+                    value={apply.contact}
+                    onChange={(event) => setApply({ ...apply, contact: event.target.value })}
+                    placeholder="微博 / 微信 / QQ 都行（选填）"
+                  />
+                </ModalField>
+                <div className={styles.modalActions}>
+                  <button className={styles.btnCancel} onClick={onClose}>
+                    取消
+                  </button>
+                  <button className={styles.btnPrimary} onClick={submitApply} disabled={busy}>
+                    {busy ? '提交中…' : '提交申请'}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {tab === 'admin' && applied && (
+              <>
+                <p className={styles.modalHint}>
+                  申请已提交。拿到验证码填在下面，30 分钟内有效
+                </p>
+                {codeFields(false)}
+                <div className={styles.modalActions}>
+                  <button className={styles.btnCancel} onClick={onClose}>
+                    取消
+                  </button>
+                  <button className={styles.btnPrimary} onClick={submitReset} disabled={busy}>
+                    {busy ? '处理中…' : '改密码'}
+                  </button>
+                </div>
+              </>
+            )}
           </>
         )}
       </div>

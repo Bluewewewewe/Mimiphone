@@ -32,8 +32,10 @@ export default function WelcomePage() {
 
         {/* 页面唯一交互按钮 */}
         <div className={styles.action}>
-          {/* 普通链接直接请求 /login，避免云端鉴权影响客户端路由跳转。 */}
-          <a href="/login" className={styles.button}>
+          {/* 普通链接直接请求 /login，避免云端鉴权影响客户端路由跳转。
+              带 mode=register 让 /login 一进去就弹注册，新用户不用先找入口；
+              老用户在弹窗里点取消就回到账号密码登录。 */}
+          <a href="/login?mode=register" className={styles.button}>
             进入米米宇宙
           </a>
         </div>
