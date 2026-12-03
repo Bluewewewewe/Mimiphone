@@ -53,6 +53,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="zh-CN" suppressHydrationWarning>
+      <head>
+        {/* iOS 老版本只认这个 meta，manifest 里的 display:standalone 它不一定吃 */}
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+      </head>
       <body className="antialiased">{children}</body>
     </html>
   )
