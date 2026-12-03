@@ -406,15 +406,25 @@ export async function POST(request: NextRequest) {
         }
       } else {
         if (!targetUsername) {
-          return NextResponse.json({ error: "请填账号" }, { status: 400 });
+          return NextResponse.json({ error: "请填账号或邮箱" }, { status: 400 });
         }
-        const { data: resetUser } = await supabase
+        // 很多人注册完只记得邮箱，所以这里允许直接填邮箱：先按账号查，查不到再按邮箱查
+        const { data: resetByName } = await supabase
           .from("users")
           .select("id, username, email, status")
           .ilike("username", targetUsername)
           .maybeSingle();
+        let resetUser = resetByName;
+        if (!resetUser && isValidEmail(targetUsername.toLowerCase())) {
+          const { data: resetByEmail } = await supabase
+            .from("users")
+            .select("id, username, email, status")
+            .ilike("email", targetUsername.toLowerCase())
+            .maybeSingle();
+          resetUser = resetByEmail;
+        }
         if (!resetUser) {
-          return NextResponse.json({ error: "没有这个账号" }, { status: 404 });
+          return NextResponse.json({ error: "没有这个账号或邮箱" }, { status: 404 });
         }
         if (!resetUser.email) {
           return NextResponse.json(
@@ -2177,11 +2187,21 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "新密码至少 6 位" }, { status: 400 });
       }
 
-      const { data: euRow } = await supabase
+      // 同上：账号或邮箱都能填
+      const { data: euByName } = await supabase
         .from("users")
         .select("id, username, email")
         .ilike("username", eu)
         .maybeSingle();
+      let euRow = euByName;
+      if (!euRow && isValidEmail(eu.toLowerCase())) {
+        const { data: euByEmail } = await supabase
+          .from("users")
+          .select("id, username, email")
+          .ilike("email", eu.toLowerCase())
+          .maybeSingle();
+        euRow = euByEmail;
+      }
 
       if (!euRow || !euRow.email) {
         return NextResponse.json({ error: "账号或验证码不对" }, { status: 400 });

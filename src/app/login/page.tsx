@@ -566,12 +566,12 @@ function ForgotPasswordModal({ onClose }: { onClose: () => void }) {
 
   const codeFields = (withSendButton: boolean) => (
     <>
-      <ModalField label="账号" required>
+      <ModalField label="账号或邮箱" required>
         <input
           className={styles.fieldInput}
           value={form.username}
           onChange={(event) => setForm({ ...form, username: event.target.value })}
-          placeholder="请输入账号"
+          placeholder="账号或注册邮箱"
           autoComplete="username"
         />
       </ModalField>
@@ -699,12 +699,12 @@ function ForgotPasswordModal({ onClose }: { onClose: () => void }) {
                 <p className={styles.modalHint}>
                   提交后管理员会通过微博私信把 6 位验证码发给你
                 </p>
-                <ModalField label="账号" required>
+                <ModalField label="账号或邮箱" required>
                   <input
                     className={styles.fieldInput}
                     value={form.username}
                     onChange={(event) => setForm({ ...form, username: event.target.value })}
-                    placeholder="请输入账号"
+                    placeholder="账号或注册邮箱"
                   />
                 </ModalField>
                 <ModalField label="微博昵称" required>
