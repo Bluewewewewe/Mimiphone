@@ -194,6 +194,11 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
                             src={app.imgSrc}
                             alt={app.label}
                             className="home-app-img"
+                            onLoad={(event) => {
+                              // PNG 加载成功后隐藏 emoji 兜底，避免图标下透出 emoji
+                              const emoji = event.currentTarget.parentElement?.querySelector('.home-app-emoji')
+                              if (emoji) (emoji as HTMLElement).style.display = 'none'
+                            }}
                             onError={(event) => {
                               // PNG 未上传时隐藏图片，露出 emoji 兜底
                               event.currentTarget.style.display = 'none'
@@ -249,6 +254,11 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
                             src={app.imgSrc}
                             alt={app.label}
                             className="home-app-img"
+                            onLoad={(event) => {
+                              // PNG 加载成功后隐藏 emoji 兜底，避免图标下透出 emoji
+                              const emoji = event.currentTarget.parentElement?.querySelector('.home-app-emoji')
+                              if (emoji) (emoji as HTMLElement).style.display = 'none'
+                            }}
                             onError={(event) => {
                               event.currentTarget.style.display = 'none'
                             }}
@@ -294,6 +304,11 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
                             src={app.imgSrc}
                             alt={app.label}
                             className="home-app-img"
+                            onLoad={(event) => {
+                              // PNG 加载成功后隐藏 emoji 兜底，避免图标下透出 emoji
+                              const emoji = event.currentTarget.parentElement?.querySelector('.home-app-emoji')
+                              if (emoji) (emoji as HTMLElement).style.display = 'none'
+                            }}
                             onError={(event) => {
                               // PNG 未上传时隐藏图片，露出 emoji 兜底
                               event.currentTarget.style.display = 'none'

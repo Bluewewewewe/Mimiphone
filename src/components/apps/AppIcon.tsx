@@ -19,17 +19,19 @@ export default function AppIcon({
   style?: CSSProperties
 }) {
   const [failed, setFailed] = useState(false)
+  const [loaded, setLoaded] = useState(false)
 
   return (
     <span
       className={className}
       style={{ position: 'relative', overflow: 'hidden', ...style }}
     >
-      <span aria-hidden="true">{fallback}</span>
+      {!loaded && <span aria-hidden="true">{fallback}</span>}
       {!failed && (
         <img
           src={getAppIconSrc(appId)}
           alt={alt}
+          onLoad={() => setLoaded(true)}
           onError={() => setFailed(true)}
           style={{
             position: 'absolute',

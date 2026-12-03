@@ -29,8 +29,10 @@ export default function Level1({
   const [category, setCategory] = useState('全部')
   const [view, setView] = useState<'home' | 'hot-list'>('home')
 
-  // 分类栏只展示三个分类（全部 + 学习 + 社区），筛选逻辑不变
-  const categories = useMemo(() => ['全部', '学习', '社区'], [])
+  const categories = useMemo(
+    () => ['全部', ...Array.from(new Set(STORE_APPS.map((a) => a.category)))],
+    []
+  )
 
   const list = STORE_APPS.filter((app) => {
     const hitSearch =
