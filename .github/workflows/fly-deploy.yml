@@ -1,9 +1,11 @@
 name: Deploy to Fly.io
 
-# 推到 main 就自动部署，等价于 Vercel 那套体验
+# 推到 main 或 master 都自动部署。
+# 仓库里两条线并存过（PR 默认合到 master，CI 原来只认 main），
+# 结果就是合了 PR 线上没动静。两个都认，谁推都能上线。
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   workflow_dispatch:
 
 concurrency:
