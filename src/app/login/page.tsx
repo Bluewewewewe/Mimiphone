@@ -478,7 +478,7 @@ function ForgotPasswordModal({ onClose }: { onClose: () => void }) {
         <div style={{ display: 'flex', gap: 8 }}>
           <input
             className={styles.fieldInput}
-            style={{ flex: 1, minWidth: 0 }}
+            style={{ flex: 1, minWidth: 0, width: 'auto' }}
             value={form.code}
             inputMode="numeric"
             onChange={(event) => setForm({ ...form, code: event.target.value })}
@@ -491,8 +491,10 @@ function ForgotPasswordModal({ onClose }: { onClose: () => void }) {
               onClick={sendEmailCode}
               disabled={sending || cooldown > 0}
               style={{
+                // .btnPrimary 默认 width:100%，不覆盖会把验证码输入框挤成一条缝
+                width: 'auto',
                 flex: '0 0 auto',
-                padding: '0 12px',
+                padding: '11px 14px',
                 whiteSpace: 'nowrap',
                 opacity: sending || cooldown > 0 ? 0.55 : 1,
               }}
