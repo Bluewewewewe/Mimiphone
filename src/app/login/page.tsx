@@ -11,9 +11,8 @@ import styles from './login.module.css'
  * 只替换视觉：整张成品图作为背景，交互元素按原图位置绝对定位。
  * 交互能力与原版保持一致：
  * - 账号 / 密码登录（服务端校验）
- * - 忘记密码（提交找回申请）
- * - 注册（邀请码 / 微博昵称 / 微博主页链接，提交后待审核）
- * - 登录成功后的身份设置
+ * - 忘记密码（邮箱验证码 / 找管理员两条路）
+ * - 注册（登录口 + 注册口两个入口；注册里再分「有邀请码」和「没邀请码用邮箱」）
  */
 
 type AuthResponse = {
@@ -33,14 +32,43 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const [showRegister, setShowRegister] = useState(false)
   const [showForgot, setShowForgot] = useState(false)
 
-  // 从 /welcome 点「进入米米宇宙」过来时带 ?mode=register，直接开注册弹窗
+  // 登录口 / 注册口，两个入口并列，默认停在登录
+  const [mode, setMode] = useState<'login' | 'register'>('login')
+  // 注册两条路：有邀请码 / 没邀请码用邮箱
+  const [registerMode, setRegisterMode] = useState<'invite' | 'email'>('invite')
+  const [inviteCode, setInviteCode] = useState('')
+  const [regEmail, setRegEmail] = useState('')
+  const [regWeiboName, setRegWeiboName] = useState('')
+  const [regWeiboLink, setRegWeiboLink] = useState('')
+  const [regError, setRegError] = useState('')
+  const [pendingMsg, setPendingMsg] = useState('')
+  // 当天邮箱额度用完了就把「用邮箱注册」这条路关掉
+  const [emailOpen, setEmailOpen] = useState(true)
+  const [emailHint, setEmailHint] = useState('')
+
+  // 切到注册口时问一下今天邮箱还能不能用，用完了就把那条路置灰
   useEffect(() => {
-    const mode = new URLSearchParams(window.location.search).get('mode')
-    if (mode === 'register') setShowRegister(true)
-  }, [])
+    if (mode !== 'register') return
+    let alive = true
+    fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'check_email_available' }),
+    })
+      .then((response) => response.json())
+      .then((result) => {
+        if (!alive || !result) return
+        const open = result.available !== false
+        setEmailOpen(open)
+        setEmailHint(result.hint || '')
+        // 通道关了还停在邮箱那页就自动退回邀请码
+        if (!open) setRegisterMode('invite')
+      })
+      .catch(() => { /* 查不到就当能用，别拦着人注册 */ })
+    return () => { alive = false }
+  }, [mode])
 
   // 登录 / 注册成功直接进桌面。原来这里会弹「你想怎么称呼爸爸」那套引导，
   // 按主人要求去掉；没设置过就静默写入默认称呼，保证桌面有名字可显示。
@@ -106,6 +134,70 @@ export default function LoginPage() {
     }
   }
 
+  const handleRegister = async () => {
+    if (busy) return
+    const name = account.trim()
+    if (!name || !password) {
+      setRegError('账号和密码都要填')
+      return
+    }
+    if (registerMode === 'invite' && !inviteCode.trim()) {
+      setRegError('请输入邀请码，或者切到「没邀请码，用邮箱」')
+      return
+    }
+    if (!regEmail.trim()) {
+      setRegError('请填邮箱，以后忘记密码要靠它找回')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(regEmail.trim())) {
+      setRegError('邮箱格式不对')
+      return
+    }
+    if (!regWeiboName.trim()) {
+      setRegError('请输入微博昵称')
+      return
+    }
+    if (registerMode === 'invite' && !regWeiboLink.trim()) {
+      setRegError('请填写微博主页链接')
+      return
+    }
+
+    setRegError('')
+    setBusy(true)
+    try {
+      const response = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'register',
+          username: name,
+          password,
+          weiboName: regWeiboName.trim(),
+          weiboLink: registerMode === 'invite' ? regWeiboLink.trim() : '',
+          invitationCode: registerMode === 'invite' ? inviteCode.trim() : undefined,
+          email: regEmail.trim(),
+        }),
+      })
+      const result = (await response.json()) as AuthResponse
+
+      if (!response.ok || !result.success) {
+        setRegError(result.error || '注册失败，稍后再试')
+        return
+      }
+      if (result.pending) {
+        setPendingMsg(
+          result.message || '注册申请已提交，正在等管理员审核。通过后会往你的邮箱发一封激活邮件'
+        )
+        return
+      }
+      if (persistSession(result, name)) enterPhone()
+    } catch {
+      setRegError('网络错误，请重试')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <main className={styles.page}>
       <div className={styles.shell}>
@@ -114,226 +206,210 @@ export default function LoginPage() {
           <h1 className={styles.title}>米米宇宙</h1>
           <p className={styles.subtitle}>独属于甜玉米的宇宙</p>
 
-          <div className={styles.form}>
-            <input
-              className={styles.input}
-              type="text"
-              value={account}
-              onChange={(event) => setAccount(event.target.value)}
-              placeholder="账号："
-              aria-label="账号"
-              autoComplete="username"
-            />
-            <input
-              className={styles.input}
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="密码："
-              aria-label="密码"
-              autoComplete="current-password"
-            />
-          </div>
+          {mode === 'login' ? (
+            <>
+              <div className={styles.form}>
+                <input
+                  className={styles.input}
+                  type="text"
+                  value={account}
+                  onChange={(event) => setAccount(event.target.value)}
+                  placeholder="账号："
+                  aria-label="账号"
+                  autoComplete="username"
+                />
+                <input
+                  className={styles.input}
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="密码："
+                  aria-label="密码"
+                  autoComplete="current-password"
+                />
+              </div>
 
-          {/* 忘记密码 / 注册：保持 a 标签，点击打开原版功能弹窗 */}
-          <div className={styles.links}>
-            <a
-              className={styles.link}
-              href="#"
-              onClick={(event) => {
-                event.preventDefault()
-                setShowForgot(true)
-              }}
-            >
-              忘记密码 ▶
-            </a>
-            <a
-              className={styles.link}
-              href="#"
-              onClick={(event) => {
-                event.preventDefault()
-                setShowRegister(true)
-              }}
-            >
-              注册 ▶
-            </a>
-          </div>
+              {/* 两个入口：忘记密码 / 注册。点「注册」进注册面板，不再一进来就弹 */}
+              <div className={styles.links}>
+                <a
+                  className={styles.link}
+                  href="#"
+                  onClick={(event) => {
+                    event.preventDefault()
+                    setShowForgot(true)
+                  }}
+                >
+                  忘记密码 ▶
+                </a>
+                <a
+                  className={styles.link}
+                  href="#"
+                  onClick={(event) => {
+                    event.preventDefault()
+                    setRegError('')
+                    setPendingMsg('')
+                    setMode('register')
+                  }}
+                >
+                  注册 ▶
+                </a>
+              </div>
 
-          <button
-            className={styles.loginButton}
-            type="button"
-            onClick={handleLogin}
-            disabled={busy}
-          >
-            登录
-          </button>
+              <button
+                className={styles.loginButton}
+                type="button"
+                onClick={handleLogin}
+                disabled={busy}
+              >
+                登录
+              </button>
+            </>
+          ) : (
+            <div className={styles.registerSheet}>
+              {pendingMsg ? (
+                <div className={styles.regSuccess}>
+                  <div className={styles.successIcon}>✅</div>
+                  <p className={styles.successText}>{pendingMsg}</p>
+                  <button
+                    className={styles.regSubmit}
+                    onClick={() => {
+                      setPendingMsg('')
+                      setMode('login')
+                    }}
+                  >
+                    去登录
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className={styles.registerHead}>
+                    <h2 className={styles.registerTitle}>注册新账号</h2>
+                    <button className={styles.registerBack} onClick={() => setMode('login')}>
+                      返回登录
+                    </button>
+                  </div>
+
+                  <div className={styles.segmented}>
+                    <button
+                      className={`${styles.segBtn} ${registerMode === 'invite' ? styles.segBtnActive : ''}`}
+                      onClick={() => {
+                        setRegisterMode('invite')
+                        setRegError('')
+                      }}
+                    >
+                      我有邀请码
+                    </button>
+                    <button
+                      className={`${styles.segBtn} ${registerMode === 'email' ? styles.segBtnActive : ''} ${
+                        emailOpen ? '' : styles.segBtnClosed
+                      }`}
+                      onClick={() => {
+                        if (!emailOpen) {
+                          setRegError(emailHint || '今天邮箱名额用完了')
+                          return
+                        }
+                        setRegisterMode('email')
+                        setRegError('')
+                      }}
+                    >
+                      {emailOpen ? '没邀请码，用邮箱' : '没邀请码，用邮箱（今日已满）'}
+                    </button>
+                  </div>
+
+                  {registerMode === 'invite' ? (
+                    <p className={styles.regHint}>有邀请码的话填在下面，提交后等管理员审核，不用等邮件。</p>
+                  ) : (
+                    <p className={styles.regHint}>
+                      没邀请码就走邮箱：提交后进审核，通过后会往你邮箱发一封激活邮件，点链接激活就能进。
+                    </p>
+                  )}
+
+                  <div className={styles.regField}>
+                    <div className={styles.regLabel}>账号 *</div>
+                    <input
+                      className={styles.regInput}
+                      value={account}
+                      onChange={(event) => setAccount(event.target.value)}
+                      placeholder="登录用的账号"
+                      autoComplete="username"
+                    />
+                  </div>
+
+                  <div className={styles.regField}>
+                    <div className={styles.regLabel}>密码 *</div>
+                    <input
+                      className={styles.regInput}
+                      type="password"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      placeholder="至少 6 位"
+                      autoComplete="new-password"
+                    />
+                  </div>
+
+                  {registerMode === 'invite' && (
+                    <div className={styles.regField}>
+                      <div className={styles.regLabel}>邀请码 *</div>
+                      <input
+                        className={styles.regInput}
+                        value={inviteCode}
+                        onChange={(event) => setInviteCode(event.target.value)}
+                        placeholder="输入邀请码"
+                        maxLength={30}
+                      />
+                    </div>
+                  )}
+
+                  <div className={styles.regField}>
+                    <div className={styles.regLabel}>邮箱 *</div>
+                    <input
+                      className={styles.regInput}
+                      type="email"
+                      value={regEmail}
+                      onChange={(event) => setRegEmail(event.target.value)}
+                      placeholder="用来收激活邮件和找回密码"
+                      autoComplete="email"
+                      inputMode="email"
+                    />
+                  </div>
+
+                  <div className={styles.regField}>
+                    <div className={styles.regLabel}>微博昵称 *</div>
+                    <input
+                      className={styles.regInput}
+                      value={regWeiboName}
+                      onChange={(event) => setRegWeiboName(event.target.value)}
+                      placeholder="方便管理员核对身份"
+                    />
+                  </div>
+
+                  {registerMode === 'invite' && (
+                    <div className={styles.regField}>
+                      <div className={styles.regLabel}>微博主页链接 *</div>
+                      <input
+                        className={styles.regInput}
+                        value={regWeiboLink}
+                        onChange={(event) => setRegWeiboLink(event.target.value)}
+                        placeholder="https://weibo.com/..."
+                      />
+                    </div>
+                  )}
+
+                  {regError && <p className={styles.regError}>{regError}</p>}
+
+                  <button className={styles.regSubmit} onClick={handleRegister} disabled={busy}>
+                    {busy ? '提交中…' : registerMode === 'invite' ? '提交注册申请' : '用邮箱注册'}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </section>
       </div>
-
-      {showRegister && (
-        <RegisterModal
-          onClose={() => setShowRegister(false)}
-          onSuccess={(result, username) => {
-            persistSession(result, username)
-            setShowRegister(false)
-            enterPhone()
-          }}
-        />
-      )}
 
       {showForgot && <ForgotPasswordModal onClose={() => setShowForgot(false)} />}
 
     </main>
-  )
-}
-
-/**
- * 注册弹窗：字段与提交逻辑对齐原版（邀请码 + 微博昵称 + 主页链接）
- */
-function RegisterModal({
-  onClose,
-  onSuccess,
-}: {
-  onClose: () => void
-  onSuccess: (result: AuthResponse, username: string) => void
-}) {
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
-  const [invitationCode, setInvitationCode] = useState('')
-  const [weiboName, setWeiboName] = useState('')
-  const [weiboLink, setWeiboLink] = useState('')
-  const [pendingMsg, setPendingMsg] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  const handleRegister = async () => {
-    if (busy) return
-    if (!username.trim() || !password.trim()) {
-      window.alert('请输入账号和密码')
-      return
-    }
-    if (!invitationCode.trim()) {
-      window.alert('请输入邀请码')
-      return
-    }
-    if (!weiboName.trim()) {
-      window.alert('请输入微博昵称')
-      return
-    }
-    if (!weiboLink.trim()) {
-      window.alert('请填写微博主页链接')
-      return
-    }
-
-    setBusy(true)
-    try {
-      const response = await fetch('/api/auth', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'register',
-          username: username.trim(),
-          password,
-          weiboName: weiboName.trim(),
-          weiboLink: weiboLink.trim(),
-          invitationCode: invitationCode.trim(),
-        }),
-      })
-      const result = (await response.json()) as AuthResponse
-
-      if (!result.success) {
-        window.alert(result.error || '注册失败')
-        return
-      }
-
-      if (result.pending) {
-        setPendingMsg(result.message || '注册成功，账号正在审核中，请耐心等待管理员通过后再登录')
-        return
-      }
-
-      onSuccess(result, username.trim())
-    } catch {
-      window.alert('网络错误，请重试')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className={styles.setupOverlay}>
-      <div className={styles.setupPanel}>
-        <h3 className={styles.setupTitle}>
-          注册<span className={styles.setupAccent}>新账号</span>
-        </h3>
-
-        {pendingMsg ? (
-          <>
-            <div className={styles.modalSuccess}>
-              <div className={styles.successIcon}>✅</div>
-              <p className={styles.successText}>{pendingMsg}</p>
-            </div>
-            <button className={styles.btnPrimary} onClick={onClose}>
-              去登录
-            </button>
-          </>
-        ) : (
-          <>
-            <p className={styles.modalHint}>注册需要邀请码，并填写微博信息以便审核</p>
-            <ModalField label="账号" required>
-              <input
-                className={styles.fieldInput}
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-                placeholder="请输入账号"
-                autoComplete="username"
-              />
-            </ModalField>
-            <ModalField label="密码" required>
-              <input
-                className={styles.fieldInput}
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="请输入密码"
-                autoComplete="new-password"
-              />
-            </ModalField>
-            <ModalField label="邀请码" required>
-              <input
-                className={styles.fieldInput}
-                value={invitationCode}
-                onChange={(event) => setInvitationCode(event.target.value)}
-                placeholder="请输入邀请码"
-              />
-            </ModalField>
-            <ModalField label="微博昵称" required>
-              <input
-                className={styles.fieldInput}
-                value={weiboName}
-                onChange={(event) => setWeiboName(event.target.value)}
-                placeholder="请输入微博昵称"
-              />
-            </ModalField>
-            <ModalField label="微博主页链接" required>
-              <input
-                className={styles.fieldInput}
-                value={weiboLink}
-                onChange={(event) => setWeiboLink(event.target.value)}
-                placeholder="请填写你的微博主页链接"
-              />
-            </ModalField>
-
-            <div className={styles.modalActions}>
-              <button className={styles.btnCancel} onClick={onClose}>
-                取消
-              </button>
-              <button className={styles.btnPrimary} onClick={handleRegister} disabled={busy}>
-                {busy ? '提交中…' : '注册'}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
   )
 }
 
