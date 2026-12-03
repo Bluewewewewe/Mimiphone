@@ -360,6 +360,9 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
           display: flex;
           flex-direction: column;
           min-height: 100%;
+          /* 内容整体居中，长屏上不会把一大块空白全堆在底下。
+             safe 关键字保证内容超出时退回顶部对齐，不至于滚不到顶。 */
+          justify-content: safe center;
           padding-bottom: 20px;
         }
 
