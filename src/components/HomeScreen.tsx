@@ -388,7 +388,9 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
         .mimi-grid-section {
           flex: 0 0 auto;
           width: 100%;
-          margin-top: auto; /* 内容整体靠近底部，留出上方呼吸空间 */
+          /* 原来这里是 margin-top:auto，在 844 这种长屏上会把整块顶到底部，
+             时钟和卡片之间空出四百多像素。改成固定间距，内容自然往下排。 */
+          margin-top: 32px;
           overflow-x: auto;
           scroll-snap-type: x mandatory;
           scrollbar-width: none;
@@ -431,19 +433,18 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
 
         /* 【大图占位】第一页横向大图，后续替换为 PNG 图片 */
         .mimi-banner {
+          /* 同上：banner 图缺失时整块塌陷，不留虚线占位 */
           width: 100%;
           max-width: 480px;
           margin: 0 auto;
-          aspect-ratio: 3.2 / 1;
           border-radius: 26px;
-          background: rgba(255, 255, 255, 0.5);
-          border: 1px dashed rgba(41, 36, 45, 0.1);
           overflow: hidden;
+          line-height: 0;
         }
         .mimi-banner-img {
           display: block;
           width: 100%;
-          height: 100%;
+          height: auto;
           object-fit: cover;
         }
 
@@ -539,18 +540,17 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
 
         /* 【双人卡片小人占位】文字下方预留的图片区域，替换时放入 couple.png */
         .mimi-family-couple {
+          /* 图片（couple.png）还没上传时不要露出虚线空框，图到了自然撑开 */
           width: 100%;
-          height: clamp(72px, 19vw, 92px);
           margin-top: 12px;
           border-radius: 18px;
-          background: rgba(255, 253, 247, 0.28);
-          border: 1px dashed rgba(92, 93, 45, 0.16);
           overflow: hidden;
+          line-height: 0;
         }
         .mimi-family-couple-img {
           display: block;
           width: 100%;
-          height: 100%;
+          height: auto;
           object-fit: contain;
           object-position: bottom center;
         }
