@@ -1,10 +1,36 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'AI小手机 - CP女儿模拟器',
-  description: '你是CP的女儿，跟爸妈聊天的温馨日常',
-  viewport: 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no',
+  title: {
+    default: 'AI小手机 - 米米宇宙',
+    template: '%s | 米米宇宙',
+  },
+  description:
+    '米米宇宙 — AI 小手机 V4，一个温馨有趣的虚拟家庭互动空间。',
+  keywords: ['米米宇宙', 'AI 小手机', '虚拟家庭', '互动空间'],
+  authors: [{ name: '米米宇宙', url: 'https://code.coze.cn' }],
+  icons: {
+    icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">📱</text></svg>',
+  },
+  openGraph: {
+    title: '米米宇宙',
+    description: '米米宇宙 — AI 小手机 V4，一个温馨有趣的虚拟家庭互动空间。',
+    url: 'https://code.coze.cn',
+    siteName: '米米宇宙',
+    locale: 'zh_CN',
+    type: 'website',
+  },
+  robots: { index: true, follow: true },
+}
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  viewportFit: 'cover',
+  interactiveWidget: 'resizes-content',
 }
 
 export default function RootLayout({
@@ -14,7 +40,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="zh-CN" suppressHydrationWarning>
-      <body>{children}</body>
+      <body className="antialiased">{children}</body>
     </html>
   )
 }
