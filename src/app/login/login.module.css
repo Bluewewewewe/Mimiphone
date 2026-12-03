@@ -539,7 +539,12 @@
 }
 
 .regSubmit {
+  /* 字段多的时候按钮贴在面板底部，不用滚到底才看得见 */
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
   width: 100%;
+  margin-top: 4px;
   padding: 13px 0;
   border: none;
   border-radius: 999px;
