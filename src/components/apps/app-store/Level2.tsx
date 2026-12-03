@@ -29,6 +29,33 @@ const DEFAULT_COMMENTS: StoreComment[] = [
   { id: 'c1', nickname: '米米', content: '整体用起来很顺手，期待后续更新。' },
 ]
 
+// 预览截图资源约定：public/images/apps/previews/<appId>-<序号>.png
+// 放图后详情页自动显示；未放图则保留占位块，容器尺寸不变。
+const PREVIEW_DIR = '/images/apps/previews'
+const PREVIEW_COUNT = 3
+
+function PreviewShot({ appId, index, emoji }: { appId: string; index: number; emoji: string }) {
+  const [failed, setFailed] = useState(false)
+
+  return (
+    <div className="detail-shot">
+      {failed ? (
+        <div className="detail-shot-placeholder">
+          <span className="detail-shot-emoji" aria-hidden="true">{emoji}</span>
+          <span className="detail-shot-hint">预览图 {index}</span>
+        </div>
+      ) : (
+        <img
+          className="detail-shot-img"
+          src={`${PREVIEW_DIR}/${appId}-${index}.png`}
+          alt={`${appId} 预览图 ${index}`}
+          onError={() => setFailed(true)}
+        />
+      )}
+    </div>
+  )
+}
+
 // 应用商店 · 二级页面：应用详情（从一级页点击应用进入）
 export default function Level2({
   app,
@@ -212,16 +239,40 @@ export default function Level2({
           scrollbar-width: thin;
         }
         .detail-shot {
+          position: relative;
           display: flex;
           align-items: center;
           justify-content: center;
           flex: 0 0 clamp(96px, 17vw, 180px);
           aspect-ratio: 3 / 5;
+          overflow: hidden;
           border: 1px solid ${C.border};
           border-radius: clamp(10px, 1.6vw, 16px);
           background: linear-gradient(160deg, #eaf4ec 0%, #d7ecd9 60%, #c5e2c9 100%);
           color: ${C.primary};
           font-size: clamp(28px, 5vw, 46px);
+        }
+        .detail-shot-img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+        .detail-shot-placeholder {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          width: 100%;
+          height: 100%;
+          border: 1px dashed rgba(46, 107, 62, 0.35);
+          border-radius: inherit;
+        }
+        .detail-shot-emoji { font-size: clamp(28px, 5vw, 46px); line-height: 1; }
+        .detail-shot-hint {
+          color: ${C.sub};
+          font-size: clamp(10px, 1.2vw, 12px);
         }
         .detail-tags {
           display: grid;
@@ -403,10 +454,13 @@ export default function Level2({
                 <div className="detail-section-title" id="detail-preview-title">预览截图</div>
                 <div className="detail-preview-box">
                   <div className="detail-preview-track">
-                    {[1, 2, 3].map((n) => (
-                      <div className="detail-shot" key={n}>
-                        {app.icon}
-                      </div>
+                    {Array.from({ length: PREVIEW_COUNT }, (_, i) => i + 1).map((n) => (
+                      <PreviewShot
+                        key={n}
+                        appId={app.id}
+                        index={n}
+                        emoji={app.icon}
+                      />
                     ))}
                   </div>
                 </div>
