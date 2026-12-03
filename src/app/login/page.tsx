@@ -38,6 +38,7 @@ export default function LoginPage() {
   const [mode, setMode] = useState<'login' | 'register'>('login')
   // 注册两条路：有邀请码 / 没邀请码用邮箱
   const [registerMode, setRegisterMode] = useState<'invite' | 'email'>('invite')
+  const [regPasswordConfirm, setRegPasswordConfirm] = useState('')
   const [inviteCode, setInviteCode] = useState('')
   const [regEmail, setRegEmail] = useState('')
   const [regWeiboName, setRegWeiboName] = useState('')
@@ -139,6 +140,18 @@ export default function LoginPage() {
     const name = account.trim()
     if (!name || !password) {
       setRegError('账号和密码都要填')
+      return
+    }
+    if (password.length < 6) {
+      setRegError('密码至少 6 位')
+      return
+    }
+    if (password.toLowerCase() === name.toLowerCase()) {
+      setRegError('密码不能和账号一样')
+      return
+    }
+    if (password !== regPasswordConfirm) {
+      setRegError('两次输入的密码不一样')
       return
     }
     if (registerMode === 'invite' && !inviteCode.trim()) {
@@ -342,7 +355,19 @@ export default function LoginPage() {
                       type="password"
                       value={password}
                       onChange={(event) => setPassword(event.target.value)}
-                      placeholder="至少 6 位"
+                      placeholder="至少 6 位，别跟账号一样"
+                      autoComplete="new-password"
+                    />
+                  </div>
+
+                  <div className={styles.regField}>
+                    <div className={styles.regLabel}>再输一次密码 *</div>
+                    <input
+                      className={styles.regInput}
+                      type="password"
+                      value={regPasswordConfirm}
+                      onChange={(event) => setRegPasswordConfirm(event.target.value)}
+                      placeholder="和上面保持一致"
                       autoComplete="new-password"
                     />
                   </div>
