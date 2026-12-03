@@ -13,6 +13,13 @@ const appBadgeClass = 'home-app-badge'
 
 interface HomeScreenProps {
   onOpenApp: (appId: string) => void
+  // /phone 页面自己用 useState 管家庭状态，不走 zustand。
+  // 传进来就优先用，没传再退回 store，这样这个组件两边都能用。
+  dadName?: string
+  momName?: string
+  dadActivity?: string
+  momActivity?: string
+  intimacy?: number
 }
 
 type AppItem = {
@@ -31,7 +38,7 @@ type AppItem = {
   isUnlocked?: boolean
 }
 
-export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
+export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, momActivity, intimacy }: HomeScreenProps) {
   const { identity, chapter, intimacyDad, intimacyMom } = useStore()
   const [time, setTime] = useState(new Date())
   const [currentPage, setCurrentPage] = useState(0)
@@ -41,9 +48,15 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
     return () => clearInterval(t)
   }, [])
 
-  const totalIntimacy = intimacyDad + intimacyMom
+  const totalIntimacy = intimacy ?? (intimacyDad + intimacyMom)
   const tianleiStatus = getParentStatus('tianlei', chapter, intimacyDad, intimacyMom)
   const ziyuStatus = getParentStatus('ziyu', chapter, intimacyDad, intimacyMom)
+
+  // 外部数据优先，其次 store，最后兜底文案
+  const dadNameText = dadName ?? identity?.roleA_name ?? '田雷'
+  const momNameText = momName ?? identity?.roleB_name ?? '梓渝'
+  const dadActivityText = dadActivity ?? tianleiStatus.activity
+  const momActivityText = momActivity ?? ziyuStatus.activity
 
   // ==========【APP分页分组】==========
   // 数据来源：main 分支 src/app/phone/page.tsx 的 FIRST_PAGE_APPS(7) + SECOND_PAGE_APPS(10)
@@ -135,12 +148,12 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
                 {/* 文字区保持在卡片上方；下方才是小人图片区域，不会被图片遮挡 */}
                 <div className="home-family-statuses">
                   <div className="home-family-status">
-                    <p className="home-family-name">{identity?.roleA_name || '田雷'}</p>
-                    <p className="home-family-activity">{tianleiStatus.activity}</p>
+                    <p className="home-family-name">{dadNameText}</p>
+                    <p className="home-family-activity">{dadActivityText}</p>
                   </div>
                   <div className="home-family-status">
-                    <p className="home-family-name">{identity?.roleB_name || '梓渝'}</p>
-                    <p className="home-family-activity">{ziyuStatus.activity}</p>
+                    <p className="home-family-name">{momNameText}</p>
+                    <p className="home-family-activity">{momActivityText}</p>
                   </div>
                 </div>
 

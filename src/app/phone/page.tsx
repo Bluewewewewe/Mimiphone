@@ -36,6 +36,7 @@ import {
 import dynamic from "next/dynamic";
 import { VersionUpdateToast } from "@/components/version-update-toast";
 import { VersionPopup } from "@/components/version-popup";
+import HomeScreen from "@/components/HomeScreen";
 import { pushLayer, goBackLayer, resetLayers } from "@/lib/phone-history";
 
 /**
@@ -11201,122 +11202,16 @@ export default function PhonePage() {
             {isLoggedIn && !isPageLoading && !currentApp && (
                 <>
                 <div className="phone-screen home-screen">
-                    <div className="status-bar" />
-                    <div className="home-content">
-                        <div className="big-clock">
-                            <div className="big-time">{time}</div>
-                            <div className="big-date">{dateStr}</div>
-                        </div>
-                        <div className="parent-widgets">
-                            <div className="parent-widget">
-                                <div className="parent-emoji">👨</div>
-                                <div className="parent-info">
-                                    <span className="parent-name">爸爸</span>
-                                    <span className="parent-status">{parentStatus.dadStatus}</span>
-                                </div>
-                                <div className="parent-desc-inline">{parentStatus.dadDesc}</div>
-                            </div>
-                            <div className="parent-widget">
-                                <div className="parent-emoji">👩</div>
-                                <div className="parent-info">
-                                    <span className="parent-name">妈妈</span>
-                                    <span className="parent-status">{parentStatus.momStatus}</span>
-                                </div>
-                                <div className="parent-desc-inline">{parentStatus.momDesc}</div>
-                            </div>
-                        </div>
-                        {isEditing && (
-                            <div id="editModeBar">
-                                <button
-                                    className="edit-dock-btn"
-                                    disabled={!selectedAppId}
-                                    onClick={() => selectedAppId && addToDock(selectedAppId)}
-                                >
-                                    {isDockReplacing ? "点击Dock图标替换" : "添加到Dock"}
-                                </button>
-                                <button className="edit-done-btn" onClick={exitEditMode}>完成</button>
-                            </div>
-                        )}
-                        <div
-                            className="home-slider"
-                            onTouchStart={handleTouchStart}
-                            onTouchMove={handleTouchMove}
-                            onTouchEnd={handleTouchEnd}
-                            onMouseDown={handleMouseDown}
-                        >
-                            <div
-                                ref={sliderRef}
-                                className={`home-slider-track ${isEditing ? "edit-mode" : ""}`}
-                                style={{ transform: `translateX(${-currentPage * 100}%)`, transition: "transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94)" }}
-                            >
-                                <div className="home-page">
-                                    <div className="app-page-grid page-one">
-                                        {homeAppIds.map((appId, idx) => {
-                                            // 统一从 ALL_HOME_APPS 查找，支持跨页 App ID + mismatch 日志
-                                            const app = ALL_HOME_APPS.find(a => a.id === appId);
-                                            if (!app) {
-                                                console.warn(`[desktop] Page 1 homeAppIds: unknown app id "${appId}", skipping render`);
-                                                return null;
-                                            }
-                                            return renderAppIcon(app, false, idx);
-                                        })}
-                                    </div>
-                                </div>
-                                <div className="home-page">
-                                    <div className="app-page-grid page-two">
-                                        {SECOND_PAGE_APPS.filter(app => {
-                                            // 桌面只显示：已安装的应用
-                                            // 开发中/隐藏/未安装的内测应用 不显示
-                                            const isInstalled = installedStoreApps.some(a => a.id === app.id);
-                                            return isInstalled;
-                                        }).map((app, idx) => {
-                                            // 统一从 ALL_HOME_APPS 查找 canonical 对象 + mismatch 日志
-                                            const canonical = ALL_HOME_APPS.find(a => a.id === app.id);
-                                            if (!canonical) {
-                                                console.warn(`[desktop] Page 2: SECOND_PAGE_APPS id "${app.id}" not found in ALL_HOME_APPS`);
-                                                return null;
-                                            }
-                                            return renderAppIcon(canonical, false, idx);
-                                        })}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <div className="page-indicator">
-                            <span className={currentPage === 0 ? "active" : ""} />
-                            <span className={currentPage === 1 ? "active" : ""} />
-                        </div>
-                    </div>
-                    <div className="dock">
-                        {dockAppIds.map((appId, idx) => {
-                            const app = getAppById(appId);
-                            if (!app) {
-                                console.warn(`[desktop] Dock: unknown app id "${appId}", skipping render`);
-                                return null;
-                            }
-                            return (
-                                <div
-                                    key={appId}
-                                    className={`dock-icon ${isDockReplacing && isEditing ? "replacing" : ""}`}
-                                    onClick={() => {
-                                        if (isEditing && isDockReplacing && selectedAppId) {
-                                            const newDock = [...dockAppIds];
-                                            newDock[idx] = selectedAppId;
-                                            setDockAppIds(newDock);
-                                            localStorage.setItem("phone_dock_apps_v1", JSON.stringify(newDock));
-                                            setIsDockReplacing(false);
-                                            setSelectedAppId(null);
-                                        } else {
-                                            openApp(appId);
-                                        }
-                                    }}
-                                >
-                                    <span>{app.emoji}</span>
-                                    <span className="dock-label">{getAppLabel(appId, true)}</span>
-                                </div>
-                            );
-                        })}
-                    </div>
+                    {/* 新版桌面（HomeScreen 组件）：大时钟 + 家里卡片 + 分页图标网格。
+                        旧桌面那套底部 dock、拖动编辑、内联 emoji 图标已经整个换掉了，
+                        跟 /login 的视觉是同一套。 */}
+                    <HomeScreen
+                        onOpenApp={(id) => openApp(id)}
+                        dadName={dadLabel}
+                        momName={momLabel}
+                        dadActivity={parentStatus.dadDesc || parentStatus.dadStatus}
+                        momActivity={parentStatus.momDesc || parentStatus.momStatus}
+                    />
                 </div>
             </>
             )}
