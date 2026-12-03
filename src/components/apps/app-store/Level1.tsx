@@ -29,10 +29,8 @@ export default function Level1({
   const [category, setCategory] = useState('全部')
   const [view, setView] = useState<'home' | 'hot-list'>('home')
 
-  const categories = useMemo(
-    () => ['全部', ...Array.from(new Set(STORE_APPS.map((a) => a.category)))],
-    []
-  )
+  // 分类栏只展示三个分类（全部 + 学习 + 社区），筛选逻辑不变
+  const categories = useMemo(() => ['全部', '学习', '社区'], [])
 
   const list = STORE_APPS.filter((app) => {
     const hitSearch =
@@ -307,7 +305,14 @@ export default function Level1({
             box-shadow: 0 .125rem .5rem rgba(36,50,38,.04);
             cursor: pointer;
           }
-          .store-grid-icon { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.15; }
+          .store-grid-icon {
+            display: block;
+            width: 1.15em;
+            height: 1.15em;
+            margin: 0 auto;
+            font-size: clamp(2rem, 5vw, 3rem);
+            line-height: 1;
+          }
           .store-grid-name {
             max-width: 100%;
             margin-top: .4rem;
