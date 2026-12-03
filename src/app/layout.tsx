@@ -34,6 +34,10 @@ export const metadata: Metadata = {
     type: 'website',
   },
   robots: { index: true, follow: true },
+  other: {
+    // iOS 15 及以下只认这个，新版 Safari 才看 manifest 的 display
+    'apple-mobile-web-app-capable': 'yes',
+  },
 }
 
 export const viewport: Viewport = {
@@ -53,10 +57,6 @@ export default function RootLayout({
 }) {
   return (
     <html lang="zh-CN" suppressHydrationWarning>
-      <head>
-        {/* iOS 老版本只认这个 meta，manifest 里的 display:standalone 它不一定吃 */}
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-      </head>
       <body className="antialiased">{children}</body>
     </html>
   )
