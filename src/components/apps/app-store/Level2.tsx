@@ -1,6 +1,7 @@
 'use client'
 
 import { AppHeader, AppShell, Card, ScrollArea, C } from '../shared'
+import AppIcon from '../AppIcon'
 import { StoreAppItem } from './data'
 
 // 应用商店 · 二级页面：应用详情（从一级页点击应用进入）
@@ -20,7 +21,20 @@ export default function Level2({
       <AppHeader title="应用详情" onBack={onBack} />
       <ScrollArea>
         <Card style={{ padding: 20, textAlign: 'center' }}>
-          <div style={{ fontSize: 64 }}>{app.icon}</div>
+          <AppIcon
+            appId={app.id}
+            fallback={app.icon}
+            alt={app.name}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 64,
+              height: 64,
+              fontSize: 64,
+              lineHeight: 1,
+            }}
+          />
           <div style={{ fontSize: 18, fontWeight: 700, marginTop: 8 }}>{app.name}</div>
           <div style={{ fontSize: 11, color: C.sub, marginTop: 4 }}>
             {app.developer} · v{app.version}

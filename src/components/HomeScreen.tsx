@@ -2,6 +2,7 @@
 
 import { useStore } from '@/store/useStore'
 import { getParentStatus } from '@/lib/parent-status'
+import { getAppIconSrc } from '@/lib/app-icons'
 import { Heart } from 'lucide-react'
 import { CHAPTER_UNLOCK } from '@/lib/prompts'
 import { useEffect, useState } from 'react'
@@ -51,27 +52,27 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
   const pageApps: AppItem[][] = [
     // 第1页：对应 FIRST_PAGE_APPS
     [
-      { id: 'app-store', imgSrc: '/images/apps/app-store.png', emoji: '🛒', label: '应用商店', status: 'published' },
-      { id: 'forum', imgSrc: '/images/apps/forum.png', emoji: '🏘️', label: '社区论坛', status: 'published' },
-      { id: 'mimicosmo', imgSrc: '/images/apps/mimicosmo.png', emoji: '📚', label: '米米课程表', status: 'published' },
-      { id: 'miniworkshop', imgSrc: '/images/apps/miniworkshop.png', emoji: '🛠️', label: '迷你小作坊', status: 'published' },
-      { id: 'pickup', imgSrc: '/images/apps/pickup.png', emoji: '🎭', label: '米米请就位', status: 'published' },
-      { id: 'gallery', imgSrc: '/images/apps/gallery.png', emoji: '🖼️', label: '米米相册', status: 'published' },
-      { id: 'lpmi', imgSrc: '/images/apps/lpmi.png', emoji: '🌽', label: 'LPMI测试', status: 'published' },
+      { id: 'app-store', imgSrc: getAppIconSrc('app-store'), emoji: '🛒', label: '应用商店', status: 'published' },
+      { id: 'forum', imgSrc: getAppIconSrc('forum'), emoji: '🏘️', label: '社区论坛', status: 'published' },
+      { id: 'mimicosmo', imgSrc: getAppIconSrc('mimicosmo'), emoji: '📚', label: '米米课程表', status: 'published' },
+      { id: 'miniworkshop', imgSrc: getAppIconSrc('miniworkshop'), emoji: '🛠️', label: '迷你小作坊', status: 'published' },
+      { id: 'pickup', imgSrc: getAppIconSrc('pickup'), emoji: '🎭', label: '米米请就位', status: 'published' },
+      { id: 'gallery', imgSrc: getAppIconSrc('gallery'), emoji: '🖼️', label: '米米相册', status: 'published' },
+      { id: 'lpmi', imgSrc: getAppIconSrc('lpmi'), emoji: '🌽', label: 'LPMI测试', status: 'published' },
     ],
     // 第2页：原第2页（5 个）+ 原第3页（6 个）= 合并后 11 个
     [
-      { id: 'mixin', imgSrc: '/images/apps/mixin.png', emoji: '💬', label: '米信', status: 'dev' },
-      { id: 'weibo', imgSrc: '/images/apps/weibo.png', emoji: '📱', label: '微博', status: 'hidden' },
-      { id: 'home', imgSrc: '/images/apps/home.png', emoji: '🏠', label: '家里', status: 'dev' },
-      { id: 'dressup', imgSrc: '/images/apps/dressup.png', emoji: '👗', label: '换装', status: 'dev' },
-      { id: 'pet', imgSrc: '/images/apps/pet.png', emoji: '🐾', label: '宠物', status: 'beta' },
-      { id: 'profile', imgSrc: '/images/apps/profile.png', emoji: '👤', label: '我的', status: 'published' },
-      { id: 'call', imgSrc: '/images/apps/call.png', emoji: '📞', label: '通话', status: 'beta' },
-      { id: 'browser', imgSrc: '/images/apps/browser.png', emoji: '🌐', label: '浏览器', status: 'published' },
-      { id: 'music', imgSrc: '/images/apps/music.png', emoji: '🎵', label: '音乐', status: 'hidden' },
-      { id: 'shopping', imgSrc: '/images/apps/shopping.png', emoji: '🛍️', label: '啪多多', status: 'published' },
-      { id: 'settings', imgSrc: '/images/apps/settings.png', emoji: '⚙️', label: '设置', status: 'published' },
+      { id: 'mixin', imgSrc: getAppIconSrc('mixin'), emoji: '💬', label: '米信', status: 'dev' },
+      { id: 'weibo', imgSrc: getAppIconSrc('weibo'), emoji: '📱', label: '微博', status: 'hidden' },
+      { id: 'home', imgSrc: getAppIconSrc('home'), emoji: '🏠', label: '家里', status: 'dev' },
+      { id: 'dressup', imgSrc: getAppIconSrc('dressup'), emoji: '👗', label: '换装', status: 'dev' },
+      { id: 'pet', imgSrc: getAppIconSrc('pet'), emoji: '🐾', label: '宠物', status: 'beta' },
+      { id: 'profile', imgSrc: getAppIconSrc('profile'), emoji: '👤', label: '我的', status: 'published' },
+      { id: 'call', imgSrc: getAppIconSrc('call'), emoji: '📞', label: '通话', status: 'beta' },
+      { id: 'browser', imgSrc: getAppIconSrc('browser'), emoji: '🌐', label: '浏览器', status: 'published' },
+      { id: 'music', imgSrc: getAppIconSrc('music'), emoji: '🎵', label: '音乐', status: 'hidden' },
+      { id: 'shopping', imgSrc: getAppIconSrc('shopping'), emoji: '🛍️', label: '啪多多', status: 'published' },
+      { id: 'settings', imgSrc: getAppIconSrc('settings'), emoji: '⚙️', label: '设置', status: 'published' },
     ],
     // 第3页：保留为空页（固定 6 格占位），后续可自由调整
     []

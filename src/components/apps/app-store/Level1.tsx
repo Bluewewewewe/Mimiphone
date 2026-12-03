@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import { AppHeader, AppShell, Empty, C } from '../shared'
+import AppIcon from '../AppIcon'
 import { STORE_APPS, StoreAppItem } from './data'
 
 function StatusTag({ status }: { status: StoreAppItem['status'] }) {
@@ -62,7 +63,7 @@ export default function Level1({
             onClick={() => onOpen(app)}
             onKeyDown={(event) => handleCardKeyDown(event, app)}
           >
-            <div className="store-grid-icon">{app.icon}</div>
+            <AppIcon appId={app.id} fallback={app.icon} alt={app.name} className="store-grid-icon" />
             <div className="store-grid-name">{app.name}</div>
             <div className="store-grid-description" title={app.description}>
               {app.description}
@@ -435,7 +436,7 @@ export default function Level1({
                         onClick={() => onOpen(app)}
                         onKeyDown={(event) => handleCardKeyDown(event, app)}
                       >
-                        <div className="store-hot-icon">{app.icon}</div>
+                        <AppIcon appId={app.id} fallback={app.icon} alt={app.name} className="store-hot-icon" />
                         <div className="store-hot-main">
                           <div className="store-hot-title">
                             <span className="store-hot-name">{app.name}</span>
