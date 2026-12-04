@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
       const { data: users, error: usersError } = await supabase
         .from("users")
         .select(
-          "id, username, nickname, weibo_nickname, weibo_level, weibo_screenshot_url, weibo_link, referrer_id, verify_status, created_at, reviewed_by, reviewed_at, review_result"
+          "id, username, display_name, weibo_name, weibo_level, weibo_screenshot_url, weibo_link, referrer_id, verify_status, created_at, reviewed_by, reviewed_at, review_result"
         )
         .eq("verify_status", "pending")
         .order("created_at", { ascending: true });

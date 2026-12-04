@@ -65,6 +65,9 @@ export function AdminReviewApp({ loginUsername, onClose }: { loginUsername: stri
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [rejectUser, setRejectUser] = useState<ReviewUser | null>(null);
     const [rejectReason, setRejectReason] = useState("");
+    // 老用户没填微博链接，审核时现场补一条
+    const [linkDraft, setLinkDraft] = useState<Record<string, string>>({});
+    const [savingLink, setSavingLink] = useState<string>("");
 
     const [posts, setPosts] = useState<PickupPost[]>([]);
     const [postsLoading, setPostsLoading] = useState(false);
@@ -285,6 +288,37 @@ export function AdminReviewApp({ loginUsername, onClose }: { loginUsername: stri
     const adminQueue = useMemo(() => users.filter(u => u.role === "admin" && u.status === "pending"), [users]);
     const userQueue = useMemo(() => users.filter(u => u.role === "user" && u.status === "pending"), [users]);
     const currentQueue = tab === "admin" ? adminQueue : userQueue;
+
+    async function saveWeiboLink(userId: string) {
+        const draft = (linkDraft[userId] || "").trim();
+        if (!draft) {
+            alert("先填链接再保存");
+            return;
+        }
+        setSavingLink(userId);
+        try {
+            const res = await fetch("/api/auth", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "admin_update_weibo_link", targetUserId: userId, weiboLink: draft, authToken: token })
+            });
+            const result = await res.json();
+            if (result.success) {
+                setUsers(prev => prev.map(u => u.id === userId ? { ...u, weibo_link: result.weiboLink } : u));
+                setLinkDraft(prev => {
+                    const next = { ...prev };
+                    delete next[userId];
+                    return next;
+                });
+            } else {
+                alert(result.error || "保存失败");
+            }
+        } catch {
+            alert("网络错误");
+        } finally {
+            setSavingLink("");
+        }
+    }
 
     async function approve(ids: string[]) {
         if (!ids.length) return;
@@ -562,7 +596,24 @@ export function AdminReviewApp({ loginUsername, onClose }: { loginUsername: stri
                                                                         复制
                                                                     </button>
                                                                 </>
-                                                            ) : <span>-</span>}
+                                                            ) : (
+                                                                <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+                                                                    <span style={{ color: "#b45309" }}>没填链接，补一条：</span>
+                                                                    <input
+                                                                        value={linkDraft[user.id] || ""}
+                                                                        onChange={(e) => setLinkDraft(prev => ({ ...prev, [user.id]: e.target.value }))}
+                                                                        placeholder="https://weibo.com/u/..."
+                                                                        style={{ width: 132, fontSize: 10, padding: "3px 6px", borderRadius: 6, border: "1px solid rgba(180,83,9,0.35)", background: "#fffef8", color: "#3d2c14", outline: "none" }}
+                                                                    />
+                                                                    <button
+                                                                        onClick={() => saveWeiboLink(user.id)}
+                                                                        disabled={savingLink === user.id}
+                                                                        style={{ fontSize: 10, padding: "3px 8px", borderRadius: 6, border: "1px solid rgba(180,83,9,0.35)", background: "rgba(180,83,9,0.1)", color: "#b45309", cursor: "pointer", opacity: savingLink === user.id ? 0.5 : 1 }}
+                                                                    >
+                                                                        {savingLink === user.id ? "保存中" : "保存"}
+                                                                    </button>
+                                                                </span>
+                                                            )}
                                                         </div>
                                                     );
                                                 })()}

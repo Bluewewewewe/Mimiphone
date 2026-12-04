@@ -170,8 +170,14 @@ export default function LoginPage() {
       setRegError('请输入微博昵称')
       return
     }
-    if (registerMode === 'invite' && !regWeiboLink.trim()) {
-      setRegError('请填写微博主页链接')
+    // 微博主页链接两种注册方式都必填：管理员是点进去人工核对的，
+    // 少了这条审核的时候只能干瞪眼。
+    if (!regWeiboLink.trim()) {
+      setRegError('请填写微博主页链接，管理员要靠它核对身份')
+      return
+    }
+    if (!/^https?:\/\//i.test(regWeiboLink.trim()) && !/weibo\.(com|cn)/i.test(regWeiboLink.trim())) {
+      setRegError('微博主页链接要带 https://，或者直接填 weibo.com/xxx')
       return
     }
 
@@ -186,7 +192,7 @@ export default function LoginPage() {
           username: name,
           password,
           weiboName: regWeiboName.trim(),
-          weiboLink: registerMode === 'invite' ? regWeiboLink.trim() : '',
+          weiboLink: regWeiboLink.trim(),
           invitationCode: registerMode === 'invite' ? inviteCode.trim() : undefined,
           email: regEmail.trim(),
         }),
@@ -408,17 +414,16 @@ export default function LoginPage() {
                     />
                   </div>
 
-                  {registerMode === 'invite' && (
-                    <div className={styles.regField}>
-                      <div className={styles.regLabel}>微博主页链接 *</div>
-                      <input
-                        className={styles.regInput}
-                        value={regWeiboLink}
-                        onChange={(event) => setRegWeiboLink(event.target.value)}
-                        placeholder="https://weibo.com/..."
-                      />
-                    </div>
-                  )}
+                  <div className={styles.regField}>
+                    <div className={styles.regLabel}>微博主页链接 *</div>
+                    <input
+                      className={styles.regInput}
+                      value={regWeiboLink}
+                      onChange={(event) => setRegWeiboLink(event.target.value)}
+                      placeholder="https://weibo.com/u/..."
+                      inputMode="url"
+                    />
+                  </div>
 
                   {regError && <p className={styles.regError}>{regError}</p>}
 

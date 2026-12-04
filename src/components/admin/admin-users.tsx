@@ -12,6 +12,8 @@ interface UserItem {
   display_name?: string;
   weibo_name?: string;
   weibo_level?: number;
+  /** 注册时填的微博主页，审核要能直接点进去核对 */
+  weibo_link?: string;
   status: string;
   verify_status?: string;
   ban_status?: string;
@@ -48,6 +50,17 @@ const banStatusMap: Record<string, string> = {
   temp_banned: "临时封禁",
   perma_banned: "永久封禁",
 };
+
+/**
+ * 用户填的链接五花八门：有的带 https://，有的只写 weibo.com/u/123。
+ * 补一下协议头，不然 <a href> 会当相对路径跳到本站。
+ */
+function normalizeWeiboUrl(link: string) {
+  const raw = (link || "").trim();
+  if (!raw) return "";
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return `https://${raw.replace(/^\/\//, "")}`;
+}
 
 const statusEmoji: Record<string, string> = {
   approved: "✅",
@@ -269,6 +282,21 @@ export default function AdminUsers({ token }: AdminUsersProps) {
             <div><span className="text-cyan-200/70">ID：</span>{detailUser.id}</div>
             <div><span className="text-cyan-200/70">用户名：</span>{detailUser.username}</div>
             <div><span className="text-cyan-200/70">微博昵称：</span>{detailUser.weibo_name || "-"}</div>
+            <div>
+              <span className="text-cyan-200/70">微博主页：</span>
+              {detailUser.weibo_link ? (
+                <a
+                  href={normalizeWeiboUrl(detailUser.weibo_link)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="break-all text-cyan-400 underline decoration-dotted hover:text-cyan-300"
+                >
+                  {detailUser.weibo_link} ↗
+                </a>
+              ) : (
+                <span className="text-amber-400">未填写</span>
+              )}
+            </div>
             <div><span className="text-cyan-200/70">超话等级：</span>{detailUser.weibo_level || "-"}</div>
             <div><span className="text-cyan-200/70">验证状态：</span>{statusEmoji[detailUser.status] || "-"} {detailUser.status}</div>
             {detailUser.email && (
@@ -424,7 +452,22 @@ export default function AdminUsers({ token }: AdminUsersProps) {
           {data?.list.map((u) => (
             <tr key={u.id} className="bg-slate-900/40 hover:bg-slate-800/60">
               <td className="p-3 text-white">{u.username}</td>
-              <td className="p-3 text-slate-300">{u.weibo_name || "-"}</td>
+              <td className="p-3 text-slate-300">
+                <div>{u.weibo_name || "-"}</div>
+                {u.weibo_link ? (
+                  <a
+                    href={normalizeWeiboUrl(u.weibo_link)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs text-cyan-400 underline decoration-dotted hover:text-cyan-300"
+                    title={u.weibo_link}
+                  >
+                    微博主页 ↗
+                  </a>
+                ) : (
+                  <span className="text-xs text-amber-500/80">未填链接</span>
+                )}
+              </td>
               <td className="p-3">
                 <span className="text-xs">
                   {statusEmoji[u.status] || "-"} {u.status}

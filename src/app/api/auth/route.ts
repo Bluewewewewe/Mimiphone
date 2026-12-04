@@ -576,7 +576,15 @@ export async function POST(request: NextRequest) {
             { status: 429 }
           );
         }
-        finalWeiboLink = weiboLink ? String(weiboLink).trim() : "";
+        // 邮箱这条路以前可以不填微博链接，结果审核的人看不到主页没法核对。
+        // 现在两条路都必填，审核中心才有点得进去的链接。
+        if (!weiboLink || !String(weiboLink).trim()) {
+          return NextResponse.json(
+            { error: "请填写微博主页链接，管理员要靠它核对身份" },
+            { status: 400 }
+          );
+        }
+        finalWeiboLink = String(weiboLink).trim();
       } else {
         // 邀请码这条路：微博主页链接还是必填，邮箱不发验证码，只做格式和唯一性校验
         if (!weiboLink || !String(weiboLink).trim()) {
@@ -1452,6 +1460,34 @@ export async function POST(request: NextRequest) {
       });
 
       return NextResponse.json({ success: true, message: "已通过" });
+    }
+
+    // ========== 管理员补填微博主页链接 ==========
+    // 老版本邮箱注册不收微博链接，那批人现在卡在审核队列里没链接可点。
+    // 让审核的人自己补一条，比直接拒掉合理。
+    if (action === "admin_update_weibo_link") {
+      const { user: adminUser, error: authError } = await requireAdminAuth(supabase, authToken);
+      if (authError || !adminUser) return authError!;
+
+      const targetId = String(body.targetUserId || "").trim();
+      const link = String(body.weiboLink || "").trim();
+      if (!targetId) {
+        return NextResponse.json({ error: "没选中用户" }, { status: 400 });
+      }
+      if (!link) {
+        return NextResponse.json({ error: "请填写微博主页链接" }, { status: 400 });
+      }
+      const normalized = /^https?:\/\//i.test(link) ? link : `https://${link.replace(/^\/\//, "")}`;
+
+      const { error: updateError } = await supabase
+        .from("users")
+        .update({ weibo_link: normalized })
+        .eq("id", targetId);
+
+      if (updateError) {
+        return NextResponse.json({ error: updateError.message }, { status: 500 });
+      }
+      return NextResponse.json({ success: true, weiboLink: normalized });
     }
 
     // ========== 批量通过用户 ==========

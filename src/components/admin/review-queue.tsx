@@ -7,7 +7,7 @@ type ReviewResult = "approved" | "rejected" | "grace_period";
 type QueueUser = {
   id: string;
   username: string;
-  weibo_nickname?: string;
+  weibo_name?: string;
   weibo_link?: string;
   weibo_level?: number;
   weibo_screenshot_url?: string;
@@ -41,7 +41,7 @@ type QueueStats = {
 type HistoryItem = {
   user_id: string;
   username: string;
-  weibo_nickname?: string;
+  weibo_name?: string;
   weibo_link?: string;
   review_result: ReviewResult;
   reviewed_by: string;
@@ -358,9 +358,14 @@ export default function ReviewQueue({ currentAdminId, token: tokenProp }: { curr
 
                     <div className="flex-1 space-y-1 text-sm">
                       <div className="text-slate-300">
-                        微博：<span className="text-white">{u.weibo_nickname || "-"}</span>
+                        微博：<span className="text-white">{u.weibo_name || "-"}</span>
                         {u.weibo_level ? ` · LV.${u.weibo_level}` : ""}
                       </div>
+                      {!u.weibo_link && (
+                        <div className="text-xs text-amber-500/90">
+                          链接：未填写（审核时让他补）
+                        </div>
+                      )}
                       {u.weibo_link && (
                         <div className="flex items-center gap-2 text-xs">
                           <span className="text-slate-400">链接：</span>
@@ -537,7 +542,7 @@ export default function ReviewQueue({ currentAdminId, token: tokenProp }: { curr
                     {history.map((h) => (
                       <tr key={`${h.user_id}-${h.reviewed_at}`} className="hover:bg-white/5">
                         <td className="px-4 py-3 text-white">{h.username}</td>
-                        <td className="px-4 py-3 text-slate-300">{h.weibo_nickname || "-"}</td>
+                        <td className="px-4 py-3 text-slate-300">{h.weibo_name || "-"}</td>
                         <td className="px-4 py-3">{resultBadge(h.review_result)}</td>
                         <td className="px-4 py-3 text-slate-300">{h.reviewed_by_name || h.reviewed_by}</td>
                         <td className="px-4 py-3 text-slate-400">{formatDate(h.reviewed_at)}</td>
@@ -554,7 +559,7 @@ export default function ReviewQueue({ currentAdminId, token: tokenProp }: { curr
                       <span className="font-semibold text-white">{h.username}</span>
                       {resultBadge(h.review_result)}
                     </div>
-                    <div className="mt-1 text-slate-400">微博：{h.weibo_nickname || "-"}</div>
+                    <div className="mt-1 text-slate-400">微博：{h.weibo_name || "-"}</div>
                     <div className="mt-1 text-slate-500">
                       审核人：{h.reviewed_by_name || h.reviewed_by} · {formatDate(h.reviewed_at)}
                     </div>
@@ -595,7 +600,7 @@ export default function ReviewQueue({ currentAdminId, token: tokenProp }: { curr
             </h3>
             <p className="mb-4 text-sm text-slate-300">
               用户：{modal.user.username}
-              {modal.user.weibo_nickname ? `（${modal.user.weibo_nickname}）` : ""}
+              {modal.user.weibo_name ? `（${modal.user.weibo_name}）` : ""}
             </p>
             <textarea
               value={modal.note}
