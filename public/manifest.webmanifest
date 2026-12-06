@@ -1,7 +1,7 @@
 {
   "name": "米米宇宙",
   "short_name": "米米宇宙",
-  "description": "AI 小手机 V4，一个温馨有趣的虚拟家庭互动空间。",
+  "description": "米米宇宙，一个温馨有趣的虚拟家庭互动空间。",
   "lang": "zh-CN",
   "start_url": "/phone",
   "scope": "/",

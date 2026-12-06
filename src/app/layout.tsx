@@ -3,7 +3,8 @@ import './globals.css'
 
 export const metadata: Metadata = {
   title: {
-    default: 'AI小手机 - 米米宇宙',
+    // 浏览器标签、添加到主屏幕都用这个，别再带「AI小手机」那截
+    default: '米米宇宙',
     template: '%s | 米米宇宙',
   },
   description:
@@ -14,11 +15,14 @@ export const metadata: Metadata = {
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [
+      // ico 放第一位，老浏览器和 Windows 任务栏认这个
+      { url: '/favicon.ico', sizes: 'any' },
       { url: '/icons/favicon-32.png', sizes: '32x32', type: 'image/png' },
       { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
       { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
     ],
-    apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+    // iOS 添加到主屏幕只认 apple-touch-icon，而且会先试根路径那个
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
   appleWebApp: {
     capable: true,
