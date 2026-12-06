@@ -71,6 +71,7 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
       { id: 'pickup', imgSrc: '/images/apps/pickup.png', emoji: '🎭', label: '米米请就位', status: 'published' },
       { id: 'gallery', imgSrc: '/images/apps/gallery.png', emoji: '🖼️', label: '米米相册', status: 'published' },
       { id: 'lpmi', imgSrc: '/images/apps/lpmi.png', emoji: '🌽', label: 'LPMI测试', status: 'published' },
+      { id: 'pomodoro', imgSrc: '/images/apps/pomodoro.png', emoji: '🍅', label: '米米番茄钟', status: 'published' },
     ],
     // 第2页：原第2页（5 个）+ 原第3页（6 个）= 合并后 11 个
     [

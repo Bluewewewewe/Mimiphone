@@ -53,6 +53,7 @@ const appLoading = () => (
 
 const ForumApp = dynamic(() => import("@/components/forum-app").then((m) => m.ForumApp), { ssr: false, loading: appLoading });
 const PickupApp = dynamic(() => import("@/components/pickup-app").then((m) => m.PickupApp), { ssr: false, loading: appLoading });
+const PomodoroApp = dynamic(() => import("@/components/pomodoro-app").then((m) => m.PomodoroApp), { ssr: false, loading: appLoading });
 const SupportApp = dynamic(() => import("@/components/support-app").then((m) => m.SupportApp), { ssr: false, loading: appLoading });
 const GalleryApp = dynamic(() => import("@/components/gallery-app").then((m) => m.GalleryApp), { ssr: false, loading: appLoading });
 const GalleryAdmin = dynamic(() => import("@/components/gallery-admin").then((m) => m.GalleryAdmin), { ssr: false, loading: appLoading });
@@ -570,6 +571,11 @@ const FIRST_PAGE_APPS: AppItem[] = [{
     emoji: "🌽",
     label: "LPMI测试",
     color: "#365314"
+}, {
+    id: "pomodoro",
+    emoji: "🍅",
+    label: "米米番茄钟",
+    color: "#ef4444"
 }];
 
 const SECOND_PAGE_APPS = [{
@@ -647,6 +653,7 @@ function getAppLabel(id: string, _unlocked: boolean): string {
         music: "音乐",
         shopping: "啪多多",
         lpmi: "LPMI测试",
+        pomodoro: "米米番茄钟",
         mimicosmo: "米米课程表",
         miniworkshop: "迷你小作坊",
         forum: "社区论坛",
@@ -9910,6 +9917,8 @@ export default function PhonePage() {
             return null;
         case "pickup":
             return renderPickup();
+        case "pomodoro":
+            return <PomodoroApp onClose={() => setCurrentApp(null)} loginUsername={loginUsername} authToken={authToken} />;
         case "support":
             return <SupportApp onClose={() => { setCurrentApp("me"); setMeSubPage("main"); }} loginUsername={loginUsername} />;
         case "gallery":
