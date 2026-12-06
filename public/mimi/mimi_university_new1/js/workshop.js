@@ -290,6 +290,18 @@ function wsCanSeeProductCode() {
     return wsIsAdmin || wsIsLeader();
 }
 
+/** 制品标价：只存一个预估单价，空的时候显示「价格待补」而不是 ¥0 */
+function wsPriceText(price) {
+    const t = String(price || "").trim();
+    return t ? t.replace(/^[¥￥]\s*/, "") : "";
+}
+
+function wsPriceHtml(price) {
+    const num = wsPriceText(price);
+    if (!num) return `<div class="ws-product-price ws-product-price--empty">价格待补</div>`;
+    return `<div class="ws-product-price">¥${wsEscape(num)}</div>`;
+}
+
 function wsProductCodeHtml(p) {
     if (!wsCanSeeProductCode() || !p?.code) return "";
     return `<span class="ws-product-code">${wsEscape(p.code)}</span>`;
@@ -934,6 +946,7 @@ function wsRenderProductGrid() {
             ${wsProductCodeHtml(p)}
             <img class="ws-product-img" src="${p.image || ""}" alt="">
             <div class="ws-product-body">
+                ${wsPriceHtml(p.price)}
                 <div class="ws-product-name">${wsEscape(p.name)}</div>
                 <div class="ws-product-meta">${wsEscape(p.majorCat)} · ${wsEscape(p.minorCat)}</div>
                 ${statusChip}
@@ -1369,6 +1382,10 @@ function wsOpenProduct(id) {
     document.getElementById("wsDetailTitle").textContent = p.name;
     document.getElementById("wsDetailImg").src = p.image || "";
     document.getElementById("wsDetailDesc").textContent = p.desc || "暂无介绍";
+    const priceNum = wsPriceText(p.price);
+    document.getElementById("wsDetailPrice").innerHTML = priceNum
+        ? `¥${wsEscape(priceNum)}`
+        : `<span class="ws-price-empty">价格待补</span>`;
     const codeHint = wsCanSeeProductCode() && p.code ? ` · 编号 ${p.code}` : "";
     const st = wsStatusOf(g);
     const remain = wsGroupRemainDays(g);
@@ -1540,6 +1557,8 @@ function wsOpenListModal(presetGroupId) {
     wsOnListMajorChange();
 
     document.getElementById("wsListName").value = "";
+    const priceEl = document.getElementById("wsListPrice");
+    if (priceEl) priceEl.value = "";
     document.getElementById("wsListDesc").value = "";
     document.getElementById("wsListHasQa").checked = false;
     document.getElementById("wsListQuestion").value = "";
@@ -1617,6 +1636,10 @@ function wsListNextStep() {
     const needTag = !!tagWrap && tagWrap.style.display !== "none";
     const groupTag = needTag ? document.getElementById("wsListGroupTag").value.trim() : "";
     if (!name) setErr("wsListName", "制品名");
+    const priceVal = (document.getElementById("wsListPrice") || {}).value || "";
+    if (!String(priceVal).trim() || Number(priceVal) < 0 || Number.isNaN(Number(priceVal))) {
+        setErr("wsListPrice", "预估单价");
+    }
     if (needTag && !groupTag) setErr("wsListGroupTag", "制品分组");
     if (!wsListDraft.image) setErr("wsListImageWrap", "制品图片");
     if (!gid) errs.push("团名");
@@ -1662,6 +1685,7 @@ async function wsSubmitList() {
         groupId: gid,
         groupTag: needTag ? document.getElementById("wsListGroupTag").value.trim() : "",
         name: document.getElementById("wsListName").value.trim(),
+        price: String((document.getElementById("wsListPrice") || {}).value || "").trim(),
         desc: document.getElementById("wsListDesc").value.trim(),
         majorCat: document.getElementById("wsListMajor").value,
         minorCat: document.getElementById("wsListMinor").value,
@@ -1701,6 +1725,16 @@ async function wsOpenAdmin() {
     wsUpdateToolbar();
     if (!wsHasAnyWorkshopPerm()) {
         return alert("你没有任何小作坊管理权限，请联系超级管理员分配");
+    }
+    // 作坊自己那套弹窗管不动几十个团长（没搜索、没筛选、看不到旗下制品），
+    // 统一交给主站管理后台的「团长管理」页。这里只负责把父页面叫起来。
+    if (window.parent && window.parent !== window) {
+        try {
+            window.parent.postMessage({ type: "mimi:openAdmin", tab: "workshop_leaders" }, "*");
+            return;
+        } catch (e) {
+            console.warn("跳主站后台失败，退回内嵌后台", e);
+        }
     }
     const modal = document.getElementById("modalWsAdmin");
     if (!modal) return;
@@ -1779,6 +1813,7 @@ function wsRenderAdmin() {
                         <img class="ws-pending-img" src="${p.image || ""}" alt="">
                         <div class="ws-pending-details">
                             <b>${wsEscape(p.name)}</b>
+                            ${wsPriceText(p.price) ? `<span class="ws-price-cell" style="margin-left:8px;">¥${wsEscape(wsPriceText(p.price))}</span>` : `<span style="margin-left:8px;color:#c98a00;font-size:12px;">价格未填</span>`}
                             <div>分类：${wsEscape(p.majorCat)} · ${wsEscape(p.minorCat)}</div>
                             <div>团长：${wsEscape(p.leaderUser || "—")} · 团：${wsEscape(g?.name || "—")}</div>
                             <div class="ws-pending-desc">${wsEscape(p.desc || "暂无描述")}</div>
@@ -2308,7 +2343,11 @@ function wsRenderLeaderPanel() {
         const arr = byTag[k];
         const rows = arr.map((p) => {
             const label = p.status === "pending" ? "待审核" : p.status === "offline" ? "已下架" : p.status === "gray" ? "已变灰" : "在售";
-            return '<div class="ws-leader-product-row"><span>' + wsEscape(p.code || "") + " · " + wsEscape(p.name) + "</span><span>" + label + " · 想要 " + wsProductWantCount(p) + "</span></div>";
+            const pnum = wsPriceText(p.price);
+            const priceBit = pnum ? '<b class="ws-price-cell">¥' + wsEscape(pnum) + "</b>" : '<span style="color:#b0b0b0;">价格待补</span>';
+            return '<div class="ws-leader-product-row"><span>' + wsEscape(p.code || "") + " · " + wsEscape(p.name) +
+                ' <button class="btn-ui-secondary ws-mini-btn" style="font-size:11px;padding:1px 6px;" onclick="wsLeaderEditPrice(\'' + p.id + '\')">改价</button></span>' +
+                "<span>" + priceBit + " · " + label + " · 想要 " + wsProductWantCount(p) + "</span></div>";
         }).join("");
         if (needGrouping) {
             prodHtml += '<details class="ws-archived-more" open><summary>' + wsEscape(k) + "（" + arr.length + "）</summary>" + rows + "</details>";
@@ -2338,6 +2377,23 @@ function wsRenderLeaderPanel() {
         '<div class="ws-list-row" style="margin-top:6px;"><b style="font-size:13px;">制品清单</b>' +
         '<button class="btn-ui-secondary ws-mini-btn" onclick="wsOpenListModal(\'' + g.id + '\')">+ 加制品</button></div>' +
         prodHtml;
+}
+
+/** 团长补/改预估单价。老制品上架时没这个字段，得留个口子补上 */
+async function wsLeaderEditPrice(pid) {
+    const p = (wsData.products || []).find((x) => x.id === pid);
+    if (!p) return;
+    const cur = wsPriceText(p.price);
+    const input = prompt("预估单价（元），只填数字", cur);
+    if (input === null) return;
+    const v = String(input).trim();
+    if (!v || Number.isNaN(Number(v)) || Number(v) < 0) return alert("请填写有效数字");
+    try {
+        await apiUpdateProduct(pid, { price: v });
+        await wsRefresh();
+    } catch (err) {
+        alert(err.message || "保存失败");
+    }
 }
 
 function wsLeaderNewGroup() {
@@ -2585,7 +2641,7 @@ function wsRenderAdminProducts() {
             const catLine = [p.majorCat, p.minorCat].filter(Boolean).join(" / ") || "未分类";
             return `<div class="ws-admin-prod-row">
                 <button type="button" class="ws-admin-prod-name" onclick="wsOpenProduct('${p.id}')">
-                    <b>${wsEscape(p.name)}</b>
+                    <b>${wsEscape(p.name)}</b>${wsPriceText(p.price) ? `<span class="ws-price-cell" style="margin-left:8px;">¥${wsEscape(wsPriceText(p.price))}</span>` : `<span style="margin-left:8px;color:#b0b0b0;font-size:12px;">价格待补</span>`}
                     <span class="ws-admin-prod-meta">${wsEscape(p.code || "—")} · ${wsEscape(g && g.name ? g.name : "未归团")} · ${wsEscape(catLine)}</span>
                 </button>
                 <span class="ws-admin-prod-actions">
@@ -2653,9 +2709,9 @@ async function wsDemoSeedWorkshop() {
 
         // 3. 补 3 件演示商品
         const demos = [
-            { name: "手工玉米挂件", desc: "演示商品 A", majorCat: "饰品", minorCat: "挂件" },
-            { name: "校园文创徽章", desc: "演示商品 B", majorCat: "饰品", minorCat: "其他" },
-            { name: "10cm 棉花娃娃", desc: "演示商品 C", majorCat: "娃娃", minorCat: "10cm娃" }
+            { name: "手工玉米挂件", desc: "演示商品 A", majorCat: "饰品", minorCat: "挂件", price: "39" },
+            { name: "校园文创徽章", desc: "演示商品 B", majorCat: "饰品", minorCat: "其他", price: "25" },
+            { name: "10cm 棉花娃娃", desc: "演示商品 C", majorCat: "娃娃", minorCat: "10cm娃", price: "128" }
         ];
         const added = [];
         for (const d of demos) {
@@ -2664,6 +2720,7 @@ async function wsDemoSeedWorkshop() {
                 groupId: g.id,
                 name: d.name,
                 desc: d.desc,
+                price: d.price || "",
                 majorCat: d.majorCat,
                 minorCat: d.minorCat,
                 image: "",

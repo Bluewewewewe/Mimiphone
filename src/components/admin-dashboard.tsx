@@ -12,6 +12,7 @@ import AdminChangelog from "./admin/admin-changelog";
 import { AdminPasswordResets } from "./admin/admin-password-resets";
 import { AdminEmailStats } from "./admin/admin-email-stats";
 import { AdminEmailTemplate } from "./admin/admin-email-template";
+import AdminWorkshopLeaders from "./admin/admin-workshop-leaders";
 
 interface AdminDashboardProps {
   token: string;
@@ -21,7 +22,7 @@ interface AdminDashboardProps {
   initialTab?: string;
 }
 
-type Tab = "overview" | "users" | "tree" | "review" | "invites" | "redeem" | "forum" | "announce" | "bugs" | "changelog" | "permissions" | "audit_log" | "password_reset" | "email_stats" | "email_template" | "settings";
+type Tab = "overview" | "users" | "tree" | "review" | "invites" | "redeem" | "forum" | "announce" | "bugs" | "changelog" | "permissions" | "audit_log" | "password_reset" | "email_stats" | "email_template" | "settings" | "workshop_leaders";
 
 interface InviteCode {
   code: string;
@@ -188,6 +189,7 @@ export default function AdminDashboard({ token, onClose, initialTab }: AdminDash
     { id: "permissions", label: "权限管理", icon: "🔐", permission: "permissions" },
     { id: "audit_log", label: "操作日志", icon: "📜", permission: "audit_log" },
     { id: "settings", label: "系统设置", icon: "⚙️", permission: "system_setting" },
+    { id: "workshop_leaders", label: "团长管理", icon: "🧵", permission: "workshop_leader_review" },
   ];
 
   // 后台功能按用途分组，侧边栏分块显示，比原来 15 个平铺好找
@@ -196,6 +198,7 @@ export default function AdminDashboard({ token, onClose, initialTab }: AdminDash
     { label: "用户", ids: ["users", "review", "password_reset", "email_stats"] },
     { label: "邀请与兑换", ids: ["tree", "invites", "redeem"] },
     { label: "内容", ids: ["forum", "announce", "changelog", "bugs"] },
+    { label: "小作坊", ids: ["workshop_leaders"] },
     { label: "系统", ids: ["permissions", "audit_log", "email_template", "settings"] },
   ];
 
@@ -392,6 +395,7 @@ export default function AdminDashboard({ token, onClose, initialTab }: AdminDash
       case "email_stats": return <AdminEmailStats token={token} />;
       case "email_template": return <AdminEmailTemplate token={token} />;
       case "settings": return renderSettings();
+      case "workshop_leaders": return <AdminWorkshopLeaders token={token} />;
       default: return null;
     }
   };

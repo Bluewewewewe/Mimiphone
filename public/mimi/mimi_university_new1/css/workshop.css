@@ -1882,3 +1882,39 @@
         justify-content: flex-start;
     }
 }
+
+/* ===== 制品标价（淘宝那种红字） ===== */
+.ws-product-price {
+    font-size: 18px;
+    font-weight: 800;
+    line-height: 1.15;
+    color: #ff4d4f;
+    margin-bottom: 4px;
+    letter-spacing: -0.3px;
+}
+
+.ws-product-price--empty {
+    font-size: 12px;
+    font-weight: normal;
+    color: #b0b0b0;
+}
+
+.ws-detail-price {
+    font-size: 22px;
+    font-weight: 800;
+    color: #ff4d4f;
+    margin: 2px 0 4px;
+    letter-spacing: -0.5px;
+}
+
+.ws-detail-price .ws-price-empty {
+    font-size: 13px;
+    font-weight: normal;
+    color: #999;
+}
+
+.ws-price-cell {
+    font-weight: 700;
+    color: #ff4d4f;
+    white-space: nowrap;
+}

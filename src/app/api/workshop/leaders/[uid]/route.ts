@@ -1,0 +1,193 @@
+/**
+ * GET /api/workshop/leaders/[uid]
+ * 单个团长的详情：基本信息 + 旗下所有团 + 每个团的制品
+ *
+ * PATCH /api/workshop/leaders/[uid]
+ * 管理员对团长做操作：
+ *   { action: "renew", days }        续期（从较晚的时间往后加）
+ *   { action: "revoke", reason }     停用资格（旗下进行中的团会被标记流团）
+ *   { action: "restore" }            恢复资格
+ *   { action: "set_groups", maxGroups }
+ *   { action: "set_note", note }
+ */
+import { NextRequest } from "next/server";
+import { getSupabaseClient } from "@/storage/database/supabase-client";
+import { logAudit } from "@/lib/auth";
+import { wsOk, wsError, wsHandleError, wsRequirePerm, wsMapLeader, wsUpdateLeaderRow } from "../../_lib";
+
+type Ctx = { params: Promise<{ uid: string }> };
+
+const DAY = 86400000;
+
+export async function GET(request: NextRequest, ctx: Ctx) {
+    try {
+        await wsRequirePerm(request, "workshop_leader_review");
+        const { uid } = await ctx.params;
+        const supabase = getSupabaseClient();
+
+        const { data: leader, error } = await supabase
+            .from("workshop_leaders")
+            .select("*")
+            .eq("user_id", uid)
+            .maybeSingle();
+        if (error) throw error;
+        if (!leader) return wsError("这个用户还不是团长", 404);
+
+        const [{ data: user }, { data: groups }, { data: products }, { data: apps }] = await Promise.all([
+            supabase.from("users").select("id, username, weibo_name, weibo_link, created_at").eq("id", uid).maybeSingle(),
+            supabase.from("workshop_groups").select("*").eq("leader_user_id", uid).order("created_at", { ascending: false }),
+            supabase
+                .from("workshop_products")
+                .select("id, name, price, image_url, group_id, status, want_count, created_at")
+                .eq("leader_user_id", uid)
+                .order("created_at", { ascending: false }),
+            supabase
+                .from("workshop_applications")
+                .select("*")
+                .eq("user_id", uid)
+                .order("created_at", { ascending: false }),
+        ]);
+
+        const groupList = (groups || []).map((g: any) => ({
+            id: g.id,
+            name: g.name || "",
+            status: g.status || "",
+            active: g.active !== false,
+            startAt: g.start_at ? new Date(g.start_at).getTime() : null,
+            endAt: g.end_at ? new Date(g.end_at).getTime() : null,
+            maxProducts: g.max_products ?? 0,
+        }));
+
+        const productList = (products || []).map((p: any) => ({
+            id: p.id,
+            name: p.name || "",
+            price: p.price || "",
+            image: p.image_url || "",
+            groupId: p.group_id || "",
+            status: p.status || "pending",
+            wantCount: p.want_count ?? 0,
+            createdAt: p.created_at ? new Date(p.created_at).getTime() : null,
+        }));
+
+        const base = wsMapLeader(leader);
+        const expiresAt = base.expiresAt;
+        const now = Date.now();
+
+        return wsOk({
+            leader: {
+                ...base,
+                username: user?.username || base.user,
+                weiboName: user?.weibo_name || "",
+                weiboLink: user?.weibo_link || "",
+                registeredAt: user?.created_at ? new Date(user.created_at).getTime() : null,
+                maxGroups: typeof leader.max_groups === "number" ? leader.max_groups : 2,
+                note: leader.note || "",
+                createdAt: leader.created_at ? new Date(leader.created_at).getTime() : null,
+                daysLeft: expiresAt === null ? null : Math.ceil((expiresAt - now) / DAY),
+            },
+            groups: groupList,
+            products: productList,
+            applications: (apps || []).map((a: any) => ({
+                id: a.id,
+                status: a.status,
+                note: a.note || "",
+                createdAt: a.created_at ? new Date(a.created_at).getTime() : null,
+                reviewedAt: a.reviewed_at ? new Date(a.reviewed_at).getTime() : null,
+            })),
+        });
+    } catch (err) {
+        return wsHandleError(err);
+    }
+}
+
+export async function PATCH(request: NextRequest, ctx: Ctx) {
+    try {
+        const admin = await wsRequirePerm(request, "workshop_leader_review");
+        const { uid } = await ctx.params;
+        const supabase = getSupabaseClient();
+        const body = await request.json();
+        const action = String(body.action || "");
+
+        const { data: leader, error } = await supabase
+            .from("workshop_leaders")
+            .select("*")
+            .eq("user_id", uid)
+            .maybeSingle();
+        if (error) throw error;
+        if (!leader) return wsError("这个用户还不是团长", 404);
+
+        if (action === "renew") {
+            const days = Math.max(1, Math.min(3650, Number(body.days) || 30));
+            // 还没到期就从原到期日往后加，已经过期就从今天算，不白丢剩余天数
+            const now = Date.now();
+            const current = leader.expires_at ? new Date(leader.expires_at).getTime() : 0;
+            const base = current > now ? current : now;
+            const expiresAt = new Date(base + days * DAY).toISOString();
+
+            const data = await wsUpdateLeaderRow(supabase, uid, { expires_at: expiresAt, active: true });
+
+            await logAudit(admin.id, admin.username, "workshop_renew_leader", "workshop_leader", uid, {
+                target: leader.user_name,
+                days,
+                expiresAt,
+            });
+            return wsOk({ leader: wsMapLeader(data) });
+        }
+
+        if (action === "revoke") {
+            const reason = String(body.reason || "").trim();
+            if (!reason) return wsError("请填写取消原因");
+
+            // 进行中的团一起结束，否则团长没了团还挂着
+            const { data: runningGroups } = await supabase
+                .from("workshop_groups")
+                .select("id")
+                .eq("leader_user_id", uid)
+                .eq("active", true);
+            const groupIds = (runningGroups || []).map((g: any) => g.id);
+            if (groupIds.length > 0) {
+                await supabase
+                    .from("workshop_groups")
+                    .update({ active: false, status: "cancelled", status_changed_at: new Date().toISOString() })
+                    .in("id", groupIds);
+            }
+
+            const data = await wsUpdateLeaderRow(supabase, uid, { active: false });
+
+            await logAudit(admin.id, admin.username, "workshop_revoke_leader", "workshop_leader", uid, {
+                target: leader.user_name,
+                reason,
+                closedGroups: groupIds.length,
+            });
+            return wsOk({ leader: wsMapLeader(data), closedGroups: groupIds.length });
+        }
+
+        if (action === "restore") {
+            const data = await wsUpdateLeaderRow(supabase, uid, { active: true });
+            await logAudit(admin.id, admin.username, "workshop_restore_leader", "workshop_leader", uid, {
+                target: leader.user_name,
+            });
+            return wsOk({ leader: wsMapLeader(data) });
+        }
+
+        if (action === "set_groups") {
+            const maxGroups = Math.max(1, Math.min(10, Number(body.maxGroups) || 2));
+            const data = await wsUpdateLeaderRow(supabase, uid, { max_groups: maxGroups });
+            await logAudit(admin.id, admin.username, "workshop_set_leader_groups", "workshop_leader", uid, {
+                target: leader.user_name,
+                maxGroups,
+            });
+            return wsOk({ leader: wsMapLeader(data) });
+        }
+
+        if (action === "set_note") {
+            const note = String(body.note || "").trim();
+            const data = await wsUpdateLeaderRow(supabase, uid, { note });
+            return wsOk({ leader: wsMapLeader(data) });
+        }
+
+        return wsError("未知操作");
+    } catch (err) {
+        return wsHandleError(err);
+    }
+}

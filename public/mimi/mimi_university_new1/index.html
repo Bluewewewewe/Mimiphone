@@ -637,6 +637,9 @@
             <div id="wsListExpireHint" class="ws-expire-hint"></div>
             <label>制品名</label>
             <input id="wsListName" placeholder="制品名称">
+            <label>预估单价（元）</label>
+            <input id="wsListPrice" type="number" min="0" step="0.01" placeholder="例如：128">
+            <div class="ws-admin-hint" style="font-size:12px;color:#888;margin-top:-4px;">显示在制品卡片上，只是预估，以团长最终报价为准</div>
             <div id="wsListGroupTagWrap" style="display:none;">
                 <label>制品分组</label>
                 <input id="wsListGroupTag" placeholder="例如：立牌 / 挂件 / 手幅，或 基础款 / 进阶款">
@@ -682,6 +685,7 @@
 <div id="modalWsProduct" class="modal">
     <div class="modal-content" style="max-width:480px;max-height:88vh;overflow-y:auto;text-align:center;">
         <h3 id="wsDetailTitle"></h3>
+        <div id="wsDetailPrice" class="ws-detail-price"></div>
         <p id="wsDetailGroup" style="font-size:12px;color:#888;"></p>
         <img id="wsDetailImg" class="ws-detail-img" alt="">
         <p id="wsDetailDesc" style="text-align:left;font-size:13px;margin:12px 0;"></p>

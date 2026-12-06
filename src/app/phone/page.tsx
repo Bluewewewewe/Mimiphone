@@ -949,8 +949,16 @@ export default function PhonePage() {
     // 小作坊/课程表是 iframe，里面点头像没法直接跳路由，用 postMessage 叫父页面开主页
     useEffect(() => {
         const onIframeMessage = (e: MessageEvent) => {
-            const d = e.data as { type?: string; username?: string } | null;
-            if (!d || d.type !== "mimi:openProfile") return;
+            const d = e.data as { type?: string; username?: string; tab?: string } | null;
+            if (!d) return;
+            // 小作坊里的「管理后台」统一跳主站后台，不再用它自己那套简易弹窗
+            if (d.type === "mimi:openAdmin") {
+                const tab = String(d.tab || "").trim();
+                setAdminInitialTab(tab || "overview");
+                setCurrentApp("admin");
+                return;
+            }
+            if (d.type !== "mimi:openProfile") return;
             const name = String(d.username || "").trim();
             if (!name) return;
             setViewingUserProfile(name);
@@ -9916,7 +9924,12 @@ export default function PhonePage() {
             // 老入口：以前这里是 admin-app 的空壳界面（纯 UI，没接任何接口）。
             // 现在统一给新后台，避免还有人从旧链接进来看到假数据。
             return authToken ? (
-                <AdminDashboard token={authToken} username={loginUsername} onClose={() => setCurrentApp(null)} />
+                <AdminDashboard
+                    token={authToken}
+                    username={loginUsername}
+                    initialTab={adminInitialTab}
+                    onClose={() => { setAdminInitialTab("overview"); setCurrentApp(null); }}
+                />
             ) : null;
         case "admin-review":
             return <AdminReviewApp loginUsername={loginUsername} onClose={() => { setCurrentApp("me"); setMeSubPage("main"); }} />;

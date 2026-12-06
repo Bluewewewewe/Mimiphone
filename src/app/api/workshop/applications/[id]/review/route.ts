@@ -7,7 +7,7 @@
 import { NextRequest } from "next/server";
 import { getSupabaseClient } from "@/storage/database/supabase-client";
 import { logAudit } from "@/lib/auth";
-import { wsOk, wsError, wsHandleError, wsRequirePerm, wsMapLeader } from "../../../_lib";
+import { wsOk, wsError, wsHandleError, wsRequirePerm, wsMapLeader, wsUpdateLeaderRow } from "../../../_lib";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -29,6 +29,7 @@ export async function POST(request: NextRequest, ctx: Ctx) {
         if (app.status !== "pending") return wsError("该申请已处理");
 
         if (action === "reject") {
+            const reason = String(body.reason || "").trim();
             const { error } = await supabase
                 .from("workshop_applications")
                 .update({ status: "rejected", reviewed_by: admin.id, reviewed_at: new Date().toISOString() })
@@ -37,14 +38,20 @@ export async function POST(request: NextRequest, ctx: Ctx) {
 
             await logAudit(admin.id, admin.username, "workshop_reject_application", "workshop_application", id, {
                 applicant: app.user_name,
+                reason: reason || "未填写",
             });
-            return wsOk({ status: "rejected" });
+            return wsOk({ status: "rejected", reason });
         }
 
         if (action !== "approve") return wsError("action 必须为 approve 或 reject");
 
-        const days = Number(body.days || 30) || 30;
+        const days = Math.max(1, Math.min(3650, Number(body.days || 30) || 30));
         const expiresAt = new Date(Date.now() + days * 86400000).toISOString();
+        // 批准时一次配好开团名额和内部备注，免得批完还要再改一遍
+        const maxGroups = Math.max(1, Math.min(10, Number(body.maxGroups || 2) || 2));
+        const note = String(body.note || "").trim();
+        const extra: Record<string, unknown> = { max_groups: maxGroups };
+        if (note) extra.note = note;
 
         // upsert 团长档案（user_id 唯一）
         const { data: existingLeader } = await supabase
@@ -55,18 +62,12 @@ export async function POST(request: NextRequest, ctx: Ctx) {
 
         let leaderRow;
         if (existingLeader) {
-            const { data, error } = await supabase
-                .from("workshop_leaders")
-                .update({
-                    user_name: app.user_name,
-                    active: true,
-                    expires_at: expiresAt,
-                })
-                .eq("user_id", app.user_id)
-                .select()
-                .single();
-            if (error) throw error;
-            leaderRow = data;
+            leaderRow = await wsUpdateLeaderRow(supabase, app.user_id, {
+                user_name: app.user_name,
+                active: true,
+                expires_at: expiresAt,
+                ...extra,
+            });
         } else {
             const { data, error } = await supabase
                 .from("workshop_leaders")
@@ -76,6 +77,7 @@ export async function POST(request: NextRequest, ctx: Ctx) {
                     group_ids: [],
                     active: true,
                     expires_at: expiresAt,
+                    ...extra,
                 })
                 .select()
                 .single();
@@ -92,6 +94,7 @@ export async function POST(request: NextRequest, ctx: Ctx) {
         await logAudit(admin.id, admin.username, "workshop_approve_application", "workshop_application", id, {
             applicant: app.user_name,
             days,
+            maxGroups,
         });
 
         return wsOk({ status: "approved", leader: wsMapLeader(leaderRow) });

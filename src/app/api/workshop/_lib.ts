@@ -151,6 +151,31 @@ export function wsMapProduct(row: Record<string, unknown>) {
     };
 }
 
+/**
+ * 更新团长档案。
+ * max_groups / note 是后加的两列，库还没迁移时 update 会报「列不存在」，
+ * 这里自动去掉再写一次，免得管理员被一句 SQL 错误卡住。
+ */
+export async function wsUpdateLeaderRow(
+    supabase: { from: (table: string) => any },
+    userId: string,
+    payload: Record<string, unknown>
+) {
+    const run = (p: Record<string, unknown>) =>
+        supabase.from("workshop_leaders").update(p).eq("user_id", userId).select().single();
+
+    let res = await run(payload);
+    const msg = String(res?.error?.message || "");
+    if (res?.error && /column|schema cache|does not exist/i.test(msg)) {
+        const fallback = { ...payload };
+        delete fallback.max_groups;
+        delete fallback.note;
+        res = await run(fallback);
+    }
+    if (res?.error) throw res.error;
+    return res.data;
+}
+
 /** 分类表初始为空时先铺两个默认大类，否则前端拿到的是本地兜底假 id，改不动 */
 const WS_DEFAULT_CATEGORIES = [
     { name: "娃娃", subs: ["10cm娃", "15cm娃", "20cm娃"], sort_order: 0 },
