@@ -73,10 +73,10 @@ const COLOR_THEMES: Record<
   ColorKey,
   { name: string; hat: string; hatDark: string; scarf: string; scarfDark: string }
 > = {
-  red: { name: "红", hat: "#e74c3c", hatDark: "#b03a2e", scarf: "#e74c3c", scarfDark: "#b03a2e" },
-  yellow: { name: "黄", hat: "#f1c40f", hatDark: "#c99713", scarf: "#f39c12", scarfDark: "#b9770e" },
-  blue: { name: "蓝", hat: "#3498db", hatDark: "#21618c", scarf: "#2e86c1", scarfDark: "#1b4f72" },
-  green: { name: "绿", hat: "#27ae60", hatDark: "#196f3d", scarf: "#2ecc71", scarfDark: "#1e8449" },
+  red: { name: "红", hat: "#e53935", hatDark: "#b71c1c", scarf: "#ef5350", scarfDark: "#c62828" },
+  yellow: { name: "黄", hat: "#fdd835", hatDark: "#f9a825", scarf: "#ffca28", scarfDark: "#f57f17" },
+  blue: { name: "蓝", hat: "#1e88e5", hatDark: "#1565c0", scarf: "#42a5f5", scarfDark: "#0d47a1" },
+  green: { name: "绿", hat: "#43a047", hatDark: "#2e7d32", scarf: "#66bb6a", scarfDark: "#1b5e20" },
 };
 
 const DEFAULT_BUBBLE_LINES: string[] = [
@@ -245,19 +245,10 @@ function cap15(text: string): string {
 function FaceDefault(): React.ReactElement {
   return (
     <g>
-      {/* 眼睛 */}
-      <circle cx="41" cy="37" r="2.6" fill="#2c3e50" />
-      <circle cx="59" cy="37" r="2.6" fill="#2c3e50" />
-      <circle cx="41.8" cy="36.2" r="0.8" fill="#fff" />
-      <circle cx="59.8" cy="36.2" r="0.8" fill="#fff" />
-      {/* 鼻子（胡萝卜） */}
-      <path d="M50 40 L57 42 L50 45 Z" fill="#f39c12" />
-      <circle cx="50.5" cy="42.5" r="0.6" fill="#d68910" />
-      {/* 微笑嘴 */}
-      <path d="M44 49 Q50 53 56 49" fill="none" stroke="#2c3e50" strokeWidth="1.6" strokeLinecap="round" />
-      {/* 腮红 */}
-      <ellipse cx="36" cy="43" rx="3" ry="1.8" fill="#f5b7b1" opacity="0.55" />
-      <ellipse cx="64" cy="43" rx="3" ry="1.8" fill="#f5b7b1" opacity="0.55" />
+      <circle cx="42.1" cy="35.7" r="2.5" fill="#334155" />
+      <circle cx="57.9" cy="35.7" r="2.5" fill="#334155" />
+      <path d="M50 42.1 L64.5 46 L50 48.5 Z" fill="#f59e0b" />
+      <path d="M43.4 52.3 Q50 56.8 56.6 52.3" fill="none" stroke="#5b6b7a" strokeWidth="1.9" strokeLinecap="round" />
     </g>
   );
 }
@@ -286,43 +277,24 @@ function renderFace(expression: string, custom?: CustomAsset): React.ReactNode {
   return <FaceDefault />;
 }
 
-/** 默认毛线帽（基于 color） */
+/** 默认礼帽（基于 color，与最初版本一致） */
 function DefaultHat({ color }: { color: ColorKey }): React.ReactElement {
   const t = COLOR_THEMES[color];
   return (
     <g>
-      <path
-        d="M28 24 Q50 -6 72 24 Q60 16 50 16 Q40 16 28 24 Z"
-        fill={t.hat}
-      />
-      <path
-        d="M28 24 Q50 -6 72 24"
-        fill="none"
-        stroke={t.hatDark}
-        strokeWidth="1"
-        opacity="0.5"
-      />
-      <rect x="26" y="22" width="48" height="6" rx="3" fill={t.hatDark} />
-      <circle cx="50" cy="6" r="4.5" fill="#fff" />
-      <circle cx="50" cy="6" r="4.5" fill="none" stroke="#d5dbdb" strokeWidth="0.6" />
+      <rect x="26" y="19" width="48" height="9" rx="4.5" fill={t.hatDark} />
+      <rect x="34" y="4" width="32" height="19" rx="6.5" fill={t.hat} />
     </g>
   );
 }
 
-/** 默认围巾（基于 color） */
+/** 默认平直围巾（基于 color，与最初版本一致） */
 function DefaultScarf({ color }: { color: ColorKey }): React.ReactElement {
   const t = COLOR_THEMES[color];
   return (
     <g>
-      <path
-        d="M24 60 Q50 52 76 60 Q74 68 50 68 Q26 68 24 60 Z"
-        fill={t.scarf}
-      />
-      <path
-        d="M52 62 L60 82 L54 84 L48 64 Z"
-        fill={t.scarfDark}
-      />
-      <path d="M26 61 Q50 55 74 61" fill="none" stroke={t.scarfDark} strokeWidth="0.8" opacity="0.6" />
+      <rect x="28" y="57.5" width="45" height="10" rx="5" fill={t.scarf} />
+      <rect x="62" y="64" width="10.5" height="20.5" rx="5" fill={t.scarfDark} />
     </g>
   );
 }
@@ -539,59 +511,43 @@ function SnowmanView({
       )}
 
       <svg viewBox="0 0 100 120" width="76" height="104" style={{ display: "block", overflow: "visible" }}>
-        <defs>
-          <radialGradient id={`body-${sm.id}`} cx="38%" cy="32%" r="75%">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="60%" stopColor="#f2f7fb" />
-            <stop offset="100%" stopColor="#cfdce6" />
-          </radialGradient>
-          <radialGradient id={`head-${sm.id}`} cx="38%" cy="30%" r="75%">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="65%" stopColor="#f4f8fc" />
-            <stop offset="100%" stopColor="#cdd9e4" />
-          </radialGradient>
-        </defs>
+        <ellipse cx="50" cy="115" rx="38" ry="5" fill="rgba(70,110,90,0.16)" />
 
-        {/* 地面阴影 */}
-        <ellipse cx="50" cy="116" rx="26" ry="4" fill="#000" opacity="0.08" />
-
-        {/* 身体 */}
-        <circle cx="50" cy="86" r="30" fill={`url(#body-${sm.id})`} />
-        <ellipse cx="40" cy="76" rx="9" ry="6" fill="#fff" opacity="0.7" />
-        <ellipse cx="60" cy="92" rx="4" ry="6" fill="#fff" opacity="0.35" />
-
-        {/* 树枝手 */}
-        <g stroke="#7b5e3a" strokeWidth="2.4" strokeLinecap="round" fill="none">
+        {/* 树枝手：沿用最初版路径，压在身体下面 */}
+        <g transform="scale(1.315789 1.276596)" stroke="#8d6e63" strokeWidth="2.4" strokeLinecap="round" fill="none">
           {sm.leftArm === "up" ? (
-            <path d="M22 78 L10 62 M12 68 L6 64 M12 68 L8 74" />
+            <>
+              <path d="M16 60 L4 44" />
+              <path d="M10 53 L5 51 M7 49 L3 45" strokeWidth="1.8" />
+            </>
           ) : (
-            <path d="M22 82 L8 92 M12 86 L6 90 M12 88 L7 94" />
+            <>
+              <path d="M16 62 L4 78" />
+              <path d="M10 67 L5 69 M7 72 L3 77" strokeWidth="1.8" />
+            </>
           )}
           {sm.rightArm === "up" ? (
-            <path d="M78 78 L90 62 M88 68 L94 64 M88 68 L92 74" />
+            <>
+              <path d="M60 60 L72 44" />
+              <path d="M66 53 L71 51 M69 49 L73 45" strokeWidth="1.8" />
+            </>
           ) : (
-            <path d="M78 82 L92 92 M88 86 L94 90 M88 88 L93 94" />
+            <>
+              <path d="M60 62 L72 78" />
+              <path d="M66 67 L71 69 M69 72 L73 77" strokeWidth="1.8" />
+            </>
           )}
         </g>
 
-        {/* 围巾 */}
+        <ellipse cx="50" cy="86.8" rx="31.6" ry="30.6" fill="#fff" stroke="#d7e5ef" strokeWidth="1.8" />
+        <ellipse cx="50" cy="39.6" rx="22.4" ry="21.7" fill="#fff" stroke="#d7e5ef" strokeWidth="1.8" />
+        {renderFace(sm.expression, customMap.expression)}
         {renderScarf(sm.scarf, sm.color, customMap.scarf)}
-
-        {/* 头 */}
-        <circle cx="50" cy="40" r="22" fill={`url(#head-${sm.id})`} />
-        <ellipse cx="42" cy="33" rx="7" ry="5" fill="#fff" opacity="0.75" />
-        <ellipse cx="58" cy="46" rx="3" ry="4" fill="#fff" opacity="0.35" />
-
-        {/* 帽子或头饰 */}
         {showHat ? <DefaultHat color={sm.color} /> : renderHeadwear(sm.headwear, customMap.headwear)}
 
-        {/* 脸 */}
-        {renderFace(sm.expression, customMap.expression)}
-
-        {/* 纽扣 */}
-        <circle cx="50" cy="80" r="1.6" fill="#2c3e50" />
-        <circle cx="50" cy="90" r="1.6" fill="#2c3e50" />
-        <circle cx="50" cy="100" r="1.6" fill="#2c3e50" />
+        <circle cx="50" cy="79" r="2.8" fill="#c7d5e0" />
+        <circle cx="50" cy="92" r="2.8" fill="#c7d5e0" />
+        <circle cx="50" cy="105" r="2.8" fill="#c7d5e0" />
       </svg>
 
       {/* 树枝手热区（切换姿势） */}
