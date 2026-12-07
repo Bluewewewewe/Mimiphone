@@ -1943,7 +1943,16 @@
     .modal .btn-ui-tag-edit,
     .modal button {
         touch-action: manipulation;
-        -webkit-tap-highlight-color: transparent;
+        /* 别用 transparent：点了没任何视觉反馈，用户会以为没反应 */
+        -webkit-tap-highlight-color: rgba(100, 181, 246, 0.28);
+    }
+
+    /* 按下就变一下，点没点到自己能看见 */
+    .modal .btn-ui-primary:active,
+    .modal .btn-ui-secondary:active,
+    .modal .btn-ui-tag-del:active {
+        transform: scale(0.97);
+        filter: brightness(0.94);
     }
 
     .ws-mini-btn {
