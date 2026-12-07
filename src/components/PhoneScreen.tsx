@@ -113,7 +113,7 @@ export default function PhoneScreen() {
       <div className={`absolute inset-0 transition-all duration-300 ${
         isHome ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
       }`}>
-        <HomeScreen onOpenApp={openApp} />
+        <HomeScreen onOpenApp={openApp} isActive={isHome} />
       </div>
 
       {/* APP层 - 打开时从底部滑上来 */}

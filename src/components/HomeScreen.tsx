@@ -6,6 +6,7 @@ import { getAppIconSrc } from '@/lib/app-icons'
 import { Heart } from 'lucide-react'
 import { CHAPTER_UNLOCK } from '@/lib/prompts'
 import { useEffect, useState } from 'react'
+import SnowmanEffect from '@/components/snowman-effect'
 
 const appButtonClass = 'home-app-button'
 const appIconShellClass = 'home-app-icon-shell'
@@ -14,6 +15,7 @@ const appBadgeClass = 'home-app-badge'
 
 interface HomeScreenProps {
   onOpenApp: (appId: string) => void
+  isActive?: boolean
 }
 
 type AppItem = {
@@ -32,7 +34,7 @@ type AppItem = {
   isUnlocked?: boolean
 }
 
-export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
+export default function HomeScreen({ onOpenApp, isActive = true }: HomeScreenProps) {
   const { identity, chapter, intimacyDad, intimacyMom } = useStore()
   const [time, setTime] = useState(new Date())
   const [currentPage, setCurrentPage] = useState(0)
@@ -121,6 +123,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           <div className="pages-container">
             {/* 第1页：白色大图仅保留原占位并隐藏，绿色双人卡片下移，APP 固定网格不变 */}
             <div className="page">
+              <SnowmanEffect active={isActive && currentPage === 0} />
               <button
                 className="home-family-card"
                 onClick={() => onOpenApp('family')}
