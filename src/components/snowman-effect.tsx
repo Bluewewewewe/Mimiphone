@@ -7,6 +7,11 @@ import React, {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import faceAImage from "../../public/snowman/face-a.png";
+import faceBImage from "../../public/snowman/face-b.png";
+
+const FACE_A_SRC = faceAImage.src;
+const FACE_B_SRC = faceBImage.src;
 
 /* ============================================================
  * 雪人桌宠 · 自包含组件
@@ -256,10 +261,10 @@ function FaceDefault(): React.ReactElement {
 function renderFace(expression: string, custom?: CustomAsset): React.ReactNode {
   // 表情 A / B 使用用户放在 public/snowman 里的真实图片（不替换成内联 SVG）
   if (expression === "faceA") {
-    return <image href="/snowman/face-a.png" x="27" y="30" width="46" height="24" preserveAspectRatio="xMidYMid meet" />;
+    return <image href={FACE_A_SRC} x="27" y="30" width="46" height="24" preserveAspectRatio="xMidYMid meet" />;
   }
   if (expression === "faceB") {
-    return <image href="/snowman/face-b.png" x="29" y="25" width="42" height="30" preserveAspectRatio="xMidYMid meet" />;
+    return <image href={FACE_B_SRC} x="29" y="25" width="42" height="30" preserveAspectRatio="xMidYMid meet" />;
   }
   if (expression === "default") return <FaceDefault />;
   if (custom) {
@@ -1347,8 +1352,8 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
     };
     const items: Array<{ id: string; node: React.ReactNode; label: string }> = [
       { id: "default", node: <svg viewBox="20 18 60 40" width="40" height="28"><FaceDefault /></svg>, label: "默认表情" },
-      { id: "faceA", node: <img src="/snowman/face-a.png" alt="表情A" style={{ width: 40, height: 34, objectFit: "contain" }} />, label: "表情 A" },
-      { id: "faceB", node: <img src="/snowman/face-b.png" alt="表情B" style={{ width: 40, height: 34, objectFit: "contain" }} />, label: "表情 B" },
+      { id: "faceA", node: <img src={FACE_A_SRC} alt="表情A" style={{ width: 40, height: 34, objectFit: "contain" }} />, label: "表情 A" },
+      { id: "faceB", node: <img src={FACE_B_SRC} alt="表情B" style={{ width: 40, height: 34, objectFit: "contain" }} />, label: "表情 B" },
     ];
     return (
       <>
