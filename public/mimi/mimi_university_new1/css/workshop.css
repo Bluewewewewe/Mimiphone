@@ -1918,3 +1918,52 @@
     color: #ff4d4f;
     white-space: nowrap;
 }
+
+/* ========================================
+   手机端点击体验修复
+   iOS Safari 上这里踩过两个坑：
+   1. .modal-content 的 backdrop-filter 和内部 overflow 滚动叠加时，
+      滚动之后手指落点会和视觉位置错开，按钮看着在眼前却点不中
+   2. .ws-mini-btn 只有 3px 上下内边距，实际高度 ~22px，
+      远小于手指能稳定命中的 40px，点在按钮缝里就是「点不动」
+   ======================================== */
+@media (max-width: 900px) {
+    /* 弹窗内容区换成不透明底，去掉模糊层，滚动和点击就对齐了 */
+    .modal-content,
+    .modal-admin-scroll {
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+        background: #ffffff !important;
+    }
+
+    /* 弹窗里的按钮统一加大命中区域 */
+    .modal .btn-ui-primary,
+    .modal .btn-ui-secondary,
+    .modal .btn-ui-tag-del,
+    .modal .btn-ui-tag-edit,
+    .modal button {
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .ws-mini-btn {
+        min-height: 38px !important;
+        padding: 8px 12px !important;
+        font-size: 12.5px !important;
+        line-height: 1.3 !important;
+    }
+
+    /* 团长后台那几排操作按钮，行间距留一点，避免误触到隔壁 */
+    .ws-leader-actions {
+        gap: 8px !important;
+        flex-wrap: wrap;
+    }
+
+    .ws-cat-chip .ws-cat-chip-x {
+        min-width: 22px;
+        min-height: 22px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}

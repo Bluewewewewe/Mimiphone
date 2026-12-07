@@ -81,13 +81,29 @@ export async function PATCH(request: NextRequest) {
         }
         if (!targetId) return wsError("分类不存在", 404);
 
+        // 顺便支持改名：只有真的传了新名字、且和库里不一样才动 name 字段
+        const patch: Record<string, unknown> = { subs: unique };
+        if (name) {
+            const { data: current } = await supabase
+                .from("workshop_categories")
+                .select("name")
+                .eq("id", targetId)
+                .maybeSingle();
+            if (current && (current.name as string) !== name) patch.name = name;
+        }
+
         const { data: updated, error } = await supabase
             .from("workshop_categories")
-            .update({ subs: unique })
+            .update(patch)
             .eq("id", targetId)
             .select()
             .maybeSingle();
-        if (error) throw error;
+        if (error) {
+            if (String(error.message || "").includes("duplicate") || error.code === "23505") {
+                return wsError("已经有同名的大类了");
+            }
+            throw error;
+        }
         if (!updated) return wsError("分类不存在", 404);
         const id2 = targetId;
 
