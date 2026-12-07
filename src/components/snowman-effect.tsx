@@ -24,6 +24,7 @@ const SNOWMAN_H = 94;
 const FPS_INTERVAL = 1000 / 45;
 
 type ThemeKey = "red" | "yellow" | "blue" | "green";
+type ArmPose = "up" | "down";
 
 interface Theme {
   label: string;
@@ -46,6 +47,8 @@ interface Snowman {
   y: number;
   name: string;
   color: ThemeKey;
+  leftArm: ArmPose;
+  rightArm: ArmPose;
   animate?: boolean;
 }
 
@@ -79,8 +82,22 @@ interface ModalState {
 const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
 const uid = () => `snowman_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 
-function SnowmanSvg({ color, width = SNOWMAN_W }: { color: ThemeKey; width?: number }) {
+function SnowmanSvg({
+  color,
+  leftArm,
+  rightArm,
+  width = SNOWMAN_W,
+}: {
+  color: ThemeKey;
+  leftArm: ArmPose;
+  rightArm: ArmPose;
+  width?: number;
+}) {
   const t = THEMES[color];
+  const leftPath = leftArm === "up" ? "M16 60 L4 44" : "M16 62 L4 78";
+  const leftTwig = leftArm === "up" ? "M10 53 L5 51 M7 49 L3 45" : "M10 67 L5 69 M7 72 L3 77";
+  const rightPath = rightArm === "up" ? "M60 60 L72 44" : "M60 62 L72 78";
+  const rightTwig = rightArm === "up" ? "M66 53 L71 51 M69 49 L73 45" : "M66 67 L71 69 M69 72 L73 77";
   return (
     <svg
       width={width}
@@ -91,17 +108,22 @@ function SnowmanSvg({ color, width = SNOWMAN_W }: { color: ThemeKey; width?: num
       style={{ display: "block", overflow: "visible" }}
     >
       <ellipse cx="38" cy="90" rx="29" ry="4" fill="rgba(70,110,90,0.16)" />
+      {/* 树枝手：先画，压在身体下面 */}
+      <g stroke="#8d6e63" strokeWidth="2.4" strokeLinecap="round" fill="none">
+        <path d={leftPath} />
+        <path d={leftTwig} strokeWidth="1.8" />
+        <path d={rightPath} />
+        <path d={rightTwig} strokeWidth="1.8" />
+      </g>
       {/* 身体 */}
       <circle cx="38" cy="68" r="24" fill="#ffffff" stroke="#d7e5ef" strokeWidth="1.4" />
-      {/* 手臂 */}
-      <path d="M15 62 L2 53" stroke="#8d6e63" strokeWidth="2.4" strokeLinecap="round" />
-      <path d="M61 62 L74 53" stroke="#8d6e63" strokeWidth="2.4" strokeLinecap="round" />
       {/* 头 */}
       <circle cx="38" cy="31" r="17" fill="#ffffff" stroke="#d7e5ef" strokeWidth="1.4" />
-      {/* 眼睛 / 鼻子 */}
+      {/* 眼睛 / 鼻子 / 嘴巴 */}
       <circle cx="32" cy="28" r="2" fill="#334155" />
       <circle cx="44" cy="28" r="2" fill="#334155" />
       <path d="M38 33 L49 36 L38 38 Z" fill="#f59e0b" />
+      <path d="M33 41 Q38 44.5 43 41" stroke="#5b6b7a" strokeWidth="1.5" strokeLinecap="round" />
       {/* 围巾 */}
       <rect x="21" y="45" width="34" height="8" rx="4" fill={t.scarf} />
       <rect x="47" y="50" width="8" height="16" rx="4" fill={t.scarfDark} />
@@ -127,7 +149,7 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
   const cardRectRef = useRef<{ left: number; right: number; top: number } | null>(null);
   const sizeRef = useRef({ w: 0, h: 0 });
   const ballsRef = useRef<Ball[]>([]);
-  const dragBallRef = useRef<{ id: number; lastX: number; lastT: number; vx: number } | null>(null);
+  const dragBallRef = useRef<{ id: number; lastX: number; lastT: number; vx: number; grow: boolean } | null>(null);
   const ballSeqRef = useRef(1);
   const saveReadyRef = useRef(false);
   const snowmenRef = useRef<Snowman[]>([]);
@@ -168,12 +190,15 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
         const o = item as Record<string, unknown>;
         const color = o.color;
         if (color !== "red" && color !== "yellow" && color !== "blue" && color !== "green") continue;
+        const arm = (v: unknown): ArmPose => (v === "up" ? "up" : "down");
         list.push({
           id: typeof o.id === "string" ? o.id : uid(),
           x: typeof o.x === "number" ? o.x : 24,
           y: typeof o.y === "number" ? o.y : 10,
-          name: typeof o.name === "string" ? o.name.slice(0, 12) : "雪人",
+          name: typeof o.name === "string" && o.name.trim() ? o.name.slice(0, 12) : "小雪人",
           color,
+          leftArm: arm(o.leftArm),
+          rightArm: arm(o.rightArm),
         });
       }
       const w = window.innerWidth;
@@ -199,7 +224,15 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
       return;
     }
     try {
-      const data = snowmen.map(({ id, x, y, name, color }) => ({ id, x, y, name, color }));
+      const data = snowmen.map(({ id, x, y, name, color, leftArm, rightArm }) => ({
+        id,
+        x,
+        y,
+        name,
+        color,
+        leftArm,
+        rightArm,
+      }));
       localStorage.setItem(LS_KEY, JSON.stringify(data));
     } catch {
       /* 存储失败不影响使用 */
@@ -217,7 +250,7 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
         mode: "create",
         x: clamp(Math.round(centerX - SNOWMAN_W / 2), left + 4, Math.max(left + 4, right - SNOWMAN_W - 4)),
         y: top - SNOWMAN_H + 2,
-        name: "雪人",
+        name: "小雪人",
         color: lastColorRef.current,
       });
     };
@@ -390,18 +423,6 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
           b.y = ground - b.r;
         }
       }
-
-      // 两个雪球相撞 → 合成雪人
-      if (balls.length === 2) {
-        const [a, c] = balls;
-        const dist = Math.hypot(a.x - c.x, a.y - c.y);
-        if (dist < a.r + c.r + 2) {
-          const cx = (a.x + c.x) / 2;
-          ballsRef.current = [];
-          dragBallRef.current = null;
-          openCreateRef.current(cx);
-        }
-      }
     };
 
     const frame = (t: number) => {
@@ -465,12 +486,24 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
     };
   }, []);
 
-  // 雪带：按下创建雪球，横向拖动使其变大（范围限定在绿色卡片顶边）
+  // 雪带：命中已有雪球则拖动它；否则创建新雪球（最多两个）
   const handleZoneDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (modal || ballsRef.current.length >= MAX_BALLS) return;
+    if (modal) return;
     const rect = cardRectRef.current;
     if (!rect) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+
+    // 手动叠球：按住已有雪球即可拖动
+    const hitBall = ballsRef.current.find(
+      (b) => Math.hypot(b.x - e.clientX, b.y - e.clientY) <= b.r + 12
+    );
+    if (hitBall) {
+      hitBall.vx = 0;
+      dragBallRef.current = { id: hitBall.id, lastX: e.clientX, lastT: performance.now(), vx: 0, grow: false };
+      return;
+    }
+
+    if (ballsRef.current.length >= MAX_BALLS) return; // 已有两个球，不再生成第三个
     const r = BALL_MIN_R;
     const ball: Ball = {
       id: ballSeqRef.current++,
@@ -480,7 +513,7 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
       vx: 0,
     };
     ballsRef.current.push(ball);
-    dragBallRef.current = { id: ball.id, lastX: e.clientX, lastT: performance.now(), vx: 0 };
+    dragBallRef.current = { id: ball.id, lastX: e.clientX, lastT: performance.now(), vx: 0, grow: true };
   };
 
   const handleZoneMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -497,16 +530,28 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
     drag.lastT = now;
     drag.vx = (dx / dt) * 1000;
     ball.x = clamp(ball.x + dx, rect.left + ball.r, Math.max(rect.left + ball.r, rect.right - ball.r));
-    ball.r = Math.min(BALL_MAX_R, ball.r + Math.abs(dx) * 0.06);
+    if (drag.grow) {
+      ball.r = Math.min(BALL_MAX_R, ball.r + Math.abs(dx) * 0.06);
+    }
     ball.y = rect.top + 1 - ball.r;
   };
 
   const handleZoneUp = () => {
     const drag = dragBallRef.current;
     if (!drag) return;
-    const ball = ballsRef.current.find((b) => b.id === drag.id);
-    if (ball) ball.vx = clamp(drag.vx, -820, 820);
     dragBallRef.current = null;
+    const ball = ballsRef.current.find((b) => b.id === drag.id);
+    if (!ball) return;
+    ball.vx = 0; // 松手停住，等待与另一个雪球叠合
+
+    // 松手时判定：被拖动的球作为头，另一个球作为身子
+    if (ballsRef.current.length === 2) {
+      const other = ballsRef.current.find((b) => b.id !== ball.id);
+      if (other && Math.hypot(ball.x - other.x, ball.y - other.y) <= (ball.r + other.r) * 0.7) {
+        ballsRef.current = [];
+        openCreateRef.current(other.x);
+      }
+    }
   };
 
   // 雪人拖动
@@ -582,6 +627,18 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
     });
   }, []);
 
+  // 单击树枝手：只切换该侧姿势，不触发拖动/气泡/弹窗
+  const toggleArm = (e: ReactPointerEvent<HTMLDivElement>, id: string, side: "left" | "right") => {
+    e.stopPropagation();
+    setSnowmen((prev) =>
+      prev.map((s) => {
+        if (s.id !== id) return s;
+        if (side === "left") return { ...s, leftArm: s.leftArm === "up" ? "down" : "up" };
+        return { ...s, rightArm: s.rightArm === "up" ? "down" : "up" };
+      })
+    );
+  };
+
   const findFreeSlot = (): { x: number; y: number } => {
     const rect = document.querySelector<HTMLElement>(".home-family-card")?.getBoundingClientRect();
     const left = rect ? rect.left : 8;
@@ -602,7 +659,7 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
 
   const handleConfirm = () => {
     if (!modal) return;
-    const name = modal.name.trim().slice(0, 12) || "雪人";
+    const name = modal.name.trim().slice(0, 12) || "小雪人";
     lastColorRef.current = modal.color;
     if (modal.mode === "edit" && modal.id) {
       setSnowmen((prev) =>
@@ -613,7 +670,19 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
     }
     const slot = findFreeSlot();
     const id = uid();
-    setSnowmen((prev) => [...prev, { id, x: modal.x, y: modal.y, name, color: modal.color, animate: true }]);
+    setSnowmen((prev) => [
+      ...prev,
+      {
+        id,
+        x: modal.x,
+        y: modal.y,
+        name,
+        color: modal.color,
+        leftArm: "down",
+        rightArm: "down",
+        animate: true,
+      },
+    ]);
     closeModal();
     // 下一帧移动到空闲位置，形成「自动归位」动画
     window.requestAnimationFrame(() => {
@@ -648,6 +717,10 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
         .snowman-node{position:absolute;pointer-events:auto;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;filter:drop-shadow(0 4px 7px rgba(60,90,70,0.16));will-change:left,top}
         .snowman-node:active{cursor:grabbing}
         .snowman-node.animate{transition:left .5s cubic-bezier(.22,.8,.24,1),top .5s cubic-bezier(.22,.8,.24,1)}
+        .snowman-arm{position:absolute;top:38px;width:28px;height:50px;pointer-events:auto;cursor:pointer;border-radius:12px;z-index:3}
+        .snowman-arm--left{left:-11px}
+        .snowman-arm--right{right:-11px}
+        .snowman-arm:hover{background:rgba(255,255,255,0.2)}
         .snow-bubble{position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);background:#fffdf7;color:#4a4a22;font-size:12px;font-weight:600;padding:5px 10px;border-radius:10px;white-space:nowrap;box-shadow:0 6px 18px rgba(88,91,33,0.18);border:1px solid rgba(185,195,60,0.35)}
         .snow-bubble::after{content:"";position:absolute;left:50%;top:100%;transform:translateX(-50%);border:5px solid transparent;border-top-color:#fffdf7}
         .snow-mask{position:fixed;inset:0;background:rgba(30,32,18,0.2);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;pointer-events:auto;z-index:60}
@@ -702,7 +775,21 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
               dragSnowmanRef.current = null;
             }}
           >
-            <SnowmanSvg color={s.color} />
+            <SnowmanSvg color={s.color} leftArm={s.leftArm} rightArm={s.rightArm} />
+            <div
+              className="snowman-arm snowman-arm--left"
+              role="button"
+              aria-label="左树枝手"
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => toggleArm(e, s.id, "left")}
+            />
+            <div
+              className="snowman-arm snowman-arm--right"
+              role="button"
+              aria-label="右树枝手"
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => toggleArm(e, s.id, "right")}
+            />
             {bubbleId === s.id && <div className="snow-bubble">{s.name}</div>}
           </div>
         ))}
