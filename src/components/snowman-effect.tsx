@@ -414,10 +414,10 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
       const box = { left: rect.left, right: rect.right, top: rect.top };
       cardRectRef.current = rect.width > 0 ? box : null;
 
-      // 交互雪带跟随绿色卡片顶边（只覆盖卡片上方与顶缘，不压住卡片内容）
+      // 交互雪带跟随绿色卡片顶边：覆盖卡片上方 + 顶边积雪本身
       const hit = hitRef.current;
       if (hit && rect.width > 0) {
-        hit.style.transform = `translate3d(${rect.left - 10}px, ${rect.top - 112}px, 0)`;
+        hit.style.transform = `translate3d(${rect.left - 10}px, ${rect.top - 106}px, 0)`;
         hit.style.width = `${rect.width + 20}px`;
       }
 
@@ -644,7 +644,7 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
       <style>{`
         .snow-visual{position:fixed;inset:0;z-index:5;pointer-events:none}
         .snow-ui{position:fixed;inset:0;z-index:50;pointer-events:none}
-        .snow-hit{position:fixed;top:0;left:0;width:1px;height:104px;pointer-events:auto;cursor:ew-resize;touch-action:none}
+        .snow-hit{position:fixed;top:0;left:0;width:1px;height:130px;pointer-events:auto;cursor:ew-resize;touch-action:none}
         .snowman-node{position:absolute;pointer-events:auto;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;filter:drop-shadow(0 4px 7px rgba(60,90,70,0.16));will-change:left,top}
         .snowman-node:active{cursor:grabbing}
         .snowman-node.animate{transition:left .5s cubic-bezier(.22,.8,.24,1),top .5s cubic-bezier(.22,.8,.24,1)}
