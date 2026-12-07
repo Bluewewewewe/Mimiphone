@@ -651,41 +651,23 @@ function Section({
   right?: React.ReactNode;
 }): React.ReactElement {
   return (
-    <div style={{ marginBottom: 14 }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "8px 10px",
-          background: "rgba(182,227,193,0.18)",
-          borderRadius: 10,
-          cursor: "pointer",
-        }}
-        onClick={onToggle}
-      >
-        <span style={{ fontSize: 13, fontWeight: 700, color: "#3d5c45" }}>{title}</span>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+    <div className="snow-field">
+      <button type="button" className="snow-section-toggle" onClick={onToggle} aria-expanded={open}>
+        <span>{title}</span>
+        <span className="snow-section-right">
           {right}
           <span
             style={{
               display: "inline-block",
               transition: "transform 0.25s ease",
               transform: open ? "rotate(90deg)" : "rotate(0deg)",
-              color: "#5a9e6a",
-              fontWeight: 700,
-              fontSize: 14,
             }}
           >
             ›
           </span>
-        </div>
-      </div>
-      {open && (
-        <div style={{ padding: "10px 6px 4px 6px", display: "flex", flexWrap: "wrap", gap: 8 }}>
-          {children}
-        </div>
-      )}
+        </span>
+      </button>
+      {open && <div className="snow-section-content">{children}</div>}
     </div>
   );
 }
@@ -700,100 +682,35 @@ interface ThumbProps {
 
 function Thumb({ selected, onClick, onDelete, label, children }: ThumbProps): React.ReactElement {
   return (
-    <div
+    <button
+      type="button"
+      className={`snow-face${selected ? " active" : ""}`}
+      aria-pressed={selected}
       onClick={onClick}
-      style={{
-        position: "relative",
-        width: 46,
-        height: 46,
-        borderRadius: 10,
-        border: selected ? "2px solid #5a9e6a" : "1.5px solid #d6e9db",
-        background: "#fffdf5",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        cursor: "pointer",
-        boxShadow: selected ? "0 0 0 3px rgba(90,158,106,0.2)" : "none",
-        overflow: "hidden",
-      }}
       title={label}
     >
       {children}
+      {label && <span className="snow-thumb-label">{label}</span>}
       {onDelete && (
         <span
+          className="snow-thumb-delete"
           onClick={(e) => {
             e.stopPropagation();
             onDelete();
-          }}
-          style={{
-            position: "absolute",
-            top: -2,
-            right: -2,
-            width: 16,
-            height: 16,
-            borderRadius: "50%",
-            background: "#e74c3c",
-            color: "#fff",
-            fontSize: 11,
-            lineHeight: "16px",
-            textAlign: "center",
-            fontWeight: 700,
           }}
         >
           ×
         </span>
       )}
-    </div>
+    </button>
   );
 }
 
 function AddBox({ onClick, label }: { onClick: () => void; label?: string }): React.ReactElement {
   return (
-    <div
-      onClick={onClick}
-      style={{
-        width: 46,
-        height: 46,
-        borderRadius: 10,
-        border: "2px dashed #a9d5b3",
-        color: "#5a9e6a",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        cursor: "pointer",
-        fontSize: 22,
-        fontWeight: 700,
-        background: "rgba(182,227,193,0.12)",
-      }}
-      title={label || "添加"}
-    >
+    <button type="button" className="snow-add" onClick={onClick} title={label || "添加"}>
       +
-    </div>
-  );
-}
-
-/* 小预览：用一个迷你雪人 SVG 展示选择效果 */
-function MiniPreview({ draft, customMap }: { draft: Draft; customMap: { expression?: CustomAsset; headwear?: CustomAsset; scarf?: CustomAsset } }): React.ReactElement {
-  const showHat = draft.headwear === "none" || !draft.headwear;
-  const gid = `mini-${draft.color}-${draft.headwear}-${draft.scarf}-${draft.expression}`;
-  return (
-    <svg viewBox="0 0 100 120" width="64" height="80" style={{ overflow: "visible" }}>
-      <defs>
-        <radialGradient id={`mb-${gid}`} cx="38%" cy="32%" r="75%">
-          <stop offset="0%" stopColor="#fff" />
-          <stop offset="100%" stopColor="#cfdce6" />
-        </radialGradient>
-        <radialGradient id={`mh-${gid}`} cx="38%" cy="30%" r="75%">
-          <stop offset="0%" stopColor="#fff" />
-          <stop offset="100%" stopColor="#cdd9e4" />
-        </radialGradient>
-      </defs>
-      <circle cx="50" cy="86" r="30" fill={`url(#mb-${gid})`} />
-      <circle cx="50" cy="40" r="22" fill={`url(#mh-${gid})`} />
-      {renderScarf(draft.scarf, draft.color, customMap.scarf)}
-      {showHat ? <DefaultHat color={draft.color} /> : renderHeadwear(draft.headwear, customMap.headwear)}
-      {renderFace(draft.expression, customMap.expression)}
-    </svg>
+    </button>
   );
 }
 
@@ -825,7 +742,6 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
     bubble: { type: "none", lines: emptyLines() },
   });
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
-    expression: true,
     headwear: false,
     scarf: false,
     bubble: false,
@@ -842,6 +758,9 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
   const hitRef = useRef<HTMLDivElement | null>(null);
   const cardRectRef = useRef<{ left: number; right: number; top: number } | null>(null);
   interface Ball { id: number; x: number; y: number; r: number; vx: number; }
+  const BALL_MIN_R = 9;
+  const BALL_MAX_R = 32;
+  const MAX_BALLS = 2;
   const ballsRef = useRef<Ball[]>([]);
   const dragBallRef = useRef<{ id: number; lastX: number; lastT: number; vx: number; grow: boolean } | null>(null);
   const ballSeqRef = useRef(1);
@@ -1154,7 +1073,6 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
     const card = document.querySelector<HTMLElement>(".home-family-card");
     if (!card) return;
 
-    const BALL_MAX_R = 32;
     const FPS_INTERVAL = 1000 / 45;
     const reduceMotion =
       typeof window.matchMedia === "function" &&
@@ -1263,26 +1181,21 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
       const ground = rect.top + 1;
       for (const b of ballsRef.current) {
         const drag = dragBallRef.current;
-        if (drag && drag.id === b.id) {
+        if (drag?.id === b.id) {
           b.y = ground - b.r;
           continue;
         }
-        // 雪球自己滚：速度 + 摩擦衰减；衰减到很小时给一个朝外的推力，让它一直在卡片顶边来回滚
         b.x += b.vx * dt;
         b.vx *= Math.max(0, 1 - 2.4 * dt);
-        if (Math.abs(b.vx) < 4) {
-          const mid = (rect.left + rect.right) / 2;
-          const dir = b.x < mid ? 1 : -1;
-          b.vx = dir * (26 + Math.random() * 18);
-        }
-        b.r = Math.min(BALL_MAX_R, b.r + Math.abs(b.vx) * dt * 0.04);
+        if (Math.abs(b.vx) < 3) b.vx = 0;
+        b.r = Math.min(BALL_MAX_R, b.r + Math.abs(b.vx) * dt * 0.05);
         b.y = ground - b.r;
         if (b.x - b.r < rect.left) {
           b.x = rect.left + b.r;
-          b.vx = Math.abs(b.vx) * 0.7 + 10;
+          b.vx = Math.abs(b.vx) * 0.62;
         } else if (b.x + b.r > rect.right) {
           b.x = rect.right - b.r;
-          b.vx = -Math.abs(b.vx) * 0.7 - 10;
+          b.vx = -Math.abs(b.vx) * 0.62;
         }
       }
     };
@@ -1325,20 +1238,7 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
       for (const b of ballsRef.current) drawBall(b);
     };
 
-    // 生成两个雪球，放在卡片顶边左右两侧，给初速度让它们自己滚
-    const spawnBalls = () => {
-      const rect = card.getBoundingClientRect();
-      if (rect.width <= 0) return;
-      const ground = rect.top + 1;
-      const mid = (rect.left + rect.right) / 2;
-      ballsRef.current = [
-        { id: ballSeqRef.current++, x: mid - 60, y: ground - 22, r: 22, vx: 34 },
-        { id: ballSeqRef.current++, x: mid + 40, y: ground - 16, r: 16, vx: -30 },
-      ];
-    };
-
     resize();
-    spawnBalls();
     window.addEventListener("resize", resize);
     raf = requestAnimationFrame(frame);
     return () => {
@@ -1348,32 +1248,31 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
   }, [creationEnabled, openCreate, hydrated]);
 
   /* ---------- 雪球拖动 / 叠合（命中绿色卡片顶边的交互区） ---------- */
-  const respawnBalls = () => {
-    const card = document.querySelector<HTMLElement>(".home-family-card");
-    if (!card) return;
-    const rect = card.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const ground = rect.top + 1;
-    const mid = (rect.left + rect.right) / 2;
-    ballsRef.current = [
-      { id: ballSeqRef.current++, x: mid - 60, y: ground - 22, r: 22, vx: 34 },
-      { id: ballSeqRef.current++, x: mid + 40, y: ground - 16, r: 16, vx: -30 },
-    ];
-  };
-
   const handleZoneDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (dialogOpen) return;
     const rect = cardRectRef.current;
     if (!rect) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    const hitBall = ballsRef.current.find((b) => Math.hypot(b.x - e.clientX, b.y - e.clientY) <= b.r + 16);
+
+    // 按住已有雪球可继续拖动；按住空白积雪则拖出一个新小球
+    const hitBall = ballsRef.current.find((b) => Math.hypot(b.x - e.clientX, b.y - e.clientY) <= b.r + 12);
     if (hitBall) {
       hitBall.vx = 0;
       dragBallRef.current = { id: hitBall.id, lastX: e.clientX, lastT: performance.now(), vx: 0, grow: false };
       return;
     }
-    // 点击空白处：直接打开创建（兜底）
-    openCreate();
+    if (ballsRef.current.length >= MAX_BALLS) return;
+
+    const r = BALL_MIN_R;
+    const ball: Ball = {
+      id: ballSeqRef.current++,
+      x: clamp(e.clientX, rect.left + r, Math.max(rect.left + r, rect.right - r)),
+      y: rect.top + 1 - r,
+      r,
+      vx: 0,
+    };
+    ballsRef.current.push(ball);
+    dragBallRef.current = { id: ball.id, lastX: e.clientX, lastT: performance.now(), vx: 0, grow: true };
   };
 
   const handleZoneMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1389,23 +1288,24 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
     drag.lastT = now;
     drag.vx = (dx / dt) * 1000;
     ball.x = clamp(ball.x + dx, rect.left + ball.r, Math.max(rect.left + ball.r, rect.right - ball.r));
+    if (drag.grow) ball.r = Math.min(BALL_MAX_R, ball.r + Math.abs(dx) * 0.06);
     ball.y = rect.top + 1 - ball.r;
   };
 
   const handleZoneUp = () => {
     const drag = dragBallRef.current;
-    dragBallRef.current = null;
     if (!drag) return;
+    dragBallRef.current = null;
     const ball = ballsRef.current.find((b) => b.id === drag.id);
     if (!ball) return;
-    ball.vx = drag.vx; // 松手保留速度，继续自己滚
+    ball.vx = 0;
+
+    // 松手时两球足够接近才叠合，被拖动的球作为头，另一个作为身子
     if (ballsRef.current.length === 2) {
       const other = ballsRef.current.find((b) => b.id !== ball.id);
       if (other && Math.hypot(ball.x - other.x, ball.y - other.y) <= (ball.r + other.r) * 0.7) {
         ballsRef.current = [];
         openCreate();
-        // 创建完成后重新生成两个球，方便继续堆
-        setTimeout(respawnBalls, 400);
       }
     }
   };
@@ -1482,15 +1382,22 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
 
   /* ---------- 表情缩略图渲染 ---------- */
   const expressionThumbs = (): React.ReactNode => {
+    const selectExpression = (id: string) => {
+      setDraft((d) => ({ ...d, expression: id }));
+      // 与旧版一致：编辑已有雪人时，点击表情立即更新雪人的脸
+      if (editingId) {
+        setSnowmen((prev) => prev.map((s) => (s.id === editingId ? { ...s, expression: id } : s)));
+      }
+    };
     const items: Array<{ id: string; node: React.ReactNode; label: string }> = [
-      { id: "default", node: <svg viewBox="20 18 60 40" width="40" height="28"><FaceDefault /></svg>, label: "默认" },
-      { id: "faceA", node: <img src="/snowman/face-a.png" alt="表情A" style={{ width: 36, height: 36, objectFit: "contain" }} />, label: "表情A" },
-      { id: "faceB", node: <img src="/snowman/face-b.png" alt="表情B" style={{ width: 36, height: 36, objectFit: "contain" }} />, label: "表情B" },
+      { id: "default", node: <svg viewBox="20 18 60 40" width="40" height="28"><FaceDefault /></svg>, label: "默认表情" },
+      { id: "faceA", node: <img src="/snowman/face-a.png" alt="表情A" style={{ width: 40, height: 34, objectFit: "contain" }} />, label: "表情 A" },
+      { id: "faceB", node: <img src="/snowman/face-b.png" alt="表情B" style={{ width: 40, height: 34, objectFit: "contain" }} />, label: "表情 B" },
     ];
     return (
       <>
         {items.map((it) => (
-          <Thumb key={it.id} selected={draft.expression === it.id} onClick={() => setDraft((d) => ({ ...d, expression: it.id }))} label={it.label}>
+          <Thumb key={it.id} selected={draft.expression === it.id} onClick={() => selectExpression(it.id)} label={it.label}>
             {it.node}
           </Thumb>
         ))}
@@ -1498,7 +1405,7 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
           <Thumb
             key={a.id}
             selected={draft.expression === a.id}
-            onClick={() => setDraft((d) => ({ ...d, expression: a.id }))}
+            onClick={() => selectExpression(a.id)}
             onDelete={() => deleteAsset("expression", a.id)}
             label={a.name}
           >
@@ -1559,95 +1466,88 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
   if (typeof window === "undefined") return null;
 
   const dialog = dialogOpen ? (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(40,60,50,0.35)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 99999,
-        backdropFilter: "blur(2px)",
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) setDialogOpen(false);
-      }}
-    >
-      <div
-        style={{
-          width: 330,
-          maxHeight: "86vh",
-          overflowY: "auto",
-          background: "#fffdf5",
-          borderRadius: 20,
-          border: "1.5px solid #b6e3c1",
-          boxShadow: "0 12px 40px rgba(60,90,70,0.3)",
-          padding: 18,
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
-          <MiniPreview draft={draft} customMap={customMapFor(draft)} />
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 15, fontWeight: 700, color: "#3d5c45", marginBottom: 8 }}>
-              {editingId ? "编辑雪人" : "创建雪人"}
-            </div>
-            <input
-              value={draft.name}
-              maxLength={12}
-              onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-              placeholder="给雪人起个名字"
-              style={{
-                width: "100%",
-                border: "1.5px solid #d6e9db",
-                borderRadius: 8,
-                padding: "6px 10px",
-                fontSize: 13,
-                outline: "none",
-                background: "#fff",
-                color: "#3d5c45",
-              }}
-            />
-          </div>
+    <div className="snow-mask">
+      <style>{`
+        .snow-mask{position:fixed;inset:0;background:rgba(30,32,18,0.2);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;pointer-events:auto;z-index:99999}
+        .snow-modal{width:320px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto;background:#fffdf7;border-radius:24px;padding:20px;box-shadow:0 24px 60px rgba(52,55,25,0.28);border:1px solid rgba(255,255,255,0.8);color:#29242d;font-family:inherit}
+        .snow-modal button{font-family:inherit}
+        .snow-modal h3{margin:0 0 4px;font-size:17px;font-weight:700;color:#211c25}
+        .snow-modal .sub{font-size:12px;color:#8a8776;margin-bottom:14px}
+        .snow-field{margin-bottom:14px}
+        .snow-field>label{display:block;font-size:12px;font-weight:600;color:#6d6a55;margin-bottom:6px}
+        .snow-input{width:100%;box-sizing:border-box;padding:9px 11px;border-radius:12px;border:1px solid rgba(120,125,60,0.25);background:#f8f7ee;font-size:13px;color:#29242d;outline:none;transition:border-color .15s,box-shadow .15s}
+        .snow-input:focus{border-color:#a8b32e;box-shadow:0 0 0 3px rgba(185,195,60,0.18)}
+        .snow-themes{display:flex;gap:10px}
+        .snow-theme{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 4px;border-radius:12px;border:1.5px solid rgba(120,125,60,0.18);background:#fbfaf1;cursor:pointer;transition:all .15s;color:#6d6a55}
+        .snow-theme:hover,.snow-face:hover{transform:translateY(-1px)}
+        .snow-theme:active,.snow-face:active,.snow-add:active,.snow-bubble-option:active{transform:scale(.97)}
+        .snow-theme.active,.snow-face.active,.snow-bubble-option.active{border-color:#b9c33c;background:#f4f6d8;box-shadow:0 3px 10px rgba(150,158,50,0.18)}
+        .snow-swatch{display:flex;gap:3px}
+        .snow-swatch i{display:block;width:11px;height:11px;border-radius:3px}
+        .snow-theme>span:last-child{font-size:11px;color:#6d6a55;font-weight:600}
+        .snow-faces{display:flex;gap:8px;flex-wrap:wrap}
+        .snow-face{position:relative;flex:1 0 78px;min-width:0;min-height:66px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 2px;border-radius:12px;border:1.5px solid rgba(120,125,60,0.18);background:#fbfaf1;cursor:pointer;transition:all .15s;color:#6d6a55}
+        .snow-face img,.snow-face svg{pointer-events:none}
+        .snow-thumb-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:#6d6a55;font-weight:600;line-height:1.1}
+        .snow-thumb-delete{position:absolute;top:-5px;right:-5px;width:16px;height:16px;border-radius:50%;background:#e74c3c;color:#fff;font-size:11px;line-height:16px;text-align:center;font-weight:700}
+        .snow-add{flex:0 0 46px;width:46px;height:46px;align-self:center;border-radius:12px;border:1.5px dashed rgba(120,125,60,0.35);color:#8a9526;background:#fbfaf1;cursor:pointer;font-size:22px;font-weight:700;transition:all .15s}
+        .snow-add:hover{background:#f4f6d8}
+        .snow-section-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:#f8f7ee;border:1px solid rgba(120,125,60,0.18);border-radius:12px;color:#6d6a55;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s}
+        .snow-section-toggle:hover{background:#f4f6d8}
+        .snow-section-toggle:active{transform:scale(.98)}
+        .snow-section-right{display:flex;align-items:center;gap:6px;color:#8a9526}
+        .snow-section-content{padding:10px 0 0;display:flex;flex-wrap:wrap;gap:8px}
+        .snow-bubble-option{padding:6px 12px;border-radius:10px;border:1.5px solid rgba(120,125,60,0.18);background:#fbfaf1;font-size:12px;font-weight:600;color:#6d6a55;cursor:pointer;transition:all .15s}
+        .snow-actions{display:flex;gap:10px;margin-top:18px}
+        .snow-actions button{flex:1;padding:10px 0;border-radius:12px;border:none;font-size:13px;font-weight:700;cursor:pointer;transition:transform .12s,filter .12s}
+        .snow-actions button:active{transform:scale(.97)}
+        .snow-del{background:#f0eee2;color:#6d6a55}
+        .snow-del:hover{background:#e8e6d8}
+        .snow-ok{background:#c9d44a;color:#2b2a12;box-shadow:0 6px 16px rgba(150,158,50,0.28)}
+        .snow-ok:hover{filter:brightness(1.03)}
+      `}</style>
+      <div className="snow-modal" role="dialog" aria-modal="true" aria-label="雪人配置">
+        <h3>{editingId ? "修改雪人" : "堆好一个雪人啦"}</h3>
+        <div className="sub">{editingId ? "改个名字或换套穿搭吧" : "给它起个名字，再挑一套帽子围巾"}</div>
+
+        <div className="snow-field">
+          <label htmlFor="snow-name">雪人名字</label>
+          <input
+            id="snow-name"
+            className="snow-input"
+            value={draft.name}
+            maxLength={12}
+            autoFocus
+            placeholder="给雪人起个名字"
+            onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+          />
         </div>
 
-        {/* 外观搭配：四套配色 */}
-        <div style={{ marginBottom: 14 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: "#3d5c45", marginBottom: 8 }}>外观搭配</div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div className="snow-field">
+          <label>外观搭配</label>
+          <div className="snow-themes">
             {(Object.keys(COLOR_THEMES) as ColorKey[]).map((c) => (
-              <div
+              <button
                 key={c}
+                type="button"
+                className={`snow-theme${draft.color === c ? " active" : ""}`}
+                aria-pressed={draft.color === c}
                 onClick={() => setDraft((d) => ({ ...d, color: c }))}
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  gap: 3,
-                  cursor: "pointer",
-                  opacity: draft.color === c ? 1 : 0.75,
-                }}
               >
-                <div
-                  style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 10,
-                    border: draft.color === c ? "2.5px solid #5a9e6a" : "1.5px solid #d6e9db",
-                    background: `linear-gradient(135deg, ${COLOR_THEMES[c].hat} 0%, ${COLOR_THEMES[c].scarf} 100%)`,
-                    boxShadow: draft.color === c ? "0 0 0 3px rgba(90,158,106,0.2)" : "none",
-                  }}
-                />
-                <span style={{ fontSize: 11, color: "#5a7d64" }}>{COLOR_THEMES[c].name}</span>
-              </div>
+                <span className="snow-swatch">
+                  <i style={{ background: COLOR_THEMES[c].hat }} />
+                  <i style={{ background: COLOR_THEMES[c].scarf }} />
+                </span>
+                <span>{COLOR_THEMES[c].name}</span>
+              </button>
             ))}
           </div>
         </div>
 
-        <Section title="表情" open={expanded.expression} onToggle={() => setExpanded((e) => ({ ...e, expression: !e.expression }))}>
-          {expressionThumbs()}
-        </Section>
+        <div className="snow-field">
+          <label>表情</label>
+          <div className="snow-faces">{expressionThumbs()}</div>
+        </div>
 
         <Section title="头饰" open={expanded.headwear} onToggle={() => setExpanded((e) => ({ ...e, headwear: !e.headwear }))}>
           {headwearThumbs()}
@@ -1663,70 +1563,29 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
           onToggle={() => setExpanded((e) => ({ ...e, bubble: !e.bubble }))}
           right={
             draft.bubble.type !== "none" ? (
-              <span style={{ fontSize: 10, color: "#5a9e6a", fontWeight: 600 }}>{BUBBLE_LABELS[draft.bubble.type as Exclude<BubbleType, "none">]}</span>
+              <span style={{ fontSize: 10, color: "#8a9526", fontWeight: 600 }}>{BUBBLE_LABELS[draft.bubble.type as Exclude<BubbleType, "none">]}</span>
             ) : null
           }
         >
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", width: "100%" }}>
             {(["none", "default", "leizi", "yueyue", "mimi"] as BubbleType[]).map((t) => (
-              <div
+              <button
                 key={t}
+                type="button"
+                className={`snow-bubble-option${draft.bubble.type === t ? " active" : ""}`}
+                aria-pressed={draft.bubble.type === t}
                 onClick={() => setDraft((d) => ({ ...d, bubble: { ...d.bubble, type: t } }))}
-                style={{
-                  padding: "6px 12px",
-                  borderRadius: 10,
-                  border: draft.bubble.type === t ? "2px solid #5a9e6a" : "1.5px solid #d6e9db",
-                  background: draft.bubble.type === t ? "rgba(90,158,106,0.12)" : "#fff",
-                  fontSize: 12,
-                  fontWeight: 600,
-                  color: "#3d5c45",
-                  cursor: "pointer",
-                }}
               >
                 {t === "none" ? "不轮播" : BUBBLE_LABELS[t]}
-              </div>
+              </button>
             ))}
           </div>
           {renderBubbleEditor()}
         </Section>
 
-        {/* 底部按钮 */}
-        <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
-          {editingId && (
-            <button
-              onClick={deleteCurrent}
-              style={{
-                flex: 1,
-                padding: "9px 0",
-                borderRadius: 10,
-                border: "1.5px solid #f0b4b4",
-                background: "#fdecea",
-                color: "#c0392b",
-                fontSize: 13,
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
-            >
-              删除
-            </button>
-          )}
-          <button
-            onClick={applyDraft}
-            style={{
-              flex: 1,
-              padding: "9px 0",
-              borderRadius: 10,
-              border: "none",
-              background: "linear-gradient(135deg, #7ab88a, #5a9e6a)",
-              color: "#fff",
-              fontSize: 14,
-              fontWeight: 700,
-              cursor: "pointer",
-              boxShadow: "0 3px 10px rgba(90,158,106,0.35)",
-            }}
-          >
-            确定
-          </button>
+        <div className="snow-actions">
+          <button type="button" className="snow-del" onClick={deleteCurrent}>删除</button>
+          <button type="button" className="snow-ok" onClick={applyDraft}>确定</button>
         </div>
       </div>
     </div>
@@ -1734,7 +1593,7 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
 
   const creationLayer = creationEnabled ? (
     <>
-      {/* 视觉层：全屏画布（飘雪 + 绿色卡片顶边积雪 + 自动滚动的雪球），在内容之下，不挡图标 */}
+      {/* 视觉层：全屏画布（飘雪 + 绿色卡片顶边积雪 + 手动拖拽雪球），在内容之下，不挡图标 */}
       <canvas ref={canvasRef} style={{ position: "fixed", inset: 0, width: "100%", height: "100%", zIndex: 5, pointerEvents: "none" }} />
       {/* 交互层：跟随绿色卡片顶边，用于拖动雪球 / 点击空白处创建 */}
       <div
@@ -1743,7 +1602,9 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
         onPointerMove={handleZoneMove}
         onPointerUp={handleZoneUp}
         onPointerCancel={handleZoneUp}
-        title="点这里或拖动雪球叠合来堆雪人"
+        role="group"
+        aria-label="雪球制作区"
+        title="在积雪上按住左右拖动，滚出两个雪球并叠合"
         style={{
           position: "fixed",
           top: 0,
