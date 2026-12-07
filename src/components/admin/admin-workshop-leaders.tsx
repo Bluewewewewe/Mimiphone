@@ -446,7 +446,102 @@ export default function AdminWorkshopLeaders({ token }: AdminWorkshopLeadersProp
                         </select>
                     </div>
 
-                    <div className="overflow-x-auto rounded-xl border border-cyan-500/20">
+                    {/* 手机屏幕塞不下七列表格，改成卡片；桌面端还是表格 */}
+                    <div className="space-y-2 md:hidden">
+                        {loading && (
+                            <div className="rounded-xl border border-cyan-500/20 bg-slate-900/40 p-6 text-center text-sm text-slate-400">
+                                加载中…
+                            </div>
+                        )}
+                        {!loading && filtered.length === 0 && (
+                            <div className="rounded-xl border border-cyan-500/20 bg-slate-900/40 p-6 text-center text-sm text-slate-400">
+                                没有符合条件的团长
+                            </div>
+                        )}
+                        {filtered.map((l) => (
+                            <div
+                                key={l.uid}
+                                onClick={() => openDetail(l.uid)}
+                                className="rounded-xl border border-cyan-500/20 bg-slate-900/40 p-3"
+                            >
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0 flex-1">
+                                        <div className="truncate text-sm font-semibold text-white">
+                                            {l.username || l.user}
+                                        </div>
+                                        <div className="mt-0.5 truncate text-xs text-slate-400">
+                                            {l.weiboName || "未填微博名"}
+                                        </div>
+                                    </div>
+                                    <span
+                                        className={`shrink-0 rounded border px-2 py-0.5 text-xs ${STATE_META[l.state].cls}`}
+                                    >
+                                        {STATE_META[l.state].label}
+                                    </span>
+                                </div>
+                                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
+                                    <span>{fmtDate(l.expiresAt)}</span>
+                                    {l.daysLeft !== null && (
+                                        <span
+                                            className={
+                                                l.daysLeft < 0
+                                                    ? "text-rose-400"
+                                                    : l.daysLeft <= 7
+                                                    ? "text-amber-400"
+                                                    : "text-slate-500"
+                                            }
+                                        >
+                                            {l.daysLeft < 0 ? `已过期 ${-l.daysLeft} 天` : `剩 ${l.daysLeft} 天`}
+                                        </span>
+                                    )}
+                                    <span>
+                                        团 {l.groupCount}/{l.maxGroups}
+                                    </span>
+                                    <span>制品 {l.productCount}</span>
+                                </div>
+                                {l.note && (
+                                    <div className="mt-1 truncate text-xs text-slate-500">备注：{l.note}</div>
+                                )}
+                                <div className="mt-2 flex gap-2" onClick={(e) => e.stopPropagation()}>
+                                    <button
+                                        onClick={() => {
+                                            setRenewTarget(l);
+                                            setRenewDays(30);
+                                        }}
+                                        className="flex-1 rounded-lg border border-cyan-500/30 py-2 text-xs text-cyan-300 active:bg-cyan-500/10"
+                                    >
+                                        续期
+                                    </button>
+                                    <button
+                                        onClick={() => openDetail(l.uid)}
+                                        className="flex-1 rounded-lg border border-slate-500/30 py-2 text-xs text-slate-300 active:bg-slate-700/40"
+                                    >
+                                        详情
+                                    </button>
+                                    {l.state === "disabled" ? (
+                                        <button
+                                            onClick={() => doRestore(l)}
+                                            className="flex-1 rounded-lg border border-emerald-500/30 py-2 text-xs text-emerald-300 active:bg-emerald-500/10"
+                                        >
+                                            恢复
+                                        </button>
+                                    ) : (
+                                        <button
+                                            onClick={() => {
+                                                setRevokeTarget(l);
+                                                setRevokeReason("");
+                                            }}
+                                            className="flex-1 rounded-lg border border-rose-500/30 py-2 text-xs text-rose-300 active:bg-rose-500/10"
+                                        >
+                                            停用
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="hidden overflow-x-auto rounded-xl border border-cyan-500/20 md:block">
                         <table className="w-full text-left text-sm">
                             <thead className="bg-slate-800/80 text-cyan-200">
                                 <tr>
@@ -758,8 +853,12 @@ export default function AdminWorkshopLeaders({ token }: AdminWorkshopLeadersProp
                                     <div>
                                         <h3 className="text-xl font-bold text-white">{detail.leader.username || detail.leader.user}</h3>
                                         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                                            <span className={`rounded border px-2 py-0.5 ${STATE_META[detail.leader.state].cls}`}>
-                                                {STATE_META[detail.leader.state].label}
+                                            <span
+                                                className={`rounded border px-2 py-0.5 ${
+                                                    (STATE_META[detail.leader.state] || STATE_META.active).cls
+                                                }`}
+                                            >
+                                                {(STATE_META[detail.leader.state] || STATE_META.active).label}
                                             </span>
                                             <span>注册于 {fmtDate(detail.leader.registeredAt ?? null)}</span>
                                         </div>
@@ -777,12 +876,12 @@ export default function AdminWorkshopLeaders({ token }: AdminWorkshopLeadersProp
                                     <div className="rounded-lg border border-cyan-500/20 bg-slate-800/40 p-3">
                                         <div className="text-xs text-slate-400">团 / 名额</div>
                                         <div className="mt-1 text-white">
-                                            {detail.groups.length} / {detail.leader.maxGroups}
+                                            {(detail.groups || []).length} / {detail.leader.maxGroups}
                                         </div>
                                     </div>
                                     <div className="rounded-lg border border-cyan-500/20 bg-slate-800/40 p-3">
                                         <div className="text-xs text-slate-400">制品总数</div>
-                                        <div className="mt-1 text-white">{detail.products.length}</div>
+                                        <div className="mt-1 text-white">{(detail.products || []).length}</div>
                                     </div>
                                     <div className="rounded-lg border border-cyan-500/20 bg-slate-800/40 p-3">
                                         <div className="text-xs text-slate-400">微博</div>
