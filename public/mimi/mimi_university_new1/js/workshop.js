@@ -96,8 +96,9 @@ function wsDefaultData() {
 <p><strong>重要法律提示：</strong>拼团交易存在资金安全、商品质量、履约保障等多重风险，请谨慎甄别、理性参与、保障自身合法权益。</p>
 </div>
 </div>`,
-        applyDocUrl: "#placeholder-word-doc",
-        applyEmail: "leader-apply@placeholder.com",
+        // 这两个原来是占位符，前端一直显示「待设置」；留空让 wsOpenLeaderApply 自己拼真地址
+        applyDocUrl: "",
+        applyEmail: "",
         categories: [
             { id: "cat_doll", name: "娃娃", subs: ["10cm娃", "15cm娃", "20cm娃"] },
             { id: "cat_acc", name: "饰品", subs: ["发饰", "挂件", "其他"] }
@@ -380,8 +381,9 @@ async function wsBootstrap() {
     // 免责声明等本地默认值保留
     const defaults = wsDefaultData();
     wsData.disclaimer = wsData.disclaimer || defaults.disclaimer;
-    wsData.applyDocUrl = defaults.applyDocUrl;
-    wsData.applyEmail = defaults.applyEmail;
+    // 后端给了就用后端的，没给才退回默认（默认是空，由前端拼真实地址）
+    wsData.applyDocUrl = wsData.applyDocUrl || defaults.applyDocUrl;
+    wsData.applyEmail = wsData.applyEmail || defaults.applyEmail;
 
     wsData.products = data.products || [];
     // 团：补全状态机字段，再按周期自动推进（只动内存，落库由后端负责）
