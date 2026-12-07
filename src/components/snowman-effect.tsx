@@ -27,12 +27,12 @@ type ThemeKey = "red" | "yellow" | "blue" | "green";
 type ArmPose = "up" | "down";
 type ExpressionKey = "default" | "faceA" | "faceB";
 
-// 未来表情图片的约定路径（放入图片后把 FACE_IMAGE_ENABLED 改为 true 即可启用）
+// 表情图片路径（已放入透明 PNG）
 const FACE_IMAGE_PATHS: Record<"faceA" | "faceB", string> = {
   faceA: "/snowman/face-a.png",
   faceB: "/snowman/face-b.png",
 };
-const FACE_IMAGE_ENABLED = false;
+const FACE_IMAGE_ENABLED = true;
 const FACE_LABELS: Record<ExpressionKey, string> = {
   default: "默认表情",
   faceA: "表情 A",
@@ -109,24 +109,28 @@ function FacePreview({ expression, size = 38 }: { expression: ExpressionKey; siz
     );
   }
   return (
-    <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
-      <rect x="2.5" y="2.5" width="35" height="35" rx="10" fill="#fbfaf1" stroke="#c9c6a8" strokeDasharray="3 3" />
-      <text x="20" y="25" textAnchor="middle" fontSize="14" fontWeight="700" fill="#8a8776">
-        {expression === "faceA" ? "A" : "B"}
-      </text>
-    </svg>
+    <img
+      className="snow-face-img"
+      src={FACE_IMAGE_PATHS[expression]}
+      alt={expression === "faceA" ? "表情 A" : "表情 B"}
+      draggable={false}
+    />
   );
 }
 
 function SnowmanFace({ expression }: { expression: ExpressionKey }) {
   if (expression !== "default" && FACE_IMAGE_ENABLED) {
+    const rect =
+      expression === "faceA"
+        ? { x: 21, y: 24, w: 34, h: 19 }
+        : { x: 22, y: 18, w: 31, h: 23 };
     return (
       <image
         href={FACE_IMAGE_PATHS[expression]}
-        x="20"
-        y="16"
-        width="36"
-        height="34"
+        x={rect.x}
+        y={rect.y}
+        width={rect.w}
+        height={rect.h}
         preserveAspectRatio="xMidYMid meet"
       />
     );
@@ -836,7 +840,7 @@ export default function SnowmanEffect({
         .snow-face:hover{transform:translateY(-1px)}
         .snow-face.active{border-color:#b9c33c;background:#f4f6d8;box-shadow:0 3px 10px rgba(150,158,50,0.18)}
         .snow-face span{font-size:10px;color:#6d6a55;font-weight:600;line-height:1.1}
-        .snow-face em{font-size:9px;font-style:normal;color:#a39f8a;line-height:1}
+        .snow-face-img{width:100%;height:30px;object-fit:contain;display:block;pointer-events:none}
         .snow-actions{display:flex;gap:10px;margin-top:18px}
         .snow-actions button{flex:1;padding:10px 0;border-radius:12px;border:none;font-size:13px;font-weight:700;cursor:pointer;transition:transform .12s,filter .12s}
         .snow-actions button:active{transform:scale(.97)}
@@ -953,11 +957,19 @@ export default function SnowmanEffect({
                       key={key}
                       type="button"
                       className={`snow-face${modal.expression === key ? " active" : ""}`}
-                      onClick={() => setModal((m) => (m ? { ...m, expression: key } : m))}
+                      onClick={() => {
+                        setModal((m) => (m ? { ...m, expression: key } : m));
+                        // 编辑已有雪人时，选中即实时更新脸部
+                        if (modal.mode === "edit") {
+                          const id = modal.id;
+                          setSnowmen((prev) =>
+                            prev.map((s) => (s.id === id ? { ...s, expression: key } : s))
+                          );
+                        }
+                      }}
                     >
                       <FacePreview expression={key} />
                       <span>{FACE_LABELS[key]}</span>
-                      {key !== "default" && <em>待添加</em>}
                     </button>
                   ))}
                 </div>
