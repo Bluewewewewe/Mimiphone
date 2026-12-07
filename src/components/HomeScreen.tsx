@@ -54,12 +54,12 @@ export default function HomeScreen({ onOpenApp, isActive = true }: HomeScreenPro
   const pageApps: AppItem[][] = [
     // 第1页：对应 FIRST_PAGE_APPS
     [
-      { id: 'app-store', imgSrc: getAppIconSrc('app-store'), emoji: '🛒', label: '应用商店', status: 'published' },
+      { id: 'pickup', imgSrc: getAppIconSrc('pickup'), emoji: '🎭', label: '米米请就位', status: 'published' },
       { id: 'forum', imgSrc: getAppIconSrc('forum'), emoji: '🏘️', label: '社区论坛', status: 'published' },
       { id: 'mimicosmo', imgSrc: getAppIconSrc('mimicosmo'), emoji: '📚', label: '米米课程表', status: 'published' },
       { id: 'miniworkshop', imgSrc: getAppIconSrc('miniworkshop'), emoji: '🛠️', label: '迷你小作坊', status: 'published' },
-      { id: 'pickup', imgSrc: getAppIconSrc('pickup'), emoji: '🎭', label: '米米请就位', status: 'published' },
-      { id: 'gallery', imgSrc: getAppIconSrc('gallery'), emoji: '🖼️', label: '米米相册', status: 'published' },
+      { id: 'app-store', imgSrc: getAppIconSrc('app-store'), emoji: '🛒', label: '应用商店', status: 'published' },
+      { id: 'settings', imgSrc: getAppIconSrc('settings'), emoji: '⚙️', label: '设置', status: 'published' },
       { id: 'lpmi', imgSrc: getAppIconSrc('lpmi'), emoji: '🌽', label: 'LPMI测试', status: 'published' },
     ],
     // 第2页：原第2页（5 个）+ 原第3页（6 个）= 合并后 11 个
@@ -74,7 +74,7 @@ export default function HomeScreen({ onOpenApp, isActive = true }: HomeScreenPro
       { id: 'browser', imgSrc: getAppIconSrc('browser'), emoji: '🌐', label: '浏览器', status: 'published' },
       { id: 'music', imgSrc: getAppIconSrc('music'), emoji: '🎵', label: '音乐', status: 'hidden' },
       { id: 'shopping', imgSrc: getAppIconSrc('shopping'), emoji: '🛍️', label: '啪多多', status: 'published' },
-      { id: 'settings', imgSrc: getAppIconSrc('settings'), emoji: '⚙️', label: '设置', status: 'published' },
+      { id: 'gallery', imgSrc: getAppIconSrc('gallery'), emoji: '🖼️', label: '米米相册', status: 'published' },
     ],
     // 第3页：保留为空页（固定 6 格占位），后续可自由调整
     []
@@ -123,7 +123,7 @@ export default function HomeScreen({ onOpenApp, isActive = true }: HomeScreenPro
           <div className="pages-container">
             {/* 第1页：白色大图仅保留原占位并隐藏，绿色双人卡片下移，APP 固定网格不变 */}
             <div className="page">
-              <SnowmanEffect active={isActive && currentPage === 0} />
+              <SnowmanEffect active={isActive} canCreate={isActive && currentPage === 0} />
               <button
                 className="home-family-card"
                 onClick={() => onOpenApp('family')}

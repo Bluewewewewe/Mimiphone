@@ -25,6 +25,19 @@ const FPS_INTERVAL = 1000 / 45;
 
 type ThemeKey = "red" | "yellow" | "blue" | "green";
 type ArmPose = "up" | "down";
+type ExpressionKey = "default" | "faceA" | "faceB";
+
+// 未来表情图片的约定路径（放入图片后把 FACE_IMAGE_ENABLED 改为 true 即可启用）
+const FACE_IMAGE_PATHS: Record<"faceA" | "faceB", string> = {
+  faceA: "/snowman/face-a.png",
+  faceB: "/snowman/face-b.png",
+};
+const FACE_IMAGE_ENABLED = false;
+const FACE_LABELS: Record<ExpressionKey, string> = {
+  default: "默认表情",
+  faceA: "表情 A",
+  faceB: "表情 B",
+};
 
 interface Theme {
   label: string;
@@ -49,6 +62,7 @@ interface Snowman {
   color: ThemeKey;
   leftArm: ArmPose;
   rightArm: ArmPose;
+  expression: ExpressionKey;
   animate?: boolean;
 }
 
@@ -77,20 +91,88 @@ interface ModalState {
   y: number;
   name: string;
   color: ThemeKey;
+  expression: ExpressionKey;
 }
 
 const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
 const uid = () => `snowman_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 
+function FacePreview({ expression, size = 38 }: { expression: ExpressionKey; size?: number }) {
+  if (expression === "default") {
+    return (
+      <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="17" fill="#fff" stroke="#d7e5ef" strokeWidth="1.2" />
+        <circle cx="15" cy="17" r="1.8" fill="#334155" />
+        <circle cx="25" cy="17" r="1.8" fill="#334155" />
+        <path d="M16 24 Q20 27 24 24" stroke="#5b6b7a" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
+      <rect x="2.5" y="2.5" width="35" height="35" rx="10" fill="#fbfaf1" stroke="#c9c6a8" strokeDasharray="3 3" />
+      <text x="20" y="25" textAnchor="middle" fontSize="14" fontWeight="700" fill="#8a8776">
+        {expression === "faceA" ? "A" : "B"}
+      </text>
+    </svg>
+  );
+}
+
+function SnowmanFace({ expression }: { expression: ExpressionKey }) {
+  if (expression !== "default" && FACE_IMAGE_ENABLED) {
+    return (
+      <image
+        href={FACE_IMAGE_PATHS[expression]}
+        x="20"
+        y="16"
+        width="36"
+        height="34"
+        preserveAspectRatio="xMidYMid meet"
+      />
+    );
+  }
+  const nose = <path d="M38 33 L49 36 L38 38 Z" fill="#f59e0b" />;
+  if (expression === "faceA") {
+    return (
+      <g>
+        <path d="M28 29 Q31 25 34 29" stroke="#334155" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+        <path d="M42 29 Q45 25 48 29" stroke="#334155" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+        {nose}
+        <ellipse cx="38" cy="43" rx="4.5" ry="3" fill="#5b6b7a" />
+      </g>
+    );
+  }
+  if (expression === "faceB") {
+    return (
+      <g>
+        <path d="M30 26 L34 30 M34 26 L30 30" stroke="#334155" strokeWidth="1.7" strokeLinecap="round" />
+        <path d="M42 26 L46 30 M46 26 L42 30" stroke="#334155" strokeWidth="1.7" strokeLinecap="round" />
+        {nose}
+        <path d="M33 42 Q36 40 38 42 Q40 44 43 42" stroke="#5b6b7a" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+      </g>
+    );
+  }
+  return (
+    <g>
+      <circle cx="32" cy="28" r="2" fill="#334155" />
+      <circle cx="44" cy="28" r="2" fill="#334155" />
+      {nose}
+      <path d="M33 41 Q38 44.5 43 41" stroke="#5b6b7a" strokeWidth="1.5" strokeLinecap="round" />
+    </g>
+  );
+}
+
 function SnowmanSvg({
   color,
   leftArm,
   rightArm,
+  expression,
   width = SNOWMAN_W,
 }: {
   color: ThemeKey;
   leftArm: ArmPose;
   rightArm: ArmPose;
+  expression: ExpressionKey;
   width?: number;
 }) {
   const t = THEMES[color];
@@ -119,11 +201,8 @@ function SnowmanSvg({
       <circle cx="38" cy="68" r="24" fill="#ffffff" stroke="#d7e5ef" strokeWidth="1.4" />
       {/* 头 */}
       <circle cx="38" cy="31" r="17" fill="#ffffff" stroke="#d7e5ef" strokeWidth="1.4" />
-      {/* 眼睛 / 鼻子 / 嘴巴 */}
-      <circle cx="32" cy="28" r="2" fill="#334155" />
-      <circle cx="44" cy="28" r="2" fill="#334155" />
-      <path d="M38 33 L49 36 L38 38 Z" fill="#f59e0b" />
-      <path d="M33 41 Q38 44.5 43 41" stroke="#5b6b7a" strokeWidth="1.5" strokeLinecap="round" />
+      {/* 眼睛 / 鼻子 / 嘴巴 / 表情 */}
+      <SnowmanFace expression={expression} />
       {/* 围巾 */}
       <rect x="21" y="45" width="34" height="8" rx="4" fill={t.scarf} />
       <rect x="47" y="50" width="8" height="16" rx="4" fill={t.scarfDark} />
@@ -138,8 +217,15 @@ function SnowmanSvg({
   );
 }
 
-export default function SnowmanEffect({ active = true }: { active?: boolean }) {
-  const [enabled, setEnabled] = useState(false);
+export default function SnowmanEffect({
+  active = true,
+  canCreate = false,
+}: {
+  active?: boolean;
+  canCreate?: boolean;
+}) {
+  const [desktop, setDesktop] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   const [snowmen, setSnowmen] = useState<Snowman[]>([]);
   const [modal, setModal] = useState<ModalState | null>(null);
   const [bubbleId, setBubbleId] = useState<string | null>(null);
@@ -151,7 +237,6 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
   const ballsRef = useRef<Ball[]>([]);
   const dragBallRef = useRef<{ id: number; lastX: number; lastT: number; vx: number; grow: boolean } | null>(null);
   const ballSeqRef = useRef(1);
-  const saveReadyRef = useRef(false);
   const snowmenRef = useRef<Snowman[]>([]);
   const modalRef = useRef<ModalState | null>(null);
   const clickTimerRef = useRef<number | null>(null);
@@ -167,10 +252,10 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
     modalRef.current = modal;
   }, [modal]);
 
-  // 仅在桌面端启用
+  // 桌面端判定：只决定「制作区」是否启用，雪人桌宠在手机端同样渲染
   useEffect(() => {
     const mql = window.matchMedia(`(min-width:${DESKTOP_MIN_WIDTH}px)`);
-    const apply = () => setEnabled(mql.matches);
+    const apply = () => setDesktop(mql.matches);
     apply();
     mql.addEventListener("change", apply);
     return () => mql.removeEventListener("change", apply);
@@ -178,7 +263,6 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
 
   // 读取本地雪人
   useEffect(() => {
-    if (!enabled) return;
     try {
       const raw = localStorage.getItem(LS_KEY);
       if (!raw) return;
@@ -191,6 +275,8 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
         const color = o.color;
         if (color !== "red" && color !== "yellow" && color !== "blue" && color !== "green") continue;
         const arm = (v: unknown): ArmPose => (v === "up" ? "up" : "down");
+        const expr = (v: unknown): ExpressionKey =>
+          v === "faceA" || v === "faceB" ? v : "default";
         list.push({
           id: typeof o.id === "string" ? o.id : uid(),
           x: typeof o.x === "number" ? o.x : 24,
@@ -199,6 +285,7 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
           color,
           leftArm: arm(o.leftArm),
           rightArm: arm(o.rightArm),
+          expression: expr(o.expression),
         });
       }
       const w = window.innerWidth;
@@ -212,19 +299,17 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
       );
     } catch {
       /* 本地数据损坏时忽略 */
+    } finally {
+      setHydrated(true);
     }
-  }, [enabled]);
+  }, []);
 
-  // 保存雪人（携带位置、名称、外观）
+  // 保存雪人（携带位置、名称、外观、表情）
   useEffect(() => {
-    if (!enabled) return;
-    // 跳过挂载后的首次运行，避免读取完成前用空数组覆盖存档
-    if (!saveReadyRef.current) {
-      saveReadyRef.current = true;
-      return;
-    }
+    // 读取完成前不写入，避免 StrictMode 双执行时用空数组覆盖存档
+    if (!hydrated) return;
     try {
-      const data = snowmen.map(({ id, x, y, name, color, leftArm, rightArm }) => ({
+      const data = snowmen.map(({ id, x, y, name, color, leftArm, rightArm, expression }) => ({
         id,
         x,
         y,
@@ -232,12 +317,13 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
         color,
         leftArm,
         rightArm,
+        expression,
       }));
       localStorage.setItem(LS_KEY, JSON.stringify(data));
     } catch {
       /* 存储失败不影响使用 */
     }
-  }, [snowmen, enabled]);
+  }, [snowmen, hydrated]);
 
   // 打开「新建雪人」弹窗（雪人站在绿色卡片顶边）
   useEffect(() => {
@@ -252,13 +338,14 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
         y: top - SNOWMAN_H + 2,
         name: "小雪人",
         color: lastColorRef.current,
+        expression: "default",
       });
     };
   }, []);
 
-  // Canvas 主循环：积雪、雪花、雪球物理（锚定首页第一页的绿色家居卡顶边）
+  // Canvas 主循环：仅首页第一页的桌面端制作区运行（积雪、雪花、雪球）
   useEffect(() => {
-    if (!enabled || !active) return;
+    if (!desktop || !canCreate) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -476,7 +563,7 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
       flakes = [];
       cardRectRef.current = null;
     };
-  }, [enabled, active]);
+  }, [desktop, canCreate]);
 
   // 组件卸载时清理定时器
   useEffect(() => {
@@ -624,6 +711,7 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
       y: target.y,
       name: target.name,
       color: target.color,
+      expression: target.expression,
     });
   }, []);
 
@@ -663,7 +751,11 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
     lastColorRef.current = modal.color;
     if (modal.mode === "edit" && modal.id) {
       setSnowmen((prev) =>
-        prev.map((s) => (s.id === modal.id ? { ...s, name, color: modal.color } : s))
+        prev.map((s) =>
+          s.id === modal.id
+            ? { ...s, name, color: modal.color, expression: modal.expression }
+            : s
+        )
       );
       closeModal();
       return;
@@ -680,6 +772,7 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
         color: modal.color,
         leftArm: "down",
         rightArm: "down",
+        expression: modal.expression,
         animate: true,
       },
     ]);
@@ -706,7 +799,7 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
     closeModal();
   };
 
-  if (!enabled || !active) return null;
+  if (!active) return null;
 
   const overlay = (
     <>
@@ -724,7 +817,7 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
         .snow-bubble{position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);background:#fffdf7;color:#4a4a22;font-size:12px;font-weight:600;padding:5px 10px;border-radius:10px;white-space:nowrap;box-shadow:0 6px 18px rgba(88,91,33,0.18);border:1px solid rgba(185,195,60,0.35)}
         .snow-bubble::after{content:"";position:absolute;left:50%;top:100%;transform:translateX(-50%);border:5px solid transparent;border-top-color:#fffdf7}
         .snow-mask{position:fixed;inset:0;background:rgba(30,32,18,0.2);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;pointer-events:auto;z-index:60}
-        .snow-modal{width:320px;max-width:calc(100vw - 32px);background:#fffdf7;border-radius:24px;padding:20px;box-shadow:0 24px 60px rgba(52,55,25,0.28);border:1px solid rgba(255,255,255,0.8);color:#29242d;font-family:inherit}
+        .snow-modal{width:320px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow-y:auto;background:#fffdf7;border-radius:24px;padding:20px;box-shadow:0 24px 60px rgba(52,55,25,0.28);border:1px solid rgba(255,255,255,0.8);color:#29242d;font-family:inherit}
         .snow-modal h3{margin:0 0 4px;font-size:17px;font-weight:700;color:#211c25}
         .snow-modal .sub{font-size:12px;color:#8a8776;margin-bottom:14px}
         .snow-field{margin-bottom:14px}
@@ -738,6 +831,12 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
         .snow-swatch{display:flex;gap:3px}
         .snow-swatch i{display:block;width:11px;height:11px;border-radius:3px}
         .snow-theme span{font-size:11px;color:#6d6a55;font-weight:600}
+        .snow-faces{display:flex;gap:8px}
+        .snow-face{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;border-radius:12px;border:1.5px solid rgba(120,125,60,0.18);background:#fbfaf1;cursor:pointer;transition:all .15s}
+        .snow-face:hover{transform:translateY(-1px)}
+        .snow-face.active{border-color:#b9c33c;background:#f4f6d8;box-shadow:0 3px 10px rgba(150,158,50,0.18)}
+        .snow-face span{font-size:10px;color:#6d6a55;font-weight:600;line-height:1.1}
+        .snow-face em{font-size:9px;font-style:normal;color:#a39f8a;line-height:1}
         .snow-actions{display:flex;gap:10px;margin-top:18px}
         .snow-actions button{flex:1;padding:10px 0;border-radius:12px;border:none;font-size:13px;font-weight:700;cursor:pointer;transition:transform .12s,filter .12s}
         .snow-actions button:active{transform:scale(.97)}
@@ -745,23 +844,26 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
         .snow-del:hover{background:#e8e6d8}
         .snow-ok{background:#c9d44a;color:#2b2a12;box-shadow:0 6px 16px rgba(150,158,50,0.28)}
         .snow-ok:hover{filter:brightness(1.03)}
-        @media (max-width:1023px){.snow-visual,.snow-ui{display:none}}
       `}</style>
 
-      <div className="snow-visual" aria-hidden="true">
-        <canvas ref={canvasRef} />
-      </div>
+      {canCreate && desktop && (
+        <div className="snow-visual" aria-hidden="true">
+          <canvas ref={canvasRef} />
+        </div>
+      )}
 
       <div className="snow-ui">
-        <div
-          className="snow-hit"
-          ref={hitRef}
-          onPointerDown={handleZoneDown}
-          onPointerMove={handleZoneMove}
-          onPointerUp={handleZoneUp}
-          onPointerCancel={handleZoneUp}
-          aria-hidden="true"
-        />
+        {canCreate && desktop && (
+          <div
+            className="snow-hit"
+            ref={hitRef}
+            onPointerDown={handleZoneDown}
+            onPointerMove={handleZoneMove}
+            onPointerUp={handleZoneUp}
+            onPointerCancel={handleZoneUp}
+            aria-hidden="true"
+          />
+        )}
 
         {snowmen.map((s) => (
           <div
@@ -775,7 +877,12 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
               dragSnowmanRef.current = null;
             }}
           >
-            <SnowmanSvg color={s.color} leftArm={s.leftArm} rightArm={s.rightArm} />
+            <SnowmanSvg
+              color={s.color}
+              leftArm={s.leftArm}
+              rightArm={s.rightArm}
+              expression={s.expression}
+            />
             <div
               className="snowman-arm snowman-arm--left"
               role="button"
@@ -835,6 +942,24 @@ export default function SnowmanEffect({ active = true }: { active?: boolean }) {
                       </button>
                     );
                   })}
+                </div>
+              </div>
+
+              <div className="snow-field">
+                <label>表情</label>
+                <div className="snow-faces">
+                  {(["default", "faceA", "faceB"] as ExpressionKey[]).map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`snow-face${modal.expression === key ? " active" : ""}`}
+                      onClick={() => setModal((m) => (m ? { ...m, expression: key } : m))}
+                    >
+                      <FacePreview expression={key} />
+                      <span>{FACE_LABELS[key]}</span>
+                      {key !== "default" && <em>待添加</em>}
+                    </button>
+                  ))}
                 </div>
               </div>
 
