@@ -223,31 +223,32 @@ export default function AdminWorkshopCategories({ token }: AdminWorkshopCategori
     return (
         <div className="space-y-4">
             {/* 顶部统计 + 新建 */}
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-cyan-500/20 bg-slate-900/40 p-4">
-                <div className="flex-1">
-                    <div className="text-sm text-slate-300">
-                        共 <span className="font-bold text-white">{cats.length}</span> 个大类 ·{" "}
-                        <span className="font-bold text-white">{totalSubs}</span> 个小类
-                    </div>
-                    <div className="mt-0.5 text-xs text-slate-500">
-                        这里改完，小作坊里「我要上架」的分类下拉立刻跟着变
-                    </div>
+            <div className="rounded-xl border border-cyan-500/20 bg-slate-900/40 p-4">
+                <div className="text-sm text-slate-300">
+                    共 <span className="font-bold text-white">{cats.length}</span> 个大类 ·{" "}
+                    <span className="font-bold text-white">{totalSubs}</span> 个小类
                 </div>
-                <button
-                    onClick={() => {
-                        setShowNew((v) => !v);
-                        setError("");
-                    }}
-                    className="rounded-lg bg-cyan-500 px-4 py-2 text-sm font-medium text-white active:bg-cyan-600"
-                >
-                    {showNew ? "收起" : "＋ 新建大类"}
-                </button>
-                <button
-                    onClick={load}
-                    className="rounded-lg border border-cyan-500/30 px-4 py-2 text-sm text-cyan-300 active:bg-cyan-500/10"
-                >
-                    刷新
-                </button>
+                <div className="mt-1 text-xs text-slate-500">
+                    这里改完，小作坊里「我要上架」的分类下拉立刻跟着变
+                </div>
+                {/* 窄屏把按钮换到下一行，不然标题被挤成两截 */}
+                <div className="mt-3 flex gap-2">
+                    <button
+                        onClick={() => {
+                            setShowNew((v) => !v);
+                            setError("");
+                        }}
+                        className="h-10 flex-1 rounded-lg bg-cyan-500 text-sm font-medium text-white active:bg-cyan-600"
+                    >
+                        {showNew ? "收起" : "＋ 新建大类"}
+                    </button>
+                    <button
+                        onClick={load}
+                        className="h-10 shrink-0 rounded-lg border border-cyan-500/30 px-4 text-sm text-cyan-300 active:bg-cyan-500/10"
+                    >
+                        刷新
+                    </button>
+                </div>
             </div>
 
             {/* 新建表单 */}
@@ -394,7 +395,7 @@ export default function AdminWorkshopCategories({ token }: AdminWorkshopCategori
                                 onKeyDown={(e) => {
                                     if (e.key === "Enter") addSubs(c);
                                 }}
-                                placeholder="加小类，多个用逗号：20cm娃,30cm娃"
+                                placeholder="加小类，多个用逗号分隔"
                                 className="min-w-0 flex-1 rounded-lg border border-cyan-500/30 bg-slate-800/80 px-3 py-2 text-sm text-white outline-none focus:border-cyan-400"
                             />
                             <button
