@@ -12,7 +12,7 @@ import { createPortal } from "react-dom";
  * 雪人桌宠 · 自包含组件
  *  - 轻量化 3D 萌系（SVG 渐变 + 高光 + 阴影）
  *  - 表情 / 头饰 / 围巾 / 气泡 四大自定义板块
- *  - 全局桌宠：进入 App 隐藏，桌面显示；制作区仅桌面端(≥1024)首页
+ *  - 全局桌宠：进入 App 隐藏，桌面显示；制作区首页可用（桌面端 + 手机端均可）
  *  - 数据存 localStorage，旧数据自动兼容
  * ============================================================ */
 
@@ -262,38 +262,14 @@ function FaceDefault(): React.ReactElement {
   );
 }
 
-/** 表情 A：开心眯眼笑 */
-function FaceA(): React.ReactElement {
-  return (
-    <g>
-      <path d="M38 37 Q41 33 44 37" fill="none" stroke="#2c3e50" strokeWidth="2" strokeLinecap="round" />
-      <path d="M56 37 Q59 33 62 37" fill="none" stroke="#2c3e50" strokeWidth="2" strokeLinecap="round" />
-      <path d="M44 46 Q50 54 56 46 Q50 50 44 46 Z" fill="#c0392b" />
-      <path d="M46 47 Q50 50 54 47" fill="none" stroke="#fff" strokeWidth="0.8" />
-      <ellipse cx="34" cy="42" rx="3.5" ry="2.2" fill="#f1948a" opacity="0.7" />
-      <ellipse cx="66" cy="42" rx="3.5" ry="2.2" fill="#f1948a" opacity="0.7" />
-    </g>
-  );
-}
-
-/** 表情 B：害羞 */
-function FaceB(): React.ReactElement {
-  return (
-    <g>
-      <path d="M38 38 Q41 35 44 38" fill="none" stroke="#2c3e50" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M56 38 Q59 35 62 38" fill="none" stroke="#2c3e50" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M47 45 Q50 47 53 45" fill="none" stroke="#2c3e50" strokeWidth="1.6" strokeLinecap="round" />
-      <ellipse cx="34" cy="42" rx="5" ry="3" fill="#f5b7b1" opacity="0.8" />
-      <ellipse cx="66" cy="42" rx="5" ry="3" fill="#f5b7b1" opacity="0.8" />
-      <circle cx="34" cy="42" r="1" fill="#e74c3c" opacity="0.6" />
-      <circle cx="66" cy="42" r="1" fill="#e74c3c" opacity="0.6" />
-    </g>
-  );
-}
-
 function renderFace(expression: string, custom?: CustomAsset): React.ReactNode {
-  if (expression === "faceA") return <FaceA />;
-  if (expression === "faceB") return <FaceB />;
+  // 表情 A / B 使用用户放在 public/snowman 里的真实图片（不替换成内联 SVG）
+  if (expression === "faceA") {
+    return <image href="/snowman/face-a.png" x="27" y="30" width="46" height="24" preserveAspectRatio="xMidYMid meet" />;
+  }
+  if (expression === "faceB") {
+    return <image href="/snowman/face-b.png" x="29" y="25" width="42" height="30" preserveAspectRatio="xMidYMid meet" />;
+  }
   if (expression === "default") return <FaceDefault />;
   if (custom) {
     return (
@@ -495,7 +471,7 @@ function SnowmanView({
           style={{
             position: "absolute",
             left: "50%",
-            top: -34,
+            bottom: "calc(100% + 8px)",
             transform: "translateX(-50%)",
             background: "#fffdf5",
             border: "1.5px solid #b6e3c1",
@@ -530,7 +506,7 @@ function SnowmanView({
           style={{
             position: "absolute",
             left: "50%",
-            top: -34,
+            bottom: "calc(100% + 8px)",
             transform: "translateX(-50%)",
             background: "#fffdf5",
             border: "1.5px solid #b6e3c1",
@@ -834,7 +810,6 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
   const [hydrated, setHydrated] = useState(false);
   const [snowmen, setSnowmen] = useState<Snowman[]>([]);
   const [assets, setAssets] = useState<SnowmanAssets>({ expressions: [], headwears: [], scarves: [] });
-  const [isDesktop, setIsDesktop] = useState(false);
 
   // 弹窗状态
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -862,11 +837,14 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
   const lineIndexRef = useRef<Record<string, number>>({});
   const lineTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
-  // 制作区
+  // 制作区：锚定绿色卡片（.home-family-card）顶边
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const flakesRef = useRef<Array<{ x: number; y: number; r: number; vy: number; vx: number }>>([]);
-  const [balls, setBalls] = useState<Array<{ id: string; x: number; y: number; r: number }>>([]);
-  const draggingBall = useRef<{ id: string; offsetX: number; offsetY: number } | null>(null);
+  const hitRef = useRef<HTMLDivElement | null>(null);
+  const cardRectRef = useRef<{ left: number; right: number; top: number } | null>(null);
+  interface Ball { id: number; x: number; y: number; r: number; vx: number; }
+  const ballsRef = useRef<Ball[]>([]);
+  const dragBallRef = useRef<{ id: number; lastX: number; lastT: number; vx: number; grow: boolean } | null>(null);
+  const ballSeqRef = useRef(1);
   const rafRef = useRef<number | null>(null);
 
   // 拖动雪人
@@ -879,11 +857,7 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
   useEffect(() => {
     setSnowmen(loadSnowmen());
     setAssets(loadAssets());
-    setIsDesktop(window.innerWidth >= 1024);
-    const onResize = () => setIsDesktop(window.innerWidth >= 1024);
-    window.addEventListener("resize", onResize);
     setHydrated(true);
-    return () => window.removeEventListener("resize", onResize);
   }, []);
 
   /* ---------- 持久化（hydrated 门闩防止 StrictMode 覆盖） ---------- */
@@ -974,15 +948,19 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
         )
       );
     } else {
-      // 新建：自动排到框顶空位
+      // 新建：站到绿色卡片顶边的空位
       const id = uid();
-      const idx = snowmen.length;
       const vw = typeof window !== "undefined" ? window.innerWidth : 800;
-      const perRow = Math.max(1, Math.floor((vw - 20) / 90));
+      const rect = typeof document !== "undefined" ? document.querySelector<HTMLElement>(".home-family-card")?.getBoundingClientRect() : null;
+      const left = rect ? rect.left : 16;
+      const right = rect ? rect.right : vw - 16;
+      const top = rect ? rect.top : 20;
+      const perRow = Math.max(1, Math.floor((right - left - 16) / 90));
+      const idx = snowmen.length;
       const row = Math.floor(idx / perRow);
       const col = idx % perRow;
-      const x = 16 + col * 88;
-      const y = 8 + row * 108;
+      const x = left + 8 + col * 88;
+      const y = Math.max(0, top - 104 + 2) - row * 8;
       const nm: Snowman = {
         id,
         name: draft.name.trim() || "小雪人",
@@ -1158,147 +1136,279 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
     };
   }, [snowmen, active]);
 
-  /* ---------- 制作区 Canvas：积雪 + 飘雪 ---------- */
-  const creationEnabled = canCreate && isDesktop && active;
+  /* ---------- 制作区：锚定绿色卡片顶边（电脑端/手机端都可玩） ---------- */
+  const creationEnabled = canCreate && active;
+  const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
 
   useEffect(() => {
     if (!creationEnabled) {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      ballsRef.current = [];
+      dragBallRef.current = null;
       return;
     }
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    const card = document.querySelector<HTMLElement>(".home-family-card");
+    if (!card) return;
+
+    const BALL_MAX_R = 32;
+    const FPS_INTERVAL = 1000 / 45;
+    const reduceMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    type Flake = { x: number; y: number; r: number; vy: number; vx: number; alpha: number; phase: number };
+    const buildFlakes = (w: number, h: number): Flake[] => {
+      if (reduceMotion) return [];
+      const count = Math.min(90, Math.max(30, Math.round(w / 18)));
+      const arr: Flake[] = [];
+      for (let i = 0; i < count; i++) {
+        arr.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: 0.8 + Math.random() * 2.1,
+          vy: 8 + Math.random() * 22,
+          vx: -6 + Math.random() * 12,
+          alpha: 0.35 + Math.random() * 0.5,
+          phase: Math.random() * Math.PI * 2,
+        });
+      }
+      return arr;
+    };
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let flakes: Flake[] = buildFlakes(width, height);
+    let raf = 0;
+    let last = 0;
 
     const resize = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = 150;
-    };
-    resize();
-    window.addEventListener("resize", resize);
-
-    // 初始化雪花
-    flakesRef.current = Array.from({ length: 60 }, () => ({
-      x: Math.random() * window.innerWidth,
-      y: Math.random() * 150,
-      r: Math.random() * 2.2 + 0.6,
-      vy: Math.random() * 0.6 + 0.25,
-      vx: (Math.random() - 0.5) * 0.4,
-    }));
-
-    const drawSnowBand = () => {
-      const w = canvas.width;
-      const h = canvas.height;
-      ctx.clearRect(0, 0, w, h);
-      // 积雪带：顶部白色波浪
-      ctx.beginPath();
-      ctx.moveTo(0, 52);
-      for (let x = 0; x <= w; x += 40) {
-        ctx.quadraticCurveTo(x + 20, 30 + Math.sin(x * 0.02) * 8, x + 40, 50);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      flakes = buildFlakes(width, height);
+      const rect = card.getBoundingClientRect();
+      for (const b of ballsRef.current) {
+        b.x = clamp(b.x, rect.left + b.r, Math.max(rect.left + b.r, rect.right - b.r));
+        b.y = rect.top + 1 - b.r;
       }
-      ctx.lineTo(w, 0);
-      ctx.lineTo(0, 0);
+    };
+
+    const drawSnowBank = (rect: { left: number; right: number; top: number }) => {
+      const w = rect.right - rect.left;
+      if (w <= 4) return;
+      const step = 6;
+      const tops: number[] = [];
+      const bottoms: number[] = [];
+      for (let x = 0; x <= w + step; x += step) {
+        const edge = clamp(Math.min(x, w - x) / 30, 0, 1);
+        const depth = 8 + Math.sin((rect.left + x) * 0.045) * 2 + Math.sin((rect.left + x) * 0.013 + 1.7) * 3;
+        const d = clamp(depth, 3, 14) * (0.3 + 0.7 * edge);
+        tops.push(rect.top - 4 * edge);
+        bottoms.push(rect.top + Math.max(1, d));
+      }
+      const grad = ctx.createLinearGradient(0, rect.top - 5, 0, rect.top + 16);
+      grad.addColorStop(0, "rgba(255,255,255,0.98)");
+      grad.addColorStop(0.7, "rgba(255,255,255,0.92)");
+      grad.addColorStop(1, "rgba(240,248,255,0.72)");
+      ctx.beginPath();
+      ctx.moveTo(rect.left, tops[0]);
+      for (let i = 1; i < tops.length; i++) ctx.lineTo(rect.left + i * step, tops[i]);
+      for (let i = bottoms.length - 1; i >= 0; i--) ctx.lineTo(rect.left + i * step, bottoms[i]);
       ctx.closePath();
-      const grad = ctx.createLinearGradient(0, 0, 0, 60);
-      grad.addColorStop(0, "rgba(255,255,255,0.95)");
-      grad.addColorStop(1, "rgba(220,235,245,0.85)");
       ctx.fillStyle = grad;
       ctx.fill();
-      // 积雪底沿高光
       ctx.beginPath();
-      ctx.moveTo(0, 52);
-      for (let x = 0; x <= w; x += 40) {
-        ctx.quadraticCurveTo(x + 20, 30 + Math.sin(x * 0.02) * 8, x + 40, 50);
-      }
-      ctx.strokeStyle = "rgba(255,255,255,0.9)";
-      ctx.lineWidth = 2;
+      ctx.moveTo(rect.left, bottoms[0]);
+      for (let i = 1; i < bottoms.length; i++) ctx.lineTo(rect.left + i * step, bottoms[i]);
+      ctx.strokeStyle = "rgba(180,204,220,0.4)";
+      ctx.lineWidth = 1;
       ctx.stroke();
-    };
-
-    const loop = () => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      drawSnowBand();
-      // 飘雪
-      for (const f of flakesRef.current) {
-        f.y += f.vy;
-        f.x += f.vx;
-        if (f.y > 150) {
-          f.y = -5;
-          f.x = Math.random() * canvas.width;
-        }
-        if (f.x < 0) f.x = canvas.width;
-        if (f.x > canvas.width) f.x = 0;
+      ctx.fillStyle = "rgba(255,255,255,0.95)";
+      for (let i = 3; i < bottoms.length - 3; i += 4) {
+        const r = 2 + ((i * 7) % 3);
         ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(255,255,255,0.85)";
+        ctx.arc(rect.left + i * step, bottoms[i] - 1, r, 0, Math.PI * 2);
         ctx.fill();
       }
-      rafRef.current = requestAnimationFrame(loop);
     };
-    loop();
+
+    const drawBall = (b: { x: number; y: number; r: number }) => {
+      const g = ctx.createRadialGradient(b.x - b.r * 0.35, b.y - b.r * 0.4, b.r * 0.1, b.x, b.y, b.r);
+      g.addColorStop(0, "#ffffff");
+      g.addColorStop(0.68, "#f3f8fc");
+      g.addColorStop(1, "#d9e6f0");
+      ctx.beginPath();
+      ctx.fillStyle = g;
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(160,186,204,0.6)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.arc(b.x - b.r * 0.32, b.y - b.r * 0.36, b.r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    const updateBalls = (dt: number, rect: { left: number; right: number; top: number }) => {
+      const ground = rect.top + 1;
+      for (const b of ballsRef.current) {
+        const drag = dragBallRef.current;
+        if (drag && drag.id === b.id) {
+          b.y = ground - b.r;
+          continue;
+        }
+        // 雪球自己滚：速度 + 摩擦衰减；衰减到很小时给一个朝外的推力，让它一直在卡片顶边来回滚
+        b.x += b.vx * dt;
+        b.vx *= Math.max(0, 1 - 2.4 * dt);
+        if (Math.abs(b.vx) < 4) {
+          const mid = (rect.left + rect.right) / 2;
+          const dir = b.x < mid ? 1 : -1;
+          b.vx = dir * (26 + Math.random() * 18);
+        }
+        b.r = Math.min(BALL_MAX_R, b.r + Math.abs(b.vx) * dt * 0.04);
+        b.y = ground - b.r;
+        if (b.x - b.r < rect.left) {
+          b.x = rect.left + b.r;
+          b.vx = Math.abs(b.vx) * 0.7 + 10;
+        } else if (b.x + b.r > rect.right) {
+          b.x = rect.right - b.r;
+          b.vx = -Math.abs(b.vx) * 0.7 - 10;
+        }
+      }
+    };
+
+    const frame = (t: number) => {
+      raf = requestAnimationFrame(frame);
+      if (t - last < FPS_INTERVAL) return;
+      const dt = Math.min((t - last) / 1000, 0.05);
+      last = t;
+      const rect = card.getBoundingClientRect();
+      const box = { left: rect.left, right: rect.right, top: rect.top };
+      cardRectRef.current = rect.width > 0 ? box : null;
+      const hit = hitRef.current;
+      if (hit && rect.width > 0) {
+        hit.style.transform = `translate3d(${rect.left - 10}px, ${rect.top - 110}px, 0)`;
+        hit.style.width = `${rect.width + 20}px`;
+      }
+      if (!reduceMotion) {
+        for (const f of flakes) {
+          f.phase += dt * 0.8;
+          f.y += f.vy * dt;
+          f.x += (f.vx + Math.sin(f.phase) * 10) * dt;
+          if (f.y - f.r > height) {
+            f.y = -6;
+            f.x = Math.random() * width;
+          }
+          if (f.x < -8) f.x = width + 8;
+          if (f.x > width + 8) f.x = -8;
+        }
+      }
+      updateBalls(dt, box);
+      ctx.clearRect(0, 0, width, height);
+      if (rect.width > 0) drawSnowBank(box);
+      for (const f of flakes) {
+        ctx.beginPath();
+        ctx.fillStyle = `rgba(255,255,255,${f.alpha})`;
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (const b of ballsRef.current) drawBall(b);
+    };
+
+    // 生成两个雪球，放在卡片顶边左右两侧，给初速度让它们自己滚
+    const spawnBalls = () => {
+      const rect = card.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const ground = rect.top + 1;
+      const mid = (rect.left + rect.right) / 2;
+      ballsRef.current = [
+        { id: ballSeqRef.current++, x: mid - 60, y: ground - 22, r: 22, vx: 34 },
+        { id: ballSeqRef.current++, x: mid + 40, y: ground - 16, r: 16, vx: -30 },
+      ];
+    };
+
+    resize();
+    spawnBalls();
+    window.addEventListener("resize", resize);
+    raf = requestAnimationFrame(frame);
     return () => {
+      cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [creationEnabled]);
+  }, [creationEnabled, openCreate, hydrated]);
 
-  /* ---------- 雪球初始化 & 拖动 ---------- */
-  useEffect(() => {
-    if (!creationEnabled) {
-      setBalls([]);
-      return;
-    }
-    setBalls([
-      { id: "b1", x: window.innerWidth / 2 - 70, y: 26, r: 26 },
-      { id: "b2", x: window.innerWidth / 2 + 10, y: 30, r: 18 },
-    ]);
-  }, [creationEnabled]);
-
-  const startBallDrag = (e: React.PointerEvent, ball: { id: string; x: number; y: number }) => {
-    e.preventDefault();
-    draggingBall.current = { id: ball.id, offsetX: e.clientX - ball.x, offsetY: e.clientY - ball.y };
-    (e.target as Element).setPointerCapture?.(e.pointerId);
+  /* ---------- 雪球拖动 / 叠合（命中绿色卡片顶边的交互区） ---------- */
+  const respawnBalls = () => {
+    const card = document.querySelector<HTMLElement>(".home-family-card");
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ground = rect.top + 1;
+    const mid = (rect.left + rect.right) / 2;
+    ballsRef.current = [
+      { id: ballSeqRef.current++, x: mid - 60, y: ground - 22, r: 22, vx: 34 },
+      { id: ballSeqRef.current++, x: mid + 40, y: ground - 16, r: 16, vx: -30 },
+    ];
   };
 
-  useEffect(() => {
-    const move = (e: PointerEvent) => {
-      const d = draggingBall.current;
-      if (!d) return;
-      const nx = e.clientX - d.offsetX;
-      const ny = e.clientY - d.offsetY;
-      setBalls((prev) => prev.map((b) => (b.id === d.id ? { ...b, x: nx, y: ny } : b)));
-    };
-    const up = () => {
-      const d = draggingBall.current;
-      draggingBall.current = null;
-      if (!d) return;
-      // 判定叠合
-      setBalls((prev) => {
-        if (prev.length < 2) return prev;
-        const dragged = prev.find((b) => b.id === d.id);
-        const other = prev.find((b) => b.id !== d.id);
-        if (!dragged || !other) return prev;
-        const dist = Math.hypot(dragged.x - other.x, dragged.y - other.y);
-        if (dist <= (dragged.r + other.r) * 0.7) {
-          // 合成 → 打开创建弹窗
-          setTimeout(() => openCreate(), 0);
-          // 重置两个球
-          return [
-            { id: "b1", x: window.innerWidth / 2 - 70, y: 26, r: 26 },
-            { id: "b2", x: window.innerWidth / 2 + 10, y: 30, r: 18 },
-          ];
-        }
-        return prev;
-      });
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    return () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-    };
-  }, [openCreate]);
+  const handleZoneDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dialogOpen) return;
+    const rect = cardRectRef.current;
+    if (!rect) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const hitBall = ballsRef.current.find((b) => Math.hypot(b.x - e.clientX, b.y - e.clientY) <= b.r + 16);
+    if (hitBall) {
+      hitBall.vx = 0;
+      dragBallRef.current = { id: hitBall.id, lastX: e.clientX, lastT: performance.now(), vx: 0, grow: false };
+      return;
+    }
+    // 点击空白处：直接打开创建（兜底）
+    openCreate();
+  };
+
+  const handleZoneMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragBallRef.current;
+    if (!drag) return;
+    const ball = ballsRef.current.find((b) => b.id === drag.id);
+    const rect = cardRectRef.current;
+    if (!ball || !rect) return;
+    const dx = e.clientX - drag.lastX;
+    const now = performance.now();
+    const dt = Math.max(8, now - drag.lastT);
+    drag.lastX = e.clientX;
+    drag.lastT = now;
+    drag.vx = (dx / dt) * 1000;
+    ball.x = clamp(ball.x + dx, rect.left + ball.r, Math.max(rect.left + ball.r, rect.right - ball.r));
+    ball.y = rect.top + 1 - ball.r;
+  };
+
+  const handleZoneUp = () => {
+    const drag = dragBallRef.current;
+    dragBallRef.current = null;
+    if (!drag) return;
+    const ball = ballsRef.current.find((b) => b.id === drag.id);
+    if (!ball) return;
+    ball.vx = drag.vx; // 松手保留速度，继续自己滚
+    if (ballsRef.current.length === 2) {
+      const other = ballsRef.current.find((b) => b.id !== ball.id);
+      if (other && Math.hypot(ball.x - other.x, ball.y - other.y) <= (ball.r + other.r) * 0.7) {
+        ballsRef.current = [];
+        openCreate();
+        // 创建完成后重新生成两个球，方便继续堆
+        setTimeout(respawnBalls, 400);
+      }
+    }
+  };
 
   /* ---------- 渲染气泡板块输入 ---------- */
   const renderBubbleEditor = () => {
@@ -1373,15 +1483,15 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
   /* ---------- 表情缩略图渲染 ---------- */
   const expressionThumbs = (): React.ReactNode => {
     const items: Array<{ id: string; node: React.ReactNode; label: string }> = [
-      { id: "default", node: <FaceDefault />, label: "默认" },
-      { id: "faceA", node: <FaceA />, label: "表情A" },
-      { id: "faceB", node: <FaceB />, label: "表情B" },
+      { id: "default", node: <svg viewBox="20 18 60 40" width="40" height="28"><FaceDefault /></svg>, label: "默认" },
+      { id: "faceA", node: <img src="/snowman/face-a.png" alt="表情A" style={{ width: 36, height: 36, objectFit: "contain" }} />, label: "表情A" },
+      { id: "faceB", node: <img src="/snowman/face-b.png" alt="表情B" style={{ width: 36, height: 36, objectFit: "contain" }} />, label: "表情B" },
     ];
     return (
       <>
         {items.map((it) => (
           <Thumb key={it.id} selected={draft.expression === it.id} onClick={() => setDraft((d) => ({ ...d, expression: it.id }))} label={it.label}>
-            <svg viewBox="20 18 60 40" width="40" height="28">{it.node}</svg>
+            {it.node}
           </Thumb>
         ))}
         {assets.expressions.map((a) => (
@@ -1623,48 +1733,30 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
   ) : null;
 
   const creationLayer = creationEnabled ? (
-    <div style={{ position: "fixed", top: 0, left: 0, right: 0, height: 150, zIndex: 30, pointerEvents: "none" }}>
-      <canvas ref={canvasRef} style={{ display: "block", width: "100%", height: 150 }} />
-      {/* 雪球 */}
-      {balls.map((b) => (
-        <div
-          key={b.id}
-          onPointerDown={(e) => startBallDrag(e, b)}
-          style={{
-            position: "absolute",
-            left: b.x - b.r,
-            top: b.y - b.r,
-            width: b.r * 2,
-            height: b.r * 2,
-            borderRadius: "50%",
-            background: "radial-gradient(circle at 35% 30%, #ffffff 0%, #eef5fb 55%, #c5d4e0 100%)",
-            boxShadow: "0 3px 8px rgba(60,90,120,0.3), inset -2px -3px 6px rgba(120,150,170,0.3)",
-            touchAction: "none",
-            cursor: "grab",
-            pointerEvents: "auto",
-            zIndex: 31,
-          }}
-        />
-      ))}
-      {/* 命中区：点击积雪带任意位置也可创建（兜底） */}
+    <>
+      {/* 视觉层：全屏画布（飘雪 + 绿色卡片顶边积雪 + 自动滚动的雪球），在内容之下，不挡图标 */}
+      <canvas ref={canvasRef} style={{ position: "fixed", inset: 0, width: "100%", height: "100%", zIndex: 5, pointerEvents: "none" }} />
+      {/* 交互层：跟随绿色卡片顶边，用于拖动雪球 / 点击空白处创建 */}
       <div
-        className="snow-hit"
-        onClick={() => openCreate()}
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          top: 0,
-          height: 60,
-          pointerEvents: "auto",
-          cursor: "pointer",
-        }}
+        ref={hitRef}
+        onPointerDown={handleZoneDown}
+        onPointerMove={handleZoneMove}
+        onPointerUp={handleZoneUp}
+        onPointerCancel={handleZoneUp}
         title="点这里或拖动雪球叠合来堆雪人"
+        style={{
+          position: "fixed",
+          top: 0,
+          left: 0,
+          width: 1,
+          height: 120,
+          pointerEvents: "auto",
+          cursor: "ew-resize",
+          touchAction: "none",
+          zIndex: 30,
+        }}
       />
-      <div style={{ position: "absolute", top: 64, left: 0, right: 0, textAlign: "center", fontSize: 11, color: "rgba(61,92,69,0.55)", pointerEvents: "none", fontWeight: 500 }}>
-        拖动两个雪球叠在一起，堆个小雪人 ☃
-      </div>
-    </div>
+    </>
   ) : null;
 
   const snowmenLayer = active ? (
