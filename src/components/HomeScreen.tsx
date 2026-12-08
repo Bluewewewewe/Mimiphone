@@ -12,6 +12,10 @@ const appIconShellClass = 'mimi-app-icon-shell'
 const appLabelClass = 'mimi-app-label'
 const appBadgeClass = 'mimi-app-badge'
 
+// 点击姓名框循环切换的称呼，左右两边各一套、互不影响
+const DAD_NICKNAMES = ['田栩宁', '田雷', '雷子', '爸爸']
+const MOM_NICKNAMES = ['梓渝', '郑朋', '月月', '妈妈']
+
 interface HomeScreenProps {
   onOpenApp: (appId: string) => void
   // /phone 页面自己用 useState 管家庭状态，不走 zustand。
@@ -45,6 +49,8 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
   const { identity, chapter, intimacyDad, intimacyMom } = useStore()
   const [time, setTime] = useState(new Date())
   const [currentPage, setCurrentPage] = useState(0)
+  const [dadNicknameIdx, setDadNicknameIdx] = useState(0)
+  const [momNicknameIdx, setMomNicknameIdx] = useState(0)
 
   useEffect(() => {
     const t = setInterval(() => setTime(new Date()), 1000)
@@ -55,9 +61,9 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
   const tianleiStatus = getParentStatus('tianlei', chapter, intimacyDad, intimacyMom)
   const ziyuStatus = getParentStatus('ziyu', chapter, intimacyDad, intimacyMom)
 
-  // 外部数据优先，其次 store，最后兜底文案
-  const dadNameText = dadName ?? identity?.roleA_name ?? '田雷'
-  const momNameText = momName ?? identity?.roleB_name ?? '梓渝'
+  // 姓名使用可点击切换的称呼列表；状态文案仍用外部数据 / store
+  const dadNameText = DAD_NICKNAMES[dadNicknameIdx] ?? dadName ?? identity?.roleA_name ?? '田雷'
+  const momNameText = MOM_NICKNAMES[momNicknameIdx] ?? momName ?? identity?.roleB_name ?? '梓渝'
   const dadActivityText = dadActivity ?? tianleiStatus.activity
   const momActivityText = momActivity ?? ziyuStatus.activity
 
@@ -151,11 +157,28 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
 
                 {/* 文字区保持在卡片上方；下方才是小人图片区域，不会被图片遮挡 */}
                 <div className="mimi-family-statuses">
-                  <div className="mimi-family-status">
+                  <div
+                    className="mimi-family-status"
+                    role="button"
+                    tabIndex={0}
+                    onClick={(e) => {
+                      // 阻止冒泡：点击姓名只切称呼，不打开家庭 APP
+                      e.stopPropagation()
+                      setDadNicknameIdx((i) => (i + 1) % DAD_NICKNAMES.length)
+                    }}
+                  >
                     <p className="mimi-family-name">{dadNameText}</p>
                     <p className="mimi-family-activity">{dadActivityText}</p>
                   </div>
-                  <div className="mimi-family-status">
+                  <div
+                    className="mimi-family-status"
+                    role="button"
+                    tabIndex={0}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setMomNicknameIdx((i) => (i + 1) % MOM_NICKNAMES.length)
+                    }}
+                  >
                     <p className="mimi-family-name">{momNameText}</p>
                     <p className="mimi-family-activity">{momActivityText}</p>
                   </div>
@@ -385,7 +408,7 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
         /* 时钟：大量留白，居中 */
         .mimi-clock {
           flex: 0 0 auto;
-          padding: 40px 16px 20px;
+          padding: 24px 16px 16px;
           text-align: center;
         }
         .mimi-clock-time {
@@ -434,10 +457,9 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
         .mimi-page:first-child {
           justify-content: flex-end;
         }
-        /* 第一页白色框隐藏但保留原高度，避免删除后底部布局塌陷 */
+        /* 第一页白色框不需要，直接移除占位高度，保证底部换页圆点能露出 */
         .mimi-page:first-child .mimi-banner {
-          order: 1;
-          visibility: hidden;
+          display: none;
         }
         /* 第一页绿色卡片保持下移，APP 位置不变 */
         .mimi-page:first-child .mimi-family-card {
@@ -544,6 +566,12 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
           border-radius: 18px;
           background: rgba(255, 253, 247, 0.28);
           text-align: center;
+          cursor: pointer;
+          user-select: none;
+          transition: background 150ms ease;
+        }
+        .mimi-family-status:active {
+          background: rgba(255, 253, 247, 0.55);
         }
         .mimi-family-name {
           font-size: 12px;

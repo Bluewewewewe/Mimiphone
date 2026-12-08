@@ -29,6 +29,7 @@ export default function AppStoreApp({  isAdmin, installedAppIds, onOpenApp, onIn
     const [category, setCategory] = useState<string>("全部");
     const [hasAppManage, setHasAppManage] = useState(false);
     const [showAdminPanel, setShowAdminPanel] = useState(false);
+    const [view, setView] = useState<"home" | "list">("home");
 
     const installedApps = useMemo(() => new Set(installedAppIds), [installedAppIds]);
 
@@ -131,72 +132,480 @@ export default function AppStoreApp({  isAdmin, installedAppIds, onOpenApp, onIn
         return json.data;
     }
 
+    const hotApps = filteredApps.slice(0, 4);
+
+    function getRowAction(app: StoreAppItem): { label: string; onClick: () => void } {
+        if (app.status !== "published") {
+            return { label: "查看", onClick: () => setSelectedApp(app) };
+        }
+        if (isInstalled(app.app_id)) {
+            return { label: "打开", onClick: () => onOpenApp(app.route || app.app_id) };
+        }
+        return { label: "下载", onClick: () => installStoreApp(app) };
+    }
+
+    function handleCardKeyDown(event: React.KeyboardEvent<HTMLElement>, app: StoreAppItem) {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            setSelectedApp(app);
+        }
+    }
+
+    function renderAppGrid() {
+        return (
+            <div className="app-store-grid">
+                {filteredApps.map((app) => {
+                    const installed = isInstalled(app.app_id);
+                    const statusLabel = APP_STATUS_LABEL[app.status];
+                    const statusColor = APP_STATUS_COLOR[app.status];
+                    return (
+                        <article
+                            key={app.id}
+                            className="app-store-grid-card"
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`查看${app.name}详情`}
+                            onClick={() => setSelectedApp(app)}
+                            onKeyDown={(event) => handleCardKeyDown(event, app)}
+                        >
+                            <div className="app-store-grid-icon">
+                                <span>{app.icon}</span>
+                                {installed && <span className="app-store-installed-dot" title="已安装" />}
+                            </div>
+                            <div className="app-store-grid-name">{app.name}</div>
+                            <span
+                                className="app-store-status"
+                                style={{ background: `${statusColor}20`, color: statusColor }}
+                            >
+                                {statusLabel}
+                            </span>
+                            {hasAppManage && (
+                                <button
+                                    className="app-store-edit-button"
+                                    onClick={(event) => { event.stopPropagation(); setSelectedApp(app); }}
+                                >
+                                    编辑
+                                </button>
+                            )}
+                        </article>
+                    );
+                })}
+            </div>
+        );
+    }
+
     return (
-        <div style={{
-            position: "absolute",
-            inset: 0,
-            display: "flex",
-            flexDirection: "column",
-            background: "linear-gradient(180deg, #e8f5e9 0%, #c8e6c9 100%)",
-            color: "#2e5c33",
-            overflow: "hidden"
-        }}>
-            {/* Header */}
-            <div style={{
-                padding: "14px 16px 10px",
-                background: "rgba(255,255,255,0.5)",
-                backdropFilter: "blur(20px)",
-                borderBottom: "1px solid rgba(255,255,255,0.5)"
-            }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-                    <span style={{ fontSize: 18, fontWeight: 700 }}>应用商店</span>
-                    <div style={{ display: "flex", gap: 6 }}>
+        <div className="app-store">
+            <style>{`
+                .app-store {
+                    position: absolute;
+                    inset: 0;
+                    display: flex;
+                    flex-direction: column;
+                    min-width: 0;
+                    overflow: hidden;
+                    color: #2e5c33;
+                    background: linear-gradient(180deg, #e8f5e9 0%, #c8e6c9 100%);
+                }
+                .app-store *, .app-store *::before, .app-store *::after { box-sizing: border-box; }
+                .app-store button, .app-store input { font: inherit; }
+                .app-store button { -webkit-tap-highlight-color: transparent; }
+                .app-store-header {
+                    position: relative;
+                    z-index: 10;
+                    flex: 0 0 auto;
+                    padding: clamp(.75rem, 2vw, 1.25rem) clamp(.75rem, 3vw, 2.25rem);
+                    background: rgba(255,255,255,.58);
+                    backdrop-filter: blur(20px);
+                    border-bottom: 1px solid rgba(255,255,255,.5);
+                }
+                .app-store-header-top {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: .75rem;
+                    margin-bottom: clamp(.625rem, 1.5vw, .875rem);
+                }
+                .app-store-title-group, .app-store-header-actions {
+                    display: flex;
+                    align-items: center;
+                    gap: clamp(.375rem, 1vw, .625rem);
+                    min-width: 0;
+                }
+                .app-store-title-group h1 {
+                    margin: 0;
+                    font-size: clamp(1rem, 2.5vw, 1.25rem);
+                    line-height: 1.2;
+                    white-space: nowrap;
+                }
+                .app-store-title-accent {
+                    display: block;
+                    width: 1.75rem;
+                    height: .1875rem;
+                    margin-top: .3rem;
+                    border-radius: 999px;
+                    background: #2e7d32;
+                    opacity: .55;
+                }
+                .app-store-header-actions { flex-shrink: 0; }
+                .app-store-nav-button {
+                    display: grid;
+                    place-items: center;
+                    flex: 0 0 auto;
+                    width: clamp(1.875rem, 5vw, 2.25rem);
+                    aspect-ratio: 1;
+                    padding: 0;
+                    border: 1px solid rgba(255,255,255,.65);
+                    border-radius: 50%;
+                    background: rgba(255,255,255,.72);
+                    color: #2e5c33;
+                    font-size: clamp(1.125rem, 3vw, 1.5rem);
+                    line-height: 1;
+                    cursor: pointer;
+                }
+                .app-store-admin-button {
+                    padding: .4rem .75rem;
+                    border: 1px solid rgba(46,92,51,.2);
+                    border-radius: 999px;
+                    background: rgba(255,255,255,.7);
+                    color: #2e5c33;
+                    font-size: .75rem;
+                    font-weight: 600;
+                    white-space: nowrap;
+                    cursor: pointer;
+                }
+                .app-store-admin-button.is-active { background: #2e7d32; color: #fff; }
+                .app-store-search {
+                    display: block;
+                    width: 100%;
+                    min-width: 0;
+                }
+                .app-store-search input {
+                    display: block;
+                    width: 100%;
+                    min-width: 0;
+                    padding: clamp(.55rem, 1.2vw, .75rem) clamp(.75rem, 2vw, 1rem);
+                    border: 1px solid rgba(46,92,51,.15);
+                    border-radius: .75rem;
+                    outline: none;
+                    background: rgba(255,255,255,.82);
+                    color: #2e5c33;
+                    font-size: clamp(.8125rem, 1.5vw, .9375rem);
+                }
+                .app-store-search input:focus { border-color: rgba(46,125,50,.55); box-shadow: 0 0 0 3px rgba(46,125,50,.1); }
+                .app-store-scroll {
+                    flex: 1;
+                    min-height: 0;
+                    min-width: 0;
+                    overflow-x: hidden;
+                    overflow-y: auto;
+                    padding: clamp(.75rem, 2vw, 1.25rem) clamp(.75rem, 3vw, 2.25rem) clamp(1.25rem, 3vw, 2.25rem);
+                }
+                .app-store-content {
+                    display: flex;
+                    flex-direction: column;
+                    gap: clamp(.875rem, 2vw, 1.375rem);
+                    width: 100%;
+                    min-width: 0;
+                }
+                .app-store-categories {
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: clamp(.375rem, 1vw, .625rem);
+                    width: 100%;
+                    margin-bottom: clamp(.875rem, 2vw, 1.375rem);
+                }
+                .app-store-category {
+                    padding: .4rem .85rem;
+                    border: 1px solid transparent;
+                    border-radius: 999px;
+                    background: rgba(255,255,255,.62);
+                    color: #2e5c33;
+                    font-size: clamp(.75rem, 1.4vw, .875rem);
+                    white-space: nowrap;
+                    cursor: pointer;
+                }
+                .app-store-category.is-active { background: #2e7d32; color: #fff; }
+                .app-store-banner {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 1rem;
+                    width: 100%;
+                    min-height: clamp(7rem, 16vw, 11rem);
+                    padding: clamp(1.125rem, 3vw, 2rem);
+                    overflow: hidden;
+                    border: 1px solid rgba(255,255,255,.4);
+                    border-radius: clamp(1rem, 2vw, 1.5rem);
+                    background: linear-gradient(120deg, #81c784 0%, #43a047 100%);
+                    box-shadow: 0 .25rem .875rem rgba(46,125,50,.16);
+                    color: #fff;
+                }
+                .app-store-banner-copy { min-width: 0; }
+                .app-store-banner-eyebrow {
+                    display: inline-block;
+                    margin-bottom: .5rem;
+                    padding: .25rem .625rem;
+                    border-radius: 999px;
+                    background: rgba(255,255,255,.2);
+                    font-size: clamp(.6875rem, 1.3vw, .8125rem);
+                }
+                .app-store-banner h2 {
+                    margin: 0;
+                    font-size: clamp(1.125rem, 3vw, 1.75rem);
+                    line-height: 1.25;
+                }
+                .app-store-banner p {
+                    margin: .45rem 0 0;
+                    font-size: clamp(.75rem, 1.5vw, .9375rem);
+                    opacity: .9;
+                }
+                .app-store-banner-icon {
+                    flex-shrink: 0;
+                    font-size: clamp(2.25rem, 7vw, 4.5rem);
+                    line-height: 1;
+                    opacity: .9;
+                }
+                .app-store-section {
+                    width: 100%;
+                    min-width: 0;
+                    padding: clamp(.875rem, 2vw, 1.375rem);
+                    border: 1px solid rgba(255,255,255,.5);
+                    border-radius: clamp(1rem, 2vw, 1.375rem);
+                    background: rgba(255,255,255,.55);
+                    box-shadow: 0 .125rem .625rem rgba(46,92,51,.06);
+                    backdrop-filter: blur(20px);
+                }
+                .app-store-section-heading {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: .75rem;
+                    margin-bottom: clamp(.75rem, 1.5vw, 1rem);
+                }
+                .app-store-section-heading h2 {
+                    margin: 0;
+                    font-size: clamp(.9375rem, 2vw, 1.125rem);
+                    line-height: 1.3;
+                }
+                .app-store-section-count { color: #4a7c50; font-size: clamp(.6875rem, 1.3vw, .8125rem); white-space: nowrap; }
+                .app-store-next-button {
+                    display: grid;
+                    place-items: center;
+                    flex: 0 0 auto;
+                    width: clamp(1.875rem, 4vw, 2.25rem);
+                    aspect-ratio: 1;
+                    padding: 0;
+                    border: 0;
+                    border-radius: 50%;
+                    background: rgba(46,125,50,.1);
+                    color: #2e7d32;
+                    font-size: clamp(1.25rem, 3vw, 1.625rem);
+                    line-height: 1;
+                    cursor: pointer;
+                }
+                .app-store-hot-track {
+                    display: grid;
+                    grid-auto-flow: column;
+                    grid-auto-columns: minmax(78%, 1fr);
+                    gap: clamp(.625rem, 1.5vw, 1rem);
+                    max-width: 100%;
+                    padding-bottom: .25rem;
+                    overflow-x: auto;
+                    overflow-y: hidden;
+                    overscroll-behavior-inline: contain;
+                    scroll-snap-type: inline proximity;
+                    scrollbar-width: none;
+                }
+                .app-store-hot-track::-webkit-scrollbar { display: none; }
+                .app-store-hot-card {
+                    display: flex;
+                    align-items: center;
+                    gap: clamp(.5rem, 1.5vw, .875rem);
+                    min-width: 0;
+                    padding: clamp(.75rem, 1.8vw, 1.125rem);
+                    border: 1px solid rgba(255,255,255,.6);
+                    border-radius: 1rem;
+                    background: rgba(255,255,255,.68);
+                    cursor: pointer;
+                    scroll-snap-align: start;
+                }
+                .app-store-hot-icon {
+                    position: relative;
+                    display: grid;
+                    place-items: center;
+                    flex: 0 0 clamp(2.75rem, 8vw, 4rem);
+                    aspect-ratio: 1;
+                    border-radius: 1rem;
+                    background: rgba(232,245,233,.8);
+                    font-size: clamp(1.5rem, 5vw, 2.25rem);
+                    line-height: 1;
+                }
+                .app-store-hot-main { flex: 1; min-width: 0; }
+                .app-store-hot-title { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+                .app-store-hot-name {
+                    min-width: 0;
+                    overflow: hidden;
+                    color: #2e5c33;
+                    font-size: clamp(.8125rem, 1.5vw, .9375rem);
+                    font-weight: 600;
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
+                }
+                .app-store-hot-description {
+                    margin: .3rem 0 0;
+                    overflow: hidden;
+                    color: #4a7c50;
+                    font-size: clamp(.6875rem, 1.3vw, .8125rem);
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
+                }
+                .app-store-row-action {
+                    flex: 0 0 auto;
+                    padding: .4rem .75rem;
+                    border: 0;
+                    border-radius: 999px;
+                    background: #2e7d32;
+                    color: #fff;
+                    font-size: clamp(.6875rem, 1.3vw, .8125rem);
+                    font-weight: 600;
+                    cursor: pointer;
+                }
+                .app-store-grid {
+                    display: grid;
+                    grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(8.75rem, 18vw, 13rem)), 1fr));
+                    gap: clamp(.625rem, 1.5vw, 1.125rem);
+                    width: 100%;
+                }
+                .app-store-grid-card {
+                    display: flex;
+                    flex-direction: column;
+                    align-items: center;
+                    justify-content: center;
+                    gap: clamp(.4rem, 1vw, .625rem);
+                    min-width: 0;
+                    padding: clamp(.875rem, 2vw, 1.375rem) clamp(.5rem, 1.5vw, 1rem);
+                    border: 1px solid rgba(255,255,255,.5);
+                    border-radius: clamp(.875rem, 2vw, 1.125rem);
+                    background: rgba(255,255,255,.65);
+                    box-shadow: 0 .125rem .625rem rgba(46,92,51,.06);
+                    backdrop-filter: blur(20px);
+                    cursor: pointer;
+                }
+                .app-store-grid-icon {
+                    position: relative;
+                    font-size: clamp(2rem, 5vw, 3rem);
+                    line-height: 1.15;
+                }
+                .app-store-installed-dot {
+                    position: absolute;
+                    right: -.2rem;
+                    bottom: -.1rem;
+                    width: .875rem;
+                    aspect-ratio: 1;
+                    border: 2px solid #fff;
+                    border-radius: 50%;
+                    background: #22c55e;
+                }
+                .app-store-grid-name {
+                    max-width: 100%;
+                    overflow: hidden;
+                    font-size: clamp(.75rem, 1.5vw, .875rem);
+                    font-weight: 600;
+                    text-align: center;
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
+                }
+                .app-store-status {
+                    display: inline-block;
+                    flex-shrink: 0;
+                    max-width: 100%;
+                    padding: .15rem .5rem;
+                    overflow: hidden;
+                    border-radius: 999px;
+                    font-size: clamp(.625rem, 1.2vw, .75rem);
+                    line-height: 1.35;
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
+                }
+                .app-store-edit-button {
+                    padding: .2rem .5rem;
+                    border: 0;
+                    border-radius: .5rem;
+                    background: rgba(46,125,50,.15);
+                    color: #2e7d32;
+                    font-size: .6875rem;
+                    cursor: pointer;
+                }
+                .app-store-feedback { padding: 2.5rem 1rem; color: #4a7c50; text-align: center; }
+                .app-store-feedback.is-error { color: #ef4444; }
+                .app-store-hot-card:focus-visible, .app-store-grid-card:focus-visible,
+                .app-store button:focus-visible { outline: 2px solid #2e7d32; outline-offset: 2px; }
+                @media (min-width: 48rem) {
+                    .app-store-hot-track {
+                        grid-auto-flow: row;
+                        grid-auto-columns: initial;
+                        grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+                        padding-bottom: 0;
+                        overflow: visible;
+                    }
+                }
+                @media (hover: hover) {
+                    .app-store-hot-card:hover, .app-store-grid-card:hover { background: rgba(255,255,255,.85); border-color: rgba(46,125,50,.2); }
+                    .app-store-nav-button:hover, .app-store-next-button:hover { background: rgba(46,125,50,.16); }
+                }
+            `}</style>
+
+            {/* 吸顶导航：标题、搜索与桌面返回入口 */}
+            <header className="app-store-header">
+                <div className="app-store-header-top">
+                    <div className="app-store-title-group">
+                        <button
+                            className="app-store-nav-button"
+                            aria-label="返回上一级页面"
+                            title="返回上一级页面"
+                            onClick={() => {
+                                if (showAdminPanel) setShowAdminPanel(false);
+                                else if (view === "list") setView("home");
+                                else onClose();
+                            }}
+                        >
+                            ‹
+                        </button>
+                        <div>
+                            <h1>应用商店</h1>
+                            <span className="app-store-title-accent" />
+                        </div>
+                    </div>
+                    <div className="app-store-header-actions">
                         {hasAppManage && (
                             <button
+                                className={`app-store-admin-button${showAdminPanel ? " is-active" : ""}`}
                                 onClick={() => setShowAdminPanel(!showAdminPanel)}
-                                style={{
-                                    padding: "4px 10px",
-                                    borderRadius: 14,
-                                    border: "1px solid rgba(46,92,51,0.2)",
-                                    background: showAdminPanel ? "#2e7d32" : "rgba(255,255,255,0.7)",
-                                    color: showAdminPanel ? "#fff" : "#2e5c33",
-                                    fontSize: 11,
-                                    cursor: "pointer",
-                                    fontWeight: 600,
-                                }}
                             >
                                 {showAdminPanel ? "返回浏览" : "管理面板"}
                             </button>
                         )}
-                        <button onClick={onClose} style={{
-                            width: 28, height: 28, borderRadius: "50%", border: "none",
-                            background: "rgba(255,255,255,0.7)", color: "#2e5c33", fontSize: 16, cursor: "pointer"
-                        }}>×</button>
+                        <button
+                            className="app-store-nav-button"
+                            aria-label="返回桌面主页面"
+                            title="返回桌面主页面"
+                            onClick={onClose}
+                        >
+                            ×
+                        </button>
                     </div>
                 </div>
-                <input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="搜索应用"
-                    style={{
-                        width: "100%", padding: "8px 12px", borderRadius: 10,
-                        border: "1px solid rgba(46,92,51,0.15)", background: "rgba(255,255,255,0.8)",
-                        fontSize: 14, color: "#2e5c33", boxSizing: "border-box",
-                    }}
-                />
-            </div>
-
-            {/* Category tabs */}
-            <div style={{ display: "flex", gap: 8, padding: "10px 16px", overflowX: "auto" }}>
-                {categories.map((cat) => (
-                    <button key={cat} onClick={() => setCategory(cat)} style={{
-                        padding: "5px 12px", borderRadius: 16, border: "none",
-                        background: category === cat ? "#2e7d32" : "rgba(255,255,255,0.6)",
-                        color: category === cat ? "#fff" : "#2e5c33", fontSize: 12,
-                        whiteSpace: "nowrap", cursor: "pointer",
-                    }}>{cat}</button>
-                ))}
-            </div>
+                <label className="app-store-search">
+                    <input
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                        placeholder="搜索应用"
+                        aria-label="搜索应用"
+                    />
+                </label>
+            </header>
 
             {/* Main content */}
             {showAdminPanel && hasAppManage ? (
@@ -207,61 +616,118 @@ export default function AppStoreApp({  isAdmin, installedAppIds, onOpenApp, onIn
                     onEditApp={(_app) => { setSelectedApp(null); setShowAdminPanel(true); }}
                 />
             ) : (
-                <div style={{ flex: 1, overflowY: "auto", padding: "0 16px 20px" }}>
-                    {loading && <div style={{ textAlign: "center", padding: 40, color: "#4a7c50" }}>加载中...</div>}
-                    {error && <div style={{ textAlign: "center", padding: 20, color: "#ef4444" }}>{error}</div>}
-                    {!loading && !error && filteredApps.length === 0 && (
-                        <div style={{ textAlign: "center", padding: 40, color: "#4a7c50" }}>暂无应用</div>
-                    )}
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 8 }}>
-                        {filteredApps.map((app) => {
-                            const installed = isInstalled(app.app_id);
-                            const statusLabel = APP_STATUS_LABEL[app.status];
-                            const statusColor = APP_STATUS_COLOR[app.status];
-                            return (
-                                <div
-                                    key={app.id}
-                                    onClick={() => setSelectedApp(app)}
-                                    style={{
-                                        background: "rgba(255,255,255,0.65)", backdropFilter: "blur(20px)",
-                                        borderRadius: 18, padding: 14, display: "flex", flexDirection: "column",
-                                        alignItems: "center", gap: 8, cursor: "pointer",
-                                        border: "1px solid rgba(255,255,255,0.5)",
-                                        boxShadow: "0 2px 10px rgba(46,92,51,0.06)"
-                                    }}
-                                >
-                                    <div style={{ position: "relative" }}>
-                                        <div style={{ fontSize: 42 }}>{app.icon}</div>
-                                        {installed && (
-                                            <div style={{
-                                                position: "absolute", bottom: -2, right: -2,
-                                                width: 14, height: 14, borderRadius: "50%",
-                                                background: "#22c55e", border: "2px solid #fff"
-                                            }} />
-                                        )}
-                                    </div>
-                                    <div style={{ fontSize: 13, fontWeight: 600, textAlign: "center" }}>{app.name}</div>
-                                    <div style={{
-                                        fontSize: 10, padding: "2px 8px", borderRadius: 10,
-                                        background: `${statusColor}20`, color: statusColor
-                                    }}>{statusLabel}</div>
-                                    {hasAppManage && (
-                                        <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
-                                            <button
-                                                onClick={(e) => { e.stopPropagation(); setSelectedApp(app); }}
-                                                style={{
-                                                    padding: "2px 8px", borderRadius: 8, border: "none",
-                                                    background: "rgba(46,125,50,0.15)", color: "#2e7d32",
-                                                    fontSize: 10, cursor: "pointer",
-                                                }}
-                                            >编辑</button>
-                                        </div>
-                                    )}
+                <main className="app-store-scroll">
+                    <nav className="app-store-categories" aria-label="应用分类">
+                        {categories.map((cat) => (
+                            <button
+                                key={cat}
+                                className={`app-store-category${category === cat ? " is-active" : ""}`}
+                                aria-pressed={category === cat}
+                                onClick={() => setCategory(cat)}
+                            >
+                                {cat}
+                            </button>
+                        ))}
+                    </nav>
+
+                    <div className="app-store-content">
+                        {view === "home" && (
+                            <section className="app-store-banner" aria-label="应用精选">
+                                <div className="app-store-banner-copy">
+                                    <span className="app-store-banner-eyebrow">应用精选</span>
+                                    <h2>发现好应用</h2>
+                                    <p>精选推荐，一键安装到桌面</p>
                                 </div>
-                            );
-                        })}
+                                <span className="app-store-banner-icon" aria-hidden="true">🛒</span>
+                            </section>
+                        )}
+
+                        {loading && <div className="app-store-feedback">加载中...</div>}
+                        {error && <div className="app-store-feedback is-error">{error}</div>}
+                        {!loading && !error && filteredApps.length === 0 && (
+                            <div className="app-store-feedback">暂无应用</div>
+                        )}
+
+                        {!loading && !error && filteredApps.length > 0 && view === "home" && (
+                            <>
+                                <section className="app-store-section" aria-labelledby="app-store-hot-title">
+                                    <div className="app-store-section-heading">
+                                        <h2 id="app-store-hot-title">热门推荐</h2>
+                                        <button
+                                            className="app-store-next-button"
+                                            aria-label="查看全部热门推荐"
+                                            title="查看全部热门推荐"
+                                            onClick={() => setView("list")}
+                                        >
+                                            ›
+                                        </button>
+                                    </div>
+                                    <div className="app-store-hot-track">
+                                        {hotApps.map((app) => {
+                                            const action = getRowAction(app);
+                                            const statusLabel = APP_STATUS_LABEL[app.status];
+                                            const statusColor = APP_STATUS_COLOR[app.status];
+                                            return (
+                                                <article
+                                                    key={app.id}
+                                                    className="app-store-hot-card"
+                                                    role="button"
+                                                    tabIndex={0}
+                                                    aria-label={`查看${app.name}详情`}
+                                                    onClick={() => setSelectedApp(app)}
+                                                    onKeyDown={(event) => handleCardKeyDown(event, app)}
+                                                >
+                                                    <div className="app-store-hot-icon">
+                                                        <span>{app.icon}</span>
+                                                        {isInstalled(app.app_id) && <span className="app-store-installed-dot" title="已安装" />}
+                                                    </div>
+                                                    <div className="app-store-hot-main">
+                                                        <div className="app-store-hot-title">
+                                                            <span className="app-store-hot-name">{app.name}</span>
+                                                            <span
+                                                                className="app-store-status"
+                                                                style={{ background: `${statusColor}20`, color: statusColor }}
+                                                            >
+                                                                {statusLabel}
+                                                            </span>
+                                                        </div>
+                                                        <p className="app-store-hot-description" title={app.description}>
+                                                            {app.description || app.category}
+                                                        </p>
+                                                    </div>
+                                                    <button
+                                                        className="app-store-row-action"
+                                                        onClick={(event) => { event.stopPropagation(); action.onClick(); }}
+                                                    >
+                                                        {action.label}
+                                                    </button>
+                                                </article>
+                                            );
+                                        })}
+                                    </div>
+                                </section>
+
+                                <section className="app-store-section" aria-labelledby="app-store-all-title">
+                                    <div className="app-store-section-heading">
+                                        <h2 id="app-store-all-title">全部应用</h2>
+                                        <span className="app-store-section-count">{filteredApps.length} 款应用</span>
+                                    </div>
+                                    {renderAppGrid()}
+                                </section>
+                            </>
+                        )}
+
+                        {!loading && !error && filteredApps.length > 0 && view === "list" && (
+                            <section className="app-store-section" aria-labelledby="app-store-hot-list-title">
+                                <div className="app-store-section-heading">
+                                    <h2 id="app-store-hot-list-title">热门推荐</h2>
+                                    <span className="app-store-section-count">{filteredApps.length} 款应用</span>
+                                </div>
+                                {renderAppGrid()}
+                            </section>
+                        )}
                     </div>
-                </div>
+                </main>
             )}
 
             {/* App detail modal */}
