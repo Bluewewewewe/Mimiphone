@@ -134,7 +134,6 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
 
         {/* 横向滑动分页容器 */}
         <div id="page-scroll-wrap" className="mimi-grid-section" onScroll={handleScroll}>
-          <div className="mimi-pages-container">
             {/* 第1页：白色大图仅保留原占位并隐藏，绿色双人卡片下移，APP 固定网格不变 */}
             <div className="mimi-page">
               <SnowmanEffect active={isActive} canCreate={isActive && currentPage === 0} />
@@ -361,7 +360,6 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
                 })}
               </div>
             </div>
-          </div>
         </div>
 
         {/* 分页指示器，动态渲染圆点，同步当前页 */}
@@ -426,16 +424,14 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
           flex: 1 1 auto; /* 填满时钟与底部圆点之间的空间，使每页都占满内容区高度 */
           min-height: 0;
           width: 100%;
+          display: flex; /* 自身作为横排容器：每页自动撑满可视高度 */
+          align-items: stretch;
           overflow-x: auto;
           scroll-snap-type: x mandatory;
           scrollbar-width: none;
         }
         .mimi-grid-section::-webkit-scrollbar {
           display: none;
-        }
-        .mimi-pages-container {
-          display: flex;
-          align-items: stretch;
         }
         .mimi-page {
           flex: 0 0 100%;
