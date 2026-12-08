@@ -80,20 +80,15 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
       { id: 'app-store', imgSrc: getAppIconSrc('app-store'), emoji: '🛒', label: '应用商店', status: 'published' },
       { id: 'settings', imgSrc: getAppIconSrc('settings'), emoji: '⚙️', label: '设置', status: 'published' },
       { id: 'lpmi', imgSrc: getAppIconSrc('lpmi'), emoji: '🌽', label: 'LPMI测试', status: 'published' },
-    ],
-    // 第2页：原第2页（5 个）+ 原第3页（6 个）= 合并后 11 个
-    [
-      { id: 'mixin', imgSrc: getAppIconSrc('mixin'), emoji: '💬', label: '米信', status: 'dev' },
-      { id: 'weibo', imgSrc: getAppIconSrc('weibo'), emoji: '📱', label: '微博', status: 'hidden' },
-      { id: 'home', imgSrc: getAppIconSrc('home'), emoji: '🏠', label: '家里', status: 'dev' },
-      { id: 'dressup', imgSrc: getAppIconSrc('dressup'), emoji: '👗', label: '换装', status: 'dev' },
-      { id: 'pet', imgSrc: getAppIconSrc('pet'), emoji: '🐾', label: '宠物', status: 'beta' },
       { id: 'profile', imgSrc: getAppIconSrc('profile'), emoji: '👤', label: '我的', status: 'published' },
+    ],
+    // 第2页：白框下方两行；第1行 宠物/米米相册/通话/浏览器，第2行 啪多多（在宠物下方），其余空位
+    [
+      { id: 'pet', imgSrc: getAppIconSrc('pet'), emoji: '🐾', label: '宠物', status: 'beta' },
+      { id: 'gallery', imgSrc: getAppIconSrc('gallery'), emoji: '🖼️', label: '米米相册', status: 'published' },
       { id: 'call', imgSrc: getAppIconSrc('call'), emoji: '📞', label: '通话', status: 'beta' },
       { id: 'browser', imgSrc: getAppIconSrc('browser'), emoji: '🌐', label: '浏览器', status: 'published' },
-      { id: 'music', imgSrc: getAppIconSrc('music'), emoji: '🎵', label: '音乐', status: 'hidden' },
       { id: 'shopping', imgSrc: getAppIconSrc('shopping'), emoji: '🛍️', label: '啪多多', status: 'published' },
-      { id: 'gallery', imgSrc: getAppIconSrc('gallery'), emoji: '🖼️', label: '米米相册', status: 'published' },
     ],
     // 第3页：保留为空页（固定 6 格占位），后续可自由调整
     []
@@ -115,10 +110,10 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
     wrap.scrollTo({ left: idx * wrap.clientWidth, behavior: 'smooth' })
   }
 
-  // 固定网格：第 1 页 7 格，第 2 页 11 格（原 5+6 合并），第 3 页 6 格（留空）。
+  // 固定网格：第 1 页 8 格（含「我的」），第 2 页 8 格（两行四列），第 3 页 6 格（留空）。
   // 格子大小固定、不随 APP 状态收缩。
   // 状态规则与 main 一致：published / beta 才显示；dev / hidden 或未安装只保留空位。
-  const PAGE_SLOT_COUNTS = [7, 11, 6]
+  const PAGE_SLOT_COUNTS = [8, 8, 6]
   const isAppVisible = (app: AppItem) =>
     (app.status === 'published' || app.status === 'beta') &&
     app.isInstalled !== false &&
@@ -428,9 +423,9 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
 
         /* ===== 横向分页滑动 ===== */
         .mimi-grid-section {
-          flex: 0 0 auto;
+          flex: 1 1 auto; /* 填满时钟与底部圆点之间的空间，使每页都占满内容区高度 */
+          min-height: 0;
           width: 100%;
-          margin-top: auto; /* 内容整体靠近底部，留出上方呼吸空间 */
           overflow-x: auto;
           scroll-snap-type: x mandatory;
           scrollbar-width: none;
