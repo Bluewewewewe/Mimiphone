@@ -395,7 +395,8 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
           display: flex;
           flex-direction: column;
           min-height: 100%;
-          padding-bottom: 20px;
+          /* 安卓/iOS 浏览器底部导航条、手势条会挡住最后一行 App 名称，补一段安全区内边距 */
+          padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
         }
 
         /* 时钟：大量留白，居中 */
@@ -500,6 +501,9 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
         .mimi-family-card {
           display: flex;
           flex-direction: column;
+          /* button 在不同浏览器里默认 align-items 不是 stretch（手机端会被居中收缩），
+             显式拉伸，保证标题行/两个状态框与下方大框左右对齐 */
+          align-items: stretch;
           width: 100%;
           max-width: 480px;
           margin: 0 auto;
@@ -546,6 +550,7 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 8px;
+          width: 100%; /* 两个状态框等宽平分一行，与下方大框左右对齐 */
           flex: 1;
         }
         .mimi-family-status {
