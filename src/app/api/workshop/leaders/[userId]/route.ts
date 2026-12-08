@@ -79,6 +79,7 @@ export async function POST(request: NextRequest, ctx: Ctx) {
 type Ctx2 = { params: Promise<{ userId: string }> };
 
 const DAY = 86400000;
+const EXPIRING_DAYS = 7;
 
 export async function GET(request: NextRequest, ctx: Ctx2) {
     try {
@@ -133,10 +134,20 @@ export async function GET(request: NextRequest, ctx: Ctx2) {
         const base = wsMapLeader(leader);
         const expiresAt = base.expiresAt;
         const now = Date.now();
+        const daysLeft = expiresAt === null ? null : Math.ceil((expiresAt - now) / DAY);
+        const expired = expiresAt !== null && expiresAt < now;
+
+        // 状态必须一起给：前端抽屉直接读 STATE_META[state]，少这个字段整页会白屏
+        let state: "active" | "expiring" | "expired" | "disabled";
+        if (!base.active) state = "disabled";
+        else if (expired) state = "expired";
+        else if (daysLeft !== null && daysLeft <= EXPIRING_DAYS) state = "expiring";
+        else state = "active";
 
         return wsOk({
             leader: {
                 ...base,
+                state,
                 username: user?.username || base.user,
                 weiboName: user?.weibo_name || "",
                 weiboLink: user?.weibo_link || "",
@@ -144,7 +155,7 @@ export async function GET(request: NextRequest, ctx: Ctx2) {
                 maxGroups: typeof leader.max_groups === "number" ? leader.max_groups : 2,
                 note: leader.note || "",
                 createdAt: leader.created_at ? new Date(leader.created_at).getTime() : null,
-                daysLeft: expiresAt === null ? null : Math.ceil((expiresAt - now) / DAY),
+                daysLeft,
             },
             groups: groupList,
             products: productList,

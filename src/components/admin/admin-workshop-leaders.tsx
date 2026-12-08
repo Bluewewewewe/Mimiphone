@@ -121,6 +121,8 @@ export default function AdminWorkshopLeaders({ token }: AdminWorkshopLeadersProp
     const [stateFilter, setStateFilter] = useState<"all" | LeaderState>("all");
     const [search, setSearch] = useState("");
     const [busy, setBusy] = useState("");
+    // iOS 上 alert 有时候一闪就没了，操作结果改成页面内的提示条更稳
+    const [toast, setToast] = useState<{ msg: string; type: "ok" | "err" } | null>(null);
 
     // 详情抽屉
     const [detail, setDetail] = useState<{
@@ -263,15 +265,24 @@ export default function AdminWorkshopLeaders({ token }: AdminWorkshopLeadersProp
         }
     };
 
+    const flash = useCallback((msg: string, type: "ok" | "err" = "ok") => {
+        setToast({ msg, type });
+        window.setTimeout(() => setToast(null), 3200);
+    }, []);
+
     const doRenew = async () => {
         if (!renewTarget) return;
+        const who = renewTarget.username || renewTarget.user;
         setBusy("renew");
         try {
             const json = await patchLeader(renewTarget.uid, { action: "renew", days: renewDays });
             if (json.success) {
                 setRenewTarget(null);
                 await load();
-            } else alert(json.error || "续期失败");
+                flash(`「${who}」已续期 ${renewDays} 天`);
+            } else flash(json.error || "续期失败", "err");
+        } catch {
+            flash("网络错误，续期没成功", "err");
         } finally {
             setBusy("");
         }
@@ -279,30 +290,41 @@ export default function AdminWorkshopLeaders({ token }: AdminWorkshopLeadersProp
 
     const doRevoke = async () => {
         if (!revokeTarget) return;
-        if (!revokeReason.trim()) {
-            alert("请填写取消原因");
+        const reason = revokeReason.trim();
+        if (!reason) {
+            flash("先填一下取消原因，这个不能空着", "err");
             return;
         }
+        const who = revokeTarget.username || revokeTarget.user;
         setBusy("revoke");
         try {
-            const json = await patchLeader(revokeTarget.uid, { action: "revoke", reason: revokeReason });
+            const json = await patchLeader(revokeTarget.uid, { action: "revoke", reason });
             if (json.success) {
                 const closed = json.data?.closedGroups || 0;
                 setRevokeTarget(null);
                 setRevokeReason("");
                 await load();
-                if (closed > 0) alert(`已停用，同时结束了 ${closed} 个进行中的团`);
-            } else alert(json.error || "操作失败");
+                flash(closed > 0 ? `「${who}」已停用，同时结束了 ${closed} 个进行中的团` : `「${who}」已停用`);
+            } else flash(json.error || "停用失败", "err");
+        } catch {
+            flash("网络错误，停用没成功", "err");
         } finally {
             setBusy("");
         }
     };
 
     const doRestore = async (l: Leader) => {
-        if (!confirm(`恢复「${l.username || l.user}」的团长资格？`)) return;
-        const json = await patchLeader(l.uid, { action: "restore" });
-        if (json.success) await load();
-        else alert(json.error || "操作失败");
+        const who = l.username || l.user;
+        if (!confirm(`恢复「${who}」的团长资格？`)) return;
+        try {
+            const json = await patchLeader(l.uid, { action: "restore" });
+            if (json.success) {
+                await load();
+                flash(`「${who}」已恢复`);
+            } else flash(json.error || "操作失败", "err");
+        } catch {
+            flash("网络错误，没恢复成功", "err");
+        }
     };
 
     const statCards: { key: "pending" | "active" | "expiring" | "expired"; label: string; value: number; cls: string }[] = [
@@ -314,6 +336,21 @@ export default function AdminWorkshopLeaders({ token }: AdminWorkshopLeadersProp
 
     return (
         <div className="space-y-4">
+            {/* 操作结果提示：iOS 上 alert 容易被系统拦掉，改页面内提示条 */}
+            {toast && (
+                <div className="pointer-events-none fixed left-1/2 top-3 z-[70] w-[calc(100%-2rem)] max-w-md -translate-x-1/2">
+                    <div
+                        className={`rounded-xl border px-4 py-3 text-sm shadow-lg ${
+                            toast.type === "ok"
+                                ? "border-emerald-500/40 bg-emerald-900/90 text-emerald-100"
+                                : "border-rose-500/40 bg-rose-900/90 text-rose-100"
+                        }`}
+                    >
+                        {toast.msg}
+                    </div>
+                </div>
+            )}
+
             {/* 统计条 */}
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                 {statCards.map((c) => (
@@ -446,7 +483,102 @@ export default function AdminWorkshopLeaders({ token }: AdminWorkshopLeadersProp
                         </select>
                     </div>
 
-                    <div className="overflow-x-auto rounded-xl border border-cyan-500/20">
+                    {/* 手机屏幕塞不下七列表格，改成卡片；桌面端还是表格 */}
+                    <div className="space-y-2 md:hidden">
+                        {loading && (
+                            <div className="rounded-xl border border-cyan-500/20 bg-slate-900/40 p-6 text-center text-sm text-slate-400">
+                                加载中…
+                            </div>
+                        )}
+                        {!loading && filtered.length === 0 && (
+                            <div className="rounded-xl border border-cyan-500/20 bg-slate-900/40 p-6 text-center text-sm text-slate-400">
+                                没有符合条件的团长
+                            </div>
+                        )}
+                        {filtered.map((l) => (
+                            <div
+                                key={l.uid}
+                                onClick={() => openDetail(l.uid)}
+                                className="rounded-xl border border-cyan-500/20 bg-slate-900/40 p-3"
+                            >
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0 flex-1">
+                                        <div className="truncate text-sm font-semibold text-white">
+                                            {l.username || l.user}
+                                        </div>
+                                        <div className="mt-0.5 truncate text-xs text-slate-400">
+                                            {l.weiboName || "未填微博名"}
+                                        </div>
+                                    </div>
+                                    <span
+                                        className={`shrink-0 rounded border px-2 py-0.5 text-xs ${STATE_META[l.state].cls}`}
+                                    >
+                                        {STATE_META[l.state].label}
+                                    </span>
+                                </div>
+                                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
+                                    <span>{fmtDate(l.expiresAt)}</span>
+                                    {l.daysLeft !== null && (
+                                        <span
+                                            className={
+                                                l.daysLeft < 0
+                                                    ? "text-rose-400"
+                                                    : l.daysLeft <= 7
+                                                    ? "text-amber-400"
+                                                    : "text-slate-500"
+                                            }
+                                        >
+                                            {l.daysLeft < 0 ? `已过期 ${-l.daysLeft} 天` : `剩 ${l.daysLeft} 天`}
+                                        </span>
+                                    )}
+                                    <span>
+                                        团 {l.groupCount}/{l.maxGroups}
+                                    </span>
+                                    <span>制品 {l.productCount}</span>
+                                </div>
+                                {l.note && (
+                                    <div className="mt-1 truncate text-xs text-slate-500">备注：{l.note}</div>
+                                )}
+                                <div className="mt-2 flex gap-2" onClick={(e) => e.stopPropagation()}>
+                                    <button
+                                        onClick={() => {
+                                            setRenewTarget(l);
+                                            setRenewDays(30);
+                                        }}
+                                        className="flex-1 rounded-lg border border-cyan-500/30 py-2 text-xs text-cyan-300 active:bg-cyan-500/10"
+                                    >
+                                        续期
+                                    </button>
+                                    <button
+                                        onClick={() => openDetail(l.uid)}
+                                        className="flex-1 rounded-lg border border-slate-500/30 py-2 text-xs text-slate-300 active:bg-slate-700/40"
+                                    >
+                                        详情
+                                    </button>
+                                    {l.state === "disabled" ? (
+                                        <button
+                                            onClick={() => doRestore(l)}
+                                            className="flex-1 rounded-lg border border-emerald-500/30 py-2 text-xs text-emerald-300 active:bg-emerald-500/10"
+                                        >
+                                            恢复
+                                        </button>
+                                    ) : (
+                                        <button
+                                            onClick={() => {
+                                                setRevokeTarget(l);
+                                                setRevokeReason("");
+                                            }}
+                                            className="flex-1 rounded-lg border border-rose-500/30 py-2 text-xs text-rose-300 active:bg-rose-500/10"
+                                        >
+                                            停用
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="hidden overflow-x-auto rounded-xl border border-cyan-500/20 md:block">
                         <table className="w-full text-left text-sm">
                             <thead className="bg-slate-800/80 text-cyan-200">
                                 <tr>
@@ -728,14 +860,20 @@ export default function AdminWorkshopLeaders({ token }: AdminWorkshopLeadersProp
                                 className="mt-2 w-full rounded-lg border border-cyan-500/30 bg-slate-800/80 p-2.5 text-sm text-white outline-none focus:border-cyan-400"
                             />
                         </div>
-                        <div className="mt-4 flex justify-end gap-2">
-                            <button onClick={() => setRevokeTarget(null)} className="rounded-lg px-4 py-2 text-sm text-slate-300 hover:bg-slate-800">
+                        {!revokeReason.trim() && (
+                            <p className="mt-2 text-xs text-slate-500">填了原因才能点「确认停用」，原因会记进操作日志</p>
+                        )}
+                        <div className="mt-4 flex gap-2">
+                            <button
+                                onClick={() => setRevokeTarget(null)}
+                                className="h-11 flex-1 rounded-lg border border-slate-600 text-sm text-slate-300 active:bg-slate-800"
+                            >
                                 取消
                             </button>
                             <button
                                 onClick={doRevoke}
-                                disabled={busy === "revoke"}
-                                className="rounded-lg bg-rose-500 px-4 py-2 text-sm font-medium text-white hover:bg-rose-600 disabled:opacity-50"
+                                disabled={busy === "revoke" || !revokeReason.trim()}
+                                className="h-11 flex-[2] rounded-lg bg-rose-500 text-sm font-medium text-white active:bg-rose-600 disabled:opacity-40"
                             >
                                 {busy === "revoke" ? "处理中…" : "确认停用"}
                             </button>
@@ -758,8 +896,12 @@ export default function AdminWorkshopLeaders({ token }: AdminWorkshopLeadersProp
                                     <div>
                                         <h3 className="text-xl font-bold text-white">{detail.leader.username || detail.leader.user}</h3>
                                         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                                            <span className={`rounded border px-2 py-0.5 ${STATE_META[detail.leader.state].cls}`}>
-                                                {STATE_META[detail.leader.state].label}
+                                            <span
+                                                className={`rounded border px-2 py-0.5 ${
+                                                    (STATE_META[detail.leader.state] || STATE_META.active).cls
+                                                }`}
+                                            >
+                                                {(STATE_META[detail.leader.state] || STATE_META.active).label}
                                             </span>
                                             <span>注册于 {fmtDate(detail.leader.registeredAt ?? null)}</span>
                                         </div>
@@ -777,12 +919,12 @@ export default function AdminWorkshopLeaders({ token }: AdminWorkshopLeadersProp
                                     <div className="rounded-lg border border-cyan-500/20 bg-slate-800/40 p-3">
                                         <div className="text-xs text-slate-400">团 / 名额</div>
                                         <div className="mt-1 text-white">
-                                            {detail.groups.length} / {detail.leader.maxGroups}
+                                            {(detail.groups || []).length} / {detail.leader.maxGroups}
                                         </div>
                                     </div>
                                     <div className="rounded-lg border border-cyan-500/20 bg-slate-800/40 p-3">
                                         <div className="text-xs text-slate-400">制品总数</div>
-                                        <div className="mt-1 text-white">{detail.products.length}</div>
+                                        <div className="mt-1 text-white">{(detail.products || []).length}</div>
                                     </div>
                                     <div className="rounded-lg border border-cyan-500/20 bg-slate-800/40 p-3">
                                         <div className="text-xs text-slate-400">微博</div>

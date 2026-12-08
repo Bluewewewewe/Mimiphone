@@ -96,8 +96,9 @@ function wsDefaultData() {
 <p><strong>重要法律提示：</strong>拼团交易存在资金安全、商品质量、履约保障等多重风险，请谨慎甄别、理性参与、保障自身合法权益。</p>
 </div>
 </div>`,
-        applyDocUrl: "#placeholder-word-doc",
-        applyEmail: "leader-apply@placeholder.com",
+        // 这两个原来是占位符，前端一直显示「待设置」；留空让 wsOpenLeaderApply 自己拼真地址
+        applyDocUrl: "",
+        applyEmail: "",
         categories: [
             { id: "cat_doll", name: "娃娃", subs: ["10cm娃", "15cm娃", "20cm娃"] },
             { id: "cat_acc", name: "饰品", subs: ["发饰", "挂件", "其他"] }
@@ -380,8 +381,9 @@ async function wsBootstrap() {
     // 免责声明等本地默认值保留
     const defaults = wsDefaultData();
     wsData.disclaimer = wsData.disclaimer || defaults.disclaimer;
-    wsData.applyDocUrl = defaults.applyDocUrl;
-    wsData.applyEmail = defaults.applyEmail;
+    // 后端给了就用后端的，没给才退回默认（默认是空，由前端拼真实地址）
+    wsData.applyDocUrl = wsData.applyDocUrl || defaults.applyDocUrl;
+    wsData.applyEmail = wsData.applyEmail || defaults.applyEmail;
 
     wsData.products = data.products || [];
     // 团：补全状态机字段，再按周期自动推进（只动内存，落库由后端负责）
@@ -1503,6 +1505,12 @@ function wsRenderLeaderApplyStatus() {
     box.innerHTML = `<div class="ws-apply-status">填写说明后提交 → 管理员审核 → 开通团长 → 管理员为您「创建团」→ 即可「我要上架」。</div>`;
 }
 
+/** 团长申请投递邮箱。拆成两段拼，免得被爬虫从 js 里直接扫出完整地址 */
+const WS_APPLY_MAILBOX = { user: "pipimiya", domain: "coze.email" };
+function wsApplyAddress() {
+    return WS_APPLY_MAILBOX.user + "@" + WS_APPLY_MAILBOX.domain;
+}
+
 function wsOpenLeaderApply() {
     wsSyncFromMain();
     if (!wsUser) return alert("请先登录");
@@ -1511,9 +1519,25 @@ function wsOpenLeaderApply() {
     const note = document.getElementById("wsApplyNote");
     const modal = document.getElementById("modalWsLeaderApply");
     if (!doc || !email || !note || !modal) return;
-    doc.href = wsData.applyDocUrl || "#";
-    doc.textContent = "📄 团长申请说明文档";
-    email.textContent = `联系邮箱：${wsData.applyEmail || "待设置"}`;
+
+    // 说明文档还没做，没配地址就先藏起来，别给个点开是空白的死链
+    if (wsData.applyDocUrl) {
+        doc.href = wsData.applyDocUrl;
+        doc.style.display = "block";
+    } else {
+        doc.style.display = "none";
+    }
+
+    // 作品集走邮件：主题带上站内用户名，不然收到信也对不上是谁
+    const addr = wsData.applyEmail || wsApplyAddress();
+    const subject = encodeURIComponent("团长申请 - " + (wsUser.name || ""));
+    const body = encodeURIComponent(
+        "站内用户名：" + (wsUser.name || "") + "\n想开的团：\n作品集：见附件（PDF / Word，10MB 以内）\n"
+    );
+    email.innerHTML =
+        '作品集请发到 <a href="mailto:' + addr + "?subject=" + subject + "&body=" + body +
+        '" style="color:#2e7d32;font-weight:700;word-break:break-all;">' + addr + "</a>" +
+        '<br><span style="color:#888;font-size:12px;">点邮箱会自动带上主题和用户名；附件用 PDF 或 Word，10MB 以内</span>';
     note.value = "";
     wsRenderLeaderApplyStatus();
     modal.style.display = "flex";

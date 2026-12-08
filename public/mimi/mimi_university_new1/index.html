@@ -7,12 +7,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>米米宇宙 - 智能教务管理系统</title>
-    <link rel="stylesheet" href="css/core.css?v=10">
-<link rel="stylesheet" href="css/auth.css?v=10">
-<link rel="stylesheet" href="css/schedule.css?v=10">
-<link rel="stylesheet" href="css/teacher.css?v=10">
-<link rel="stylesheet" href="css/extra.css?v=10">
-<link rel="stylesheet" href="css/workshop.css?v=17">
+    <link rel="stylesheet" href="css/core.css?v=a8dec925">
+<link rel="stylesheet" href="css/auth.css?v=642d38a9">
+<link rel="stylesheet" href="css/schedule.css?v=9573352a">
+<link rel="stylesheet" href="css/teacher.css?v=f729e974">
+<link rel="stylesheet" href="css/extra.css?v=3f26984e">
+<link rel="stylesheet" href="css/workshop.css?v=f8153fa3">
 <style>
     /* 按钮被点击时的样式：绿色背景，白色文字，持续300ms（不影响登录页切换按钮） */
     .btn-active:not(.auth-tab) {
@@ -618,10 +618,10 @@
         <h3>团长申请</h3>
         <div id="wsLeaderApplyStatus" class="ws-leader-apply-status"></div>
         <p style="font-size:12px;color:#666;">流程：提交申请 → 管理员审核 → 为您创建团 → 使用「我要上架」</p>
-        <p style="font-size:12px;color:#666;">请下载说明文档填写后，发送至下方邮箱</p>
-        <a id="wsApplyDoc" href="#" target="_blank" class="btn-ui-secondary" style="display:block;text-align:center;margin:10px 0;">📄 团长申请说明文档</a>
-        <p id="wsApplyEmail" style="font-size:13px;background:#f8ffe6;padding:10px;border-radius:8px;"></p>
-        <textarea id="wsApplyNote" placeholder="在此简述申请说明、拟开团名（最多2个团）等…" style="min-height:80px;"></textarea>
+        <p style="font-size:12px;color:#666;">作品集（PDF / Word）请发到下方邮箱，同时在下面简述想开的团</p>
+        <a id="wsApplyDoc" href="#" target="_blank" class="btn-ui-secondary" style="display:none;text-align:center;margin:10px 0;">📄 团长申请说明文档</a>
+        <p id="wsApplyEmail" style="font-size:13px;background:#f8ffe6;padding:10px;border-radius:8px;line-height:1.7;"></p>
+        <textarea id="wsApplyNote" placeholder="简述申请说明、拟开团名（最多2个团）等…" style="min-height:80px;"></textarea>
         <button class="btn-ui-primary" style="width:100%;margin-top:8px;" onclick="wsSubmitLeaderApply()">提交申请</button>
         <button class="btn-ui-secondary" style="width:100%;margin-top:8px;" onclick="closeM('modalWsLeaderApply')">关闭</button>
     </div>
@@ -900,14 +900,14 @@
 ========================================= -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-<script src="js/api.js?v=14"></script>
-<script src="js/core.js?v=10"></script>
-<script src="js/quiz-data.js?v=10"></script>
-<script src="js/auth.js?v=10"></script>
-<script src="js/schedule.js?v=10"></script>
-<script src="js/teacher.js?v=10"></script>
-<script src="js/extra.js?v=10"></script>
-<script src="js/workshop.js?v=17"></script>
+<script src="js/api.js?v=d1e2e841"></script>
+<script src="js/core.js?v=2b6e6db2"></script>
+<script src="js/quiz-data.js?v=698ad8b2"></script>
+<script src="js/auth.js?v=cf808a4d"></script>
+<script src="js/schedule.js?v=a6ca69e1"></script>
+<script src="js/teacher.js?v=02870934"></script>
+<script src="js/extra.js?v=c4ebc6af"></script>
+<script src="js/workshop.js?v=7e3ba56e"></script>
 
 </body>
 </html>
