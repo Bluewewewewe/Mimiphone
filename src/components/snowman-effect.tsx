@@ -3,6 +3,7 @@
 import React, {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -684,7 +685,7 @@ interface SnowmanEffectProps {
   canCreate: boolean;
 }
 
-export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps): React.ReactElement | null {
+function SnowmanEffect({ active, canCreate }: SnowmanEffectProps): React.ReactElement | null {
   const [hydrated, setHydrated] = useState(false);
   const [snowmen, setSnowmen] = useState<Snowman[]>([]);
   const [assets, setAssets] = useState<SnowmanAssets>({ expressions: [], headwears: [], scarves: [] });
@@ -1027,6 +1028,8 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
       dragBallRef.current = null;
       return;
     }
+    // 弹窗打开时保留当前画面，但停止后台重绘，避免全屏模糊与画布同时消耗性能
+    if (dialogOpen) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -1064,6 +1067,7 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
     let flakes: Flake[] = buildFlakes(width, height);
     let raf = 0;
     let last = 0;
+    let lastHitRect = { left: NaN, top: NaN, width: NaN };
 
     const resize = () => {
       width = window.innerWidth;
@@ -1171,8 +1175,18 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
       cardRectRef.current = rect.width > 0 ? box : null;
       const hit = hitRef.current;
       if (hit && rect.width > 0) {
-        hit.style.transform = `translate3d(${rect.left - 10}px, ${rect.top - 110}px, 0)`;
-        hit.style.width = `${rect.width + 20}px`;
+        const hitLeft = rect.left - 10;
+        const hitTop = rect.top - 110;
+        const hitWidth = rect.width + 20;
+        if (hitLeft !== lastHitRect.left || hitTop !== lastHitRect.top) {
+          hit.style.transform = `translate3d(${hitLeft}px, ${hitTop}px, 0)`;
+          lastHitRect.left = hitLeft;
+          lastHitRect.top = hitTop;
+        }
+        if (hitWidth !== lastHitRect.width) {
+          hit.style.width = `${hitWidth}px`;
+          lastHitRect.width = hitWidth;
+        }
       }
       if (!reduceMotion) {
         for (const f of flakes) {
@@ -1206,7 +1220,7 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
     };
-  }, [creationEnabled, openCreate, hydrated]);
+  }, [creationEnabled, openCreate, hydrated, dialogOpen]);
 
   /* ---------- 雪球拖动 / 叠合（命中绿色卡片顶边的交互区） ---------- */
   const handleZoneDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1581,7 +1595,7 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
     </>
   ) : null;
 
-  const snowmenLayer = active ? (
+  const snowmenLayer = useMemo(() => active ? (
     <div style={{ position: "fixed", inset: 0, pointerEvents: "none", zIndex: 35 }}>
       {snowmen.map((sm) => (
         <div key={sm.id} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "auto" }}>
@@ -1598,7 +1612,7 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
         </div>
       ))}
     </div>
-  ) : null;
+  ) : null, [active, snowmen, lineBubbles, nameBubbles, customMapFor, onSnowmanClick, openEdit, startSnowmanDrag, toggleArm]);
 
   return (
     <>
@@ -1621,6 +1635,8 @@ export default function SnowmanEffect({ active, canCreate }: SnowmanEffectProps)
     </>
   );
 }
+
+export default React.memo(SnowmanEffect);
 
 /* helper */
 function cloneLines(l: BubbleData["lines"]): BubbleData["lines"] {
