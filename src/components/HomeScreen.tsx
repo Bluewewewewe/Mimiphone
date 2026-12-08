@@ -2,8 +2,8 @@
 
 import { useStore } from '@/store/useStore'
 import { getParentStatus } from '@/lib/parent-status'
+import { getAppIconSrc } from '@/lib/app-icons'
 import { Heart } from 'lucide-react'
-import { CHAPTER_UNLOCK } from '@/lib/prompts'
 import { useEffect, useState } from 'react'
 import SnowmanEffect from '@/components/snowman-effect'
 
@@ -21,7 +21,7 @@ interface HomeScreenProps {
   dadActivity?: string
   momActivity?: string
   intimacy?: number
-  // app-ui-test 桌宠：控制雪人显隐
+  // 桌宠：控制雪人显隐
   isActive?: boolean
 }
 
@@ -67,27 +67,27 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
   const pageApps: AppItem[][] = [
     // 第1页：对应 FIRST_PAGE_APPS
     [
-      { id: 'app-store', imgSrc: '/images/apps/app-store.png', emoji: '🛒', label: '应用商店', status: 'published' },
-      { id: 'forum', imgSrc: '/images/apps/forum.png', emoji: '🏘️', label: '社区论坛', status: 'published' },
-      { id: 'mimicosmo', imgSrc: '/images/apps/mimicosmo.png', emoji: '📚', label: '米米课程表', status: 'published' },
-      { id: 'miniworkshop', imgSrc: '/images/apps/miniworkshop.png', emoji: '🛠️', label: '迷你小作坊', status: 'published' },
-      { id: 'pickup', imgSrc: '/images/apps/pickup.png', emoji: '🎭', label: '米米请就位', status: 'published' },
-      { id: 'gallery', imgSrc: '/images/apps/gallery.png', emoji: '🖼️', label: '米米相册', status: 'published' },
-      { id: 'lpmi', imgSrc: '/images/apps/lpmi.png', emoji: '🌽', label: 'LPMI测试', status: 'published' },
+      { id: 'pickup', imgSrc: getAppIconSrc('pickup'), emoji: '🎭', label: '米米请就位', status: 'published' },
+      { id: 'forum', imgSrc: getAppIconSrc('forum'), emoji: '🏘️', label: '社区论坛', status: 'published' },
+      { id: 'mimicosmo', imgSrc: getAppIconSrc('mimicosmo'), emoji: '📚', label: '米米课程表', status: 'published' },
+      { id: 'miniworkshop', imgSrc: getAppIconSrc('miniworkshop'), emoji: '🛠️', label: '迷你小作坊', status: 'published' },
+      { id: 'app-store', imgSrc: getAppIconSrc('app-store'), emoji: '🛒', label: '应用商店', status: 'published' },
+      { id: 'settings', imgSrc: getAppIconSrc('settings'), emoji: '⚙️', label: '设置', status: 'published' },
+      { id: 'lpmi', imgSrc: getAppIconSrc('lpmi'), emoji: '🌽', label: 'LPMI测试', status: 'published' },
     ],
     // 第2页：原第2页（5 个）+ 原第3页（6 个）= 合并后 11 个
     [
-      { id: 'mixin', imgSrc: '/images/apps/mixin.png', emoji: '💬', label: '米信', status: 'dev' },
-      { id: 'weibo', imgSrc: '/images/apps/weibo.png', emoji: '📱', label: '微博', status: 'hidden' },
-      { id: 'home', imgSrc: '/images/apps/home.png', emoji: '🏠', label: '家里', status: 'dev' },
-      { id: 'dressup', imgSrc: '/images/apps/dressup.png', emoji: '👗', label: '换装', status: 'dev' },
-      { id: 'pet', imgSrc: '/images/apps/pet.png', emoji: '🐾', label: '宠物', status: 'beta' },
-      { id: 'profile', imgSrc: '/images/apps/profile.png', emoji: '👤', label: '我的', status: 'published' },
-      { id: 'call', imgSrc: '/images/apps/call.png', emoji: '📞', label: '通话', status: 'beta' },
-      { id: 'browser', imgSrc: '/images/apps/browser.png', emoji: '🌐', label: '浏览器', status: 'published' },
-      { id: 'music', imgSrc: '/images/apps/music.png', emoji: '🎵', label: '音乐', status: 'hidden' },
-      { id: 'shopping', imgSrc: '/images/apps/shopping.png', emoji: '🛍️', label: '啪多多', status: 'published' },
-      { id: 'settings', imgSrc: '/images/apps/settings.png', emoji: '⚙️', label: '设置', status: 'published' },
+      { id: 'mixin', imgSrc: getAppIconSrc('mixin'), emoji: '💬', label: '米信', status: 'dev' },
+      { id: 'weibo', imgSrc: getAppIconSrc('weibo'), emoji: '📱', label: '微博', status: 'hidden' },
+      { id: 'home', imgSrc: getAppIconSrc('home'), emoji: '🏠', label: '家里', status: 'dev' },
+      { id: 'dressup', imgSrc: getAppIconSrc('dressup'), emoji: '👗', label: '换装', status: 'dev' },
+      { id: 'pet', imgSrc: getAppIconSrc('pet'), emoji: '🐾', label: '宠物', status: 'beta' },
+      { id: 'profile', imgSrc: getAppIconSrc('profile'), emoji: '👤', label: '我的', status: 'published' },
+      { id: 'call', imgSrc: getAppIconSrc('call'), emoji: '📞', label: '通话', status: 'beta' },
+      { id: 'browser', imgSrc: getAppIconSrc('browser'), emoji: '🌐', label: '浏览器', status: 'published' },
+      { id: 'music', imgSrc: getAppIconSrc('music'), emoji: '🎵', label: '音乐', status: 'hidden' },
+      { id: 'shopping', imgSrc: getAppIconSrc('shopping'), emoji: '🛍️', label: '啪多多', status: 'published' },
+      { id: 'gallery', imgSrc: getAppIconSrc('gallery'), emoji: '🖼️', label: '米米相册', status: 'published' },
     ],
     // 第3页：保留为空页（固定 6 格占位），后续可自由调整
     []
@@ -174,10 +174,10 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
               </button>
 
               <div className="mimi-banner">
-                {/* 大图占位：上传 mimi-banner.png 到 public/images/home/ 后会自动铺满。
+                {/* 大图占位：上传 home-banner.png 到 public/images/home/ 后会自动铺满。
                     文件缺失时占位框保持可见；图片加载成功后自动覆盖。 */}
                 <img
-                  src="/images/home/mimi-banner.png"
+                  src="/images/home/home-banner.png"
                   alt="首页大图"
                   className="mimi-banner-img"
                   onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
@@ -212,7 +212,7 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
                             className="mimi-app-img"
                             onLoad={(event) => {
                               // PNG 加载成功后隐藏 emoji 兜底，避免图标下透出 emoji
-                              const emoji = event.currentTarget.parentElement?.querySelector('.home-app-emoji')
+                              const emoji = event.currentTarget.parentElement?.querySelector('.mimi-app-emoji')
                               if (emoji) (emoji as HTMLElement).style.display = 'none'
                             }}
                             onError={(event) => {
@@ -238,7 +238,7 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
             <div className="mimi-page">
               <div className="mimi-banner">
                 <img
-                  src="/images/home/mimi-banner.png"
+                  src="/images/home/home-banner.png"
                   alt="大图"
                   className="mimi-banner-img"
                   onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
@@ -272,7 +272,7 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
                             className="mimi-app-img"
                             onLoad={(event) => {
                               // PNG 加载成功后隐藏 emoji 兜底，避免图标下透出 emoji
-                              const emoji = event.currentTarget.parentElement?.querySelector('.home-app-emoji')
+                              const emoji = event.currentTarget.parentElement?.querySelector('.mimi-app-emoji')
                               if (emoji) (emoji as HTMLElement).style.display = 'none'
                             }}
                             onError={(event) => {
@@ -322,7 +322,7 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
                             className="mimi-app-img"
                             onLoad={(event) => {
                               // PNG 加载成功后隐藏 emoji 兜底，避免图标下透出 emoji
-                              const emoji = event.currentTarget.parentElement?.querySelector('.home-app-emoji')
+                              const emoji = event.currentTarget.parentElement?.querySelector('.mimi-app-emoji')
                               if (emoji) (emoji as HTMLElement).style.display = 'none'
                             }}
                             onError={(event) => {
@@ -351,7 +351,7 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
           {Array.from({ length: totalPage }).map((_, idx) => (
             <span
               key={idx}
-              className={`dot ${idx === currentPage ? 'active' : ''}`}
+              className={`mimi-dot ${idx === currentPage ? 'active' : ''}`}
               onClick={() => goPage(idx)}
             />
           ))}
@@ -365,7 +365,7 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
              否则会被当成 flex item 收缩成内容宽度 */
           flex: 1 1 auto;
           width: 100%;
-          height: 100%;
+          height: 100%; /* 填满手机屏幕内容区，避免 100dvh 叠加状态栏后溢出 */
           min-height: 0;
           overflow-y: auto;
           background: #f6f5e8; /* 奶油浅米底色 */
@@ -379,9 +379,6 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
           display: flex;
           flex-direction: column;
           min-height: 100%;
-          /* 内容整体居中，长屏上不会把一大块空白全堆在底下。
-             safe 关键字保证内容超出时退回顶部对齐，不至于滚不到顶。 */
-          justify-content: safe center;
           padding-bottom: 20px;
         }
 
@@ -410,9 +407,7 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
         .mimi-grid-section {
           flex: 0 0 auto;
           width: 100%;
-          /* 原来这里是 margin-top:auto，在 844 这种长屏上会把整块顶到底部，
-             时钟和卡片之间空出四百多像素。改成固定间距，内容自然往下排。 */
-          margin-top: 32px;
+          margin-top: auto; /* 内容整体靠近底部，留出上方呼吸空间 */
           overflow-x: auto;
           scroll-snap-type: x mandatory;
           scrollbar-width: none;
@@ -455,18 +450,19 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
 
         /* 【大图占位】第一页横向大图，后续替换为 PNG 图片 */
         .mimi-banner {
-          /* 同上：banner 图缺失时整块塌陷，不留虚线占位 */
           width: 100%;
           max-width: 480px;
           margin: 0 auto;
+          aspect-ratio: 3.2 / 1;
           border-radius: 26px;
+          background: rgba(255, 255, 255, 0.5);
+          border: 1px dashed rgba(41, 36, 45, 0.1);
           overflow: hidden;
-          line-height: 0;
         }
         .mimi-banner-img {
           display: block;
           width: 100%;
-          height: auto;
+          height: 100%;
           object-fit: cover;
         }
 
@@ -562,17 +558,18 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
 
         /* 【双人卡片小人占位】文字下方预留的图片区域，替换时放入 couple.png */
         .mimi-family-couple {
-          /* 图片（couple.png）还没上传时不要露出虚线空框，图到了自然撑开 */
           width: 100%;
+          height: clamp(72px, 19vw, 92px);
           margin-top: 12px;
           border-radius: 18px;
+          background: rgba(255, 253, 247, 0.28);
+          border: 1px dashed rgba(92, 93, 45, 0.16);
           overflow: hidden;
-          line-height: 0;
         }
         .mimi-family-couple-img {
           display: block;
           width: 100%;
-          height: auto;
+          height: 100%;
           object-fit: contain;
           object-position: bottom center;
         }
@@ -683,7 +680,7 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
           justify-content: center;
           margin-top: 14px;
         }
-        .dot {
+        .mimi-dot {
           width: 8px;
           height: 8px;
           border-radius: 50%;
@@ -691,7 +688,7 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
           cursor: pointer;
           transition: width 200ms ease, background 200ms ease;
         }
-        .dot.active {
+        .mimi-dot.active {
           width: 24px;
           border-radius: 4px;
           background: #b9c33c;
@@ -737,7 +734,7 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
         @media (prefers-reduced-motion: reduce) {
           .mimi-family-card,
           .mimi-app-button,
-          .dot {
+          .mimi-dot {
             transition: none;
           }
         }
