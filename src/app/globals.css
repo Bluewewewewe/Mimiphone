@@ -6,8 +6,8 @@
  *  4) main 上游 unlock & identity styles
  * ============================================================ */
 
-@import 'tailwindcss';
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap');
+@import 'tailwindcss';
 @import 'tw-animate-css';
 
 @custom-variant dark (&:is(.dark *));
@@ -519,6 +519,7 @@ body { @apply font-sans; }
   align-items: stretch !important;
   justify-content: stretch !important;
   height: 100vh !important;
+  height: 100dvh !important;
   min-height: 100vh !important;
   min-height: 100dvh !important;
 }
