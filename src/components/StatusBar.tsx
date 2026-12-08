@@ -5,11 +5,11 @@ import { Wifi, Signal, Battery } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 // 部分 TS lib 版本未内置 BatteryManager 类型，这里补一个最小声明
-type BatteryManager = {
+type BatteryLike = {
   level: number
   charging: boolean
-  addEventListener: (type: string, listener: () => void) => void
-  removeEventListener: (type: string, listener: () => void) => void
+  addEventListener: (type: string, cb: () => void) => void
+  removeEventListener: (type: string, cb: () => void) => void
 }
 
 export default function StatusBar() {
@@ -30,29 +30,34 @@ export default function StatusBar() {
 
   useEffect(() => {
     let mounted = true
+    let manager: BatteryLike | null = null
+    let onLevel: (() => void) | null = null
+    let onCharge: (() => void) | null = null
 
-    const nav = navigator as Navigator & { getBattery?: () => Promise<BatteryManager> }
+    const nav = navigator as Navigator & { getBattery?: () => Promise<BatteryLike> }
     if (nav.getBattery) {
-      let manager: BatteryManager | null = null
       nav.getBattery()
         .then((m) => {
           if (!mounted) return
           manager = m
           setBatteryLevel(Math.round(m.level * 100))
           setIsCharging(m.charging)
-          const onLevel = () => mounted && setBatteryLevel(Math.round(m.level * 100))
-          const onCharge = () => mounted && setIsCharging(m.charging)
+          onLevel = () => mounted && setBatteryLevel(Math.round(m.level * 100))
+          onCharge = () => mounted && setIsCharging(m.charging)
           m.addEventListener('levelchange', onLevel)
           m.addEventListener('chargingchange', onCharge)
-          return () => {
-            manager?.removeEventListener('levelchange', onLevel)
-            manager?.removeEventListener('chargingchange', onCharge)
-          }
         })
         .catch(() => { /* 静默失败，保持 null */ })
     }
 
-    return () => { mounted = false }
+    // 统一在 effect 清理时移除监听，避免泄漏
+    return () => {
+      mounted = false
+      if (manager && onLevel && onCharge) {
+        manager.removeEventListener('levelchange', onLevel)
+        manager.removeEventListener('chargingchange', onCharge)
+      }
+    }
   }, [])
 
   // 首页有 HomeScreen 的 home-clock 大字时间，顶部 StatusBar 隐藏避免双重显示

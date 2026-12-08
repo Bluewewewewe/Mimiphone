@@ -1,0 +1,1003 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { pickAndCropAvatar } from "@/lib/avatar-crop";
+
+interface ProfilePostCard {
+  id: string;
+  title: string;
+  content: string;
+  section: string;
+  author_name: string;
+  author_avatar: string;
+  replyCount: number;
+  likes: number;
+  favorites: number;
+  created_at: string;
+}
+
+interface PickupPost {
+  id: string;
+  title: string;
+  content: string;
+  author_id: string;
+  author_username: string;
+  tags: string[];
+  likes_count: number;
+  replies_count: number;
+  views_count: number;
+  is_pinned: boolean;
+  is_locked: boolean;
+  status?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface UserProfileData {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string;
+  bio: string;
+  joinedAt: string;
+}
+
+interface FollowUserItem {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string;
+  bio: string;
+}
+
+interface UserProfileAppProps {
+  username: string;
+  isSelf?: boolean;
+  embedded?: boolean;
+  onClose?: () => void;
+  onBack?: () => void;
+  onOpenPost?: (postId: string) => void;
+  onOpenUser?: (username: string) => void;
+}
+
+async function forumApi(action: string, payload: Record<string, unknown> = {}) {
+  const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") : null;
+  const res = await fetch("/api/forum", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, authToken: token, ...payload }),
+  });
+  return res.json() as Promise<{ success: boolean; data?: unknown; error?: string }>;
+}
+
+function formatTime(iso: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+const SECTION_LABELS: Record<string, string> = {
+  general: "综合",
+  cp: "CP讨论",
+  fanfic: "同人文",
+  creative: "同人创作",
+  event: "活动",
+  announce: "公告",
+  "bug-report": "Bug反馈",
+};
+
+export default function UserProfileApp({
+  username,
+  isSelf = false,
+  embedded = false,
+  onClose,
+  onBack,
+  onOpenPost,
+  onOpenUser,
+}: UserProfileAppProps) {
+  const [profile, setProfile] = useState<UserProfileData | null>(null);
+  const [activeTab, setActiveTab] = useState<"posts" | "likes" | "favorites" | "pickup">("posts");
+  const [posts, setPosts] = useState<ProfilePostCard[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+
+  // 推米 (pickup) 相关
+  const [pickupPosts, setPickupPosts] = useState<PickupPost[]>([]);
+  const [pickupPage, setPickupPage] = useState(1);
+  const [pickupLoading, setPickupLoading] = useState(false);
+  const [pickupTotal, setPickupTotal] = useState(0);
+  const [pickupError, setPickupError] = useState("");
+  const [avatarUploading, setAvatarUploading] = useState(false);
+
+  // 身份标签（「团长」由系统按 workshop_leaders 自动判定，其余从预置里选）
+  const [badges, setBadges] = useState<{ id: string; label: string; emoji: string; color: string; system: boolean }[]>([]);
+  const [presetBadges, setPresetBadges] = useState<{ label: string; emoji: string; color: string }[]>([]);
+  const [showBadgePicker, setShowBadgePicker] = useState(false);
+  const [badgeBusy, setBadgeBusy] = useState(false);
+
+  // 关注相关
+  const [followingCount, setFollowingCount] = useState(0);
+  const [followerCount, setFollowerCount] = useState(0);
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
+  const [listModal, setListModal] = useState<null | "following" | "followers">(null);
+  const [listUsers, setListUsers] = useState<FollowUserItem[]>([]);
+  const [listLoading, setListLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      setLoadError("");
+      try {
+        const res = await forumApi("user_profile", { username });
+        if (!res.success || !res.data) {
+          if (!cancelled) setLoadError(res.error || "用户不存在");
+          return;
+        }
+        const p = res.data as UserProfileData;
+        if (cancelled) return;
+        setProfile(p);
+        setActiveTab("posts");
+
+        const [pr, cr] = await Promise.all([
+          forumApi("user_posts", { userId: p.id }),
+          forumApi("follow_counts", { userId: p.id }),
+        ]);
+        if (cancelled) return;
+        if (pr.success) setPosts((pr.data as ProfilePostCard[]) || []);
+        if (cr.success && cr.data) {
+          const c = cr.data as { following: number; followers: number; isFollowing: boolean };
+          setFollowingCount(c.following);
+          setFollowerCount(c.followers);
+          setIsFollowing(c.isFollowing);
+        }
+      } catch {
+        if (!cancelled) setLoadError("加载失败，请稍后重试");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [username]);
+
+  // 身份标签
+  const loadBadges = useCallback(async () => {
+    try {
+      const r = await fetch(`/api/profile/badges?username=${encodeURIComponent(username)}`);
+      const j = await r.json();
+      if (j.success) {
+        setBadges(j.data?.badges || []);
+        setPresetBadges(j.data?.presets || []);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [username]);
+
+  useEffect(() => {
+    loadBadges();
+  }, [loadBadges]);
+
+  const addBadge = async (label: string) => {
+    if (badgeBusy) return;
+    setBadgeBusy(true);
+    try {
+      const r = await fetch("/api/profile/badges", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "add", label, token: typeof window !== "undefined" ? localStorage.getItem("auth_token") || "" : "" }),
+      });
+      const j = await r.json();
+      if (!j.success) return alert(j.error || "添加失败");
+      await loadBadges();
+      setShowBadgePicker(false);
+    } finally {
+      setBadgeBusy(false);
+    }
+  };
+
+  const removeBadge = async (id: string) => {
+    if (badgeBusy) return;
+    setBadgeBusy(true);
+    try {
+      const r = await fetch("/api/profile/badges", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "remove", id, token: typeof window !== "undefined" ? localStorage.getItem("auth_token") || "" : "" }),
+      });
+      const j = await r.json();
+      if (!j.success) return alert(j.error || "删除失败");
+      await loadBadges();
+    } finally {
+      setBadgeBusy(false);
+    }
+  };
+
+  async function switchTab(tab: "posts" | "likes" | "favorites" | "pickup") {
+    if (!profile) return;
+    setActiveTab(tab);
+    if (tab === "posts") {
+      const r = await forumApi("user_posts", { userId: profile.id });
+      if (r.success) setPosts((r.data as ProfilePostCard[]) || []);
+    } else if (tab === "likes") {
+      const r = await forumApi("user_likes", { userId: profile.id });
+      if (r.success) setPosts((r.data as ProfilePostCard[]) || []);
+      else alert(r.error || "加载失败");
+    } else if (tab === "favorites") {
+      const r = await forumApi("user_favorites", { userId: profile.id });
+      if (r.success) setPosts((r.data as ProfilePostCard[]) || []);
+      else alert(r.error || "加载失败");
+    } else if (tab === "pickup") {
+      setPickupLoading(true);
+      setPickupPage(1);
+      setPickupError("");
+      try {
+        const token = localStorage.getItem("auth_token") || "";
+        const viewer = isSelf ? profile.username : "";
+        const params = new URLSearchParams({
+          action: "my_posts",
+          username: profile.username,
+          page: "1",
+          pageSize: "20",
+        });
+        if (viewer) params.set("viewer", viewer);
+        const res = await fetch("/api/pickup?" + params.toString(), {
+          headers: token ? { Authorization: "Bearer " + token } : {},
+        });
+        const json = (await res.json()) as { success: boolean; data?: PickupPost[]; total?: number; error?: string };
+        if (json.success) {
+          setPickupPosts(json.data || []);
+          setPickupTotal(json.total || 0);
+        } else {
+          const msg = json.error || "";
+          // 登录过期类错误不弹 alert 打断用户
+          if (!msg.includes("未登录") && !msg.includes("登录已过期")) {
+            setPickupError(msg || "加载演绎帖子失败");
+          }
+        }
+      } catch {
+        alert("加载演绎帖子失败");
+      } finally {
+        setPickupLoading(false);
+      }
+    }
+  }
+
+  async function loadMorePickup() {
+    if (!profile || pickupLoading) return;
+    const nextPage = pickupPage + 1;
+    setPickupLoading(true);
+    try {
+      const token = localStorage.getItem("auth_token") || "";
+      const viewer = isSelf ? profile.username : "";
+      const params = new URLSearchParams({
+        action: "my_posts",
+        username: profile.username,
+        page: String(nextPage),
+        pageSize: "20",
+      });
+      if (viewer) params.set("viewer", viewer);
+      const res = await fetch("/api/pickup?" + params.toString(), {
+        headers: token ? { Authorization: "Bearer " + token } : {},
+      });
+      const json = (await res.json()) as { success: boolean; data?: PickupPost[]; total?: number; error?: string };
+      if (json.success) {
+        setPickupPosts((prev) => [...prev, ...(json.data || [])]);
+        setPickupPage(nextPage);
+        setPickupTotal(json.total || 0);
+      } else {
+        const msg = json.error || "";
+        if (!msg.includes("未登录") && !msg.includes("登录已过期")) {
+          setPickupError(msg || "加载失败");
+        }
+      }
+    } catch {
+      alert("加载失败");
+    } finally {
+      setPickupLoading(false);
+    }
+  }
+
+  const toggleFollow = async () => {
+    if (!profile || followBusy) return;
+    setFollowBusy(true);
+    try {
+      const r = await forumApi("follow", { userId: profile.id });
+      if (r.success && r.data) {
+        const d = r.data as { following: boolean };
+        setIsFollowing(d.following);
+        setFollowerCount((n) => n + (d.following ? 1 : -1));
+      } else {
+        alert(r.error || "操作失败");
+      }
+    } finally {
+      setFollowBusy(false);
+    }
+  };
+
+  const openFollowList = async (type: "following" | "followers") => {
+    if (!profile) return;
+    setListModal(type);
+    setListLoading(true);
+    try {
+      const r = await forumApi("follow_list", { userId: profile.id, type });
+      if (r.success) setListUsers((r.data as FollowUserItem[]) || []);
+    } finally {
+      setListLoading(false);
+    }
+  };
+
+  const handlePickAvatar = async () => {
+    if (!isSelf) return;
+    const token = localStorage.getItem("auth_token");
+    if (!token) {
+      alert("请先登录");
+      return;
+    }
+    // 先裁再传：裁成正方形、缩到 400px，出来的 webp 一般 20–40KB。
+    // 原来是把原图直接丢上去，有人传 1.9MB 的 PNG 显示在 40px 的圆圈里。
+    const blob = await pickAndCropAvatar(400);
+    if (!blob) return;
+    setAvatarUploading(true);
+    try {
+      const fd = new FormData();
+      const fname = blob.type === "image/jpeg" ? "avatar.jpg" : "avatar.webp";
+      fd.append("file", new File([blob], fname, { type: blob.type || "image/webp" }));
+      fd.append("kind", "avatar");
+      fd.append("token", token);
+      const up = await fetch("/api/upload", { method: "POST", body: fd });
+      const upj = await up.json() as { success?: boolean; url?: string; error?: string };
+      if (!upj.success || !upj.url) throw new Error(upj.error || "上传失败");
+      const sv = await fetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "update_avatar", authToken: token, avatarUrl: upj.url }),
+      });
+      const svj = await sv.json() as { success?: boolean; error?: string };
+      if (!svj.success) throw new Error(svj.error || "保存失败");
+      setProfile((prev) => (prev ? { ...prev, avatarUrl: upj.url as string } : prev));
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "上传失败");
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
+  const displayName = profile?.displayName || username;
+
+  const renderPostCard = (post: ProfilePostCard) => (
+    <div
+      key={post.id}
+      onClick={() => onOpenPost?.(post.id)}
+      style={{
+        background: "#fff",
+        borderRadius: 12,
+        padding: 12,
+        marginBottom: 8,
+        border: "1px solid #f0f0f0",
+        cursor: onOpenPost ? "pointer" : "default",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+        <span
+          style={{
+            fontSize: 11,
+            padding: "2px 8px",
+            borderRadius: 10,
+            background: "#fff7ed",
+            color: "#ea580c",
+            fontWeight: 500,
+          }}
+        >
+          {SECTION_LABELS[post.section] || post.section}
+        </span>
+        <span style={{ fontSize: 11, color: "#9ca3af", marginLeft: "auto" }}>
+          {formatTime(post.created_at)}
+        </span>
+      </div>
+      <h3
+        style={{
+          fontSize: 14,
+          fontWeight: 600,
+          color: "#1f2937",
+          marginBottom: 4,
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {post.title}
+      </h3>
+      <p
+        style={{
+          fontSize: 12,
+          color: "#6b7280",
+          lineHeight: 1.5,
+          marginBottom: 8,
+          display: "-webkit-box",
+          WebkitLineClamp: 2,
+          WebkitBoxOrient: "vertical",
+          overflow: "hidden",
+        }}
+      >
+        {post.content}
+      </p>
+      <div style={{ display: "flex", gap: 14, fontSize: 12, color: "#9ca3af" }}>
+        <span>💬 {post.replyCount}</span>
+        <span>❤️ {post.likes}</span>
+        <span>⭐ {favoritesLabel(post)}</span>
+      </div>
+    </div>
+  );
+
+  function favoritesLabel(post: ProfilePostCard) {
+    return post.favorites;
+  }
+
+  const emptyText = useMemo(() => {
+    if (activeTab === "posts") return isSelf ? "还没有发布过帖子" : "TA还没有发布过帖子";
+    if (activeTab === "likes") return "还没有点赞过帖子";
+    if (activeTab === "pickup") return "暂无演绎帖子";
+    return "还没有收藏过帖子";
+  }, [activeTab, isSelf]);
+
+  return (
+    <div style={{ height: "100%", display: "flex", flexDirection: "column", background: "#f5f5f5" }}>
+      {!embedded ? (
+        <div
+          style={{
+            background: "linear-gradient(135deg, #f97316 0%, #fb923c 100%)",
+            padding: "16px 20px",
+            color: "#fff",
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            flexShrink: 0,
+          }}
+        >
+          <button
+            onClick={onClose}
+            style={{
+              background: "rgba(255,255,255,0.2)",
+              border: "none",
+              color: "#fff",
+              width: 32,
+              height: 32,
+              borderRadius: 8,
+              fontSize: 18,
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            ←
+          </button>
+          <div style={{ flex: 1, fontSize: 16, fontWeight: 600 }}>
+            {isSelf ? "我的主页" : "用户主页"}
+          </div>
+        </div>
+      ) : onBack ? (
+        <div
+          style={{
+            background: "linear-gradient(135deg, #f97316 0%, #fb923c 100%)",
+            padding: "10px 16px",
+            color: "#fff",
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            flexShrink: 0,
+          }}
+        >
+          <button
+            onClick={onBack}
+            style={{
+              background: "rgba(255,255,255,0.2)",
+              border: "none",
+              color: "#fff",
+              width: 32,
+              height: 32,
+              borderRadius: 8,
+              fontSize: 18,
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            ←
+          </button>
+          <div style={{ flex: 1, fontSize: 15, fontWeight: 600 }}>
+            {isSelf ? "我的主页" : "用户主页"}
+          </div>
+        </div>
+      ) : null}
+
+      <div style={{ flex: 1, overflowY: "auto", paddingBottom: embedded ? 68 : 12 }}>
+        <div
+          style={{
+            margin: 12,
+            background: "#fff",
+            borderRadius: 16,
+            padding: 18,
+            border: "1px solid #f0f0f0",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <button
+              type="button"
+              onClick={handlePickAvatar}
+              title={isSelf ? (avatarUploading ? "上传中…" : "点击更换头像") : ""}
+              style={{
+                position: "relative",
+                width: 68,
+                height: 68,
+                borderRadius: "50%",
+                overflow: "hidden",
+                border: "3px solid #fff",
+                boxShadow: "0 2px 10px rgba(0,0,0,0.12)",
+                background: "linear-gradient(135deg,#fde68a,#fca5a5)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: 30,
+                cursor: isSelf ? "pointer" : "default",
+                padding: 0,
+                flexShrink: 0,
+              }}
+            >
+              {profile?.avatarUrl ? (
+                <img
+                  src={profile.avatarUrl}
+                  alt={displayName}
+                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                />
+              ) : (
+                <span>🌽</span>
+              )}
+              {isSelf && (
+                <span
+                  style={{
+                    position: "absolute",
+                    insetInline: 0,
+                    bottom: 0,
+                    background: "rgba(0,0,0,0.45)",
+                    color: "#fff",
+                    fontSize: 9,
+                    lineHeight: "1.4",
+                    paddingTop: 2,
+                    paddingBottom: 2,
+                    textAlign: "center",
+                  }}
+                >
+                  {avatarUploading ? "上传中" : "更换"}
+                </span>
+              )}
+            </button>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h2
+                style={{
+                  fontSize: 18,
+                  fontWeight: 700,
+                  color: "#1f2937",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {displayName}
+              </h2>
+              {profile?.username && profile.username !== displayName && (
+                <p style={{ fontSize: 12, color: "#9ca3af", marginTop: 2 }}>@{profile.username}</p>
+              )}
+              {(badges.length > 0 || isSelf) && (
+                <div style={{ display: "flex", gap: 5, marginTop: 7, flexWrap: "wrap", alignItems: "center" }}>
+                  {badges.map((b) => (
+                    <span
+                      key={b.id}
+                      onClick={isSelf && !b.system ? () => removeBadge(b.id) : undefined}
+                      title={isSelf && !b.system ? "点一下去掉这个标签" : b.label}
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 600,
+                        padding: "2px 8px",
+                        borderRadius: 8,
+                        background: `${b.color}1a`,
+                        color: b.color,
+                        border: `1px solid ${b.color}33`,
+                        cursor: isSelf && !b.system ? "pointer" : "default",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {b.emoji} {b.label}{isSelf && !b.system ? " ×" : ""}
+                    </span>
+                  ))}
+                  {isSelf && badges.length < 5 && (
+                    <button
+                      onClick={() => setShowBadgePicker(true)}
+                      style={{
+                        fontSize: 10.5, fontWeight: 600, padding: "2px 8px", borderRadius: 8,
+                        background: "#f9fafb", color: "#9ca3af", border: "1px dashed #e5e7eb", cursor: "pointer",
+                      }}
+                    >＋ 标签</button>
+                  )}
+                </div>
+              )}
+              {profile?.joinedAt && (
+                <p style={{ fontSize: 11, color: "#9ca3af", marginTop: 4 }}>
+                  📅 {new Date(profile.joinedAt).toLocaleDateString("zh-CN")} 加入
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* 关注数 / 粉丝数 */}
+          <div
+            style={{
+              display: "flex",
+              gap: 10,
+              marginTop: 14,
+            }}
+          >
+            <button
+              onClick={() => openFollowList("following")}
+              style={{
+                flex: 1,
+                background: "#f9fafb",
+                border: "1px solid #f3f4f6",
+                borderRadius: 10,
+                padding: "8px 0",
+                cursor: "pointer",
+                fontSize: 12,
+                color: "#6b7280",
+              }}
+            >
+              <span style={{ fontSize: 15, fontWeight: 700, color: "#1f2937" }}>{followingCount}</span>
+              <span style={{ marginLeft: 4 }}>关注</span>
+            </button>
+            <button
+              onClick={() => openFollowList("followers")}
+              style={{
+                flex: 1,
+                background: "#f9fafb",
+                border: "1px solid #f3f4f6",
+                borderRadius: 10,
+                padding: "8px 0",
+                cursor: "pointer",
+                fontSize: 12,
+                color: "#6b7280",
+              }}
+            >
+              <span style={{ fontSize: 15, fontWeight: 700, color: "#1f2937" }}>{followerCount}</span>
+              <span style={{ marginLeft: 4 }}>粉丝</span>
+            </button>
+            {!isSelf && (
+              <button
+                onClick={toggleFollow}
+                disabled={followBusy}
+                style={{
+                  flex: 1,
+                  border: "none",
+                  borderRadius: 10,
+                  padding: "8px 0",
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  background: isFollowing ? "#f3f4f6" : "#f97316",
+                  color: isFollowing ? "#6b7280" : "#fff",
+                }}
+              >
+                {followBusy ? "..." : isFollowing ? "已关注" : "+ 关注"}
+              </button>
+            )}
+          </div>
+
+          <div
+            style={{
+              marginTop: 14,
+              paddingTop: 12,
+              borderTop: "1px solid #f3f4f6",
+              fontSize: 13,
+              color: "#4b5563",
+              lineHeight: 1.7,
+              whiteSpace: "pre-wrap",
+              wordBreak: "break-word",
+            }}
+          >
+            {profile?.bio ? profile.bio : <span style={{ color: "#c0c0c0", fontStyle: "italic" }}>暂无个人简介</span>}
+          </div>
+        </div>
+
+        <div style={{ display: "flex", gap: 6, padding: "0 12px", marginBottom: 8 }}>
+          {(
+            [
+              { key: "posts", label: "帖子" },
+              ...(isSelf
+                ? [
+                    { key: "likes", label: "点赞" },
+                    { key: "favorites", label: "收藏" },
+                  ]
+                : []),
+              { key: "pickup", label: "🎭 推米" },
+            ] as { key: "posts" | "likes" | "favorites" | "pickup"; label: string }[]
+          ).map((tab) => (
+            <button
+              key={tab.key}
+              onClick={() => switchTab(tab.key)}
+              style={{
+                flex: 1,
+                padding: "9px 0",
+                fontSize: 13,
+                fontWeight: 500,
+                borderRadius: 10,
+                border: "none",
+                background: activeTab === tab.key ? "#f97316" : "#fff",
+                color: activeTab === tab.key ? "#fff" : "#6b7280",
+                cursor: "pointer",
+              }}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ padding: "0 12px 16px" }}>
+          {activeTab === "pickup" ? (
+            pickupLoading && pickupPosts.length === 0 ? (
+              <div style={{ textAlign: "center", fontSize: 13, color: "#9ca3af", padding: "30px 0" }}>加载中...</div>
+            ) : pickupError ? (
+              <div style={{ padding: "12px", background: "#fef2f2", borderRadius: 12, color: "#dc2626", fontSize: 12, marginBottom: 10 }}>
+                {pickupError}
+              </div>
+            ) : pickupPosts.length === 0 ? (
+              <div style={{ textAlign: "center", fontSize: 13, color: "#9ca3af", padding: "30px 0", background: "#fff", borderRadius: 12 }}>
+                <div style={{ fontSize: 36, marginBottom: 8 }}>🎭</div>
+                暂无演绎帖子
+              </div>
+            ) : (
+              <>
+                {pickupPosts.map((post) => (
+                  <div
+                    key={post.id}
+                    onClick={() => onOpenPost?.(post.id)}
+                    style={{
+                      background: "#fff",
+                      borderRadius: 12,
+                      padding: 12,
+                      marginBottom: 8,
+                      border: "1px solid #f0f0f0",
+                      cursor: onOpenPost ? "pointer" : "default",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6, flexWrap: "wrap" }}>
+                      {post.is_pinned && <span style={{ fontSize: 12 }}>📌</span>}
+                      {post.is_locked && <span style={{ fontSize: 12 }}>🔒</span>}
+                      {post.status === "pending" && (
+                        <span style={{ fontSize: 10, padding: "2px 8px", borderRadius: 8, background: "#fff7ed", color: "#c2410c", border: "1px solid #fed7aa", fontWeight: 600 }}>
+                          ⏳ 审核中
+                        </span>
+                      )}
+                      {post.tags && post.tags.length > 0 && (
+                        <span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 10, background: "#fff7ed", color: "#ea580c", fontWeight: 500 }}>
+                          {post.tags.join(", ")}
+                        </span>
+                      )}
+                      <span style={{ fontSize: 11, color: "#9ca3af", marginLeft: "auto" }}>
+                        {formatTime(post.created_at)}
+                      </span>
+                    </div>
+                    <h3
+                      style={{
+                        fontSize: 14,
+                        fontWeight: 600,
+                        color: "#1f2937",
+                        marginBottom: 8,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {post.title}
+                    </h3>
+                    <div style={{ display: "flex", gap: 14, fontSize: 12, color: "#9ca3af" }}>
+                      <span>💬 {post.replies_count}</span>
+                      <span>❤️ {post.likes_count}</span>
+                      <span>👀 {post.views_count}</span>
+                    </div>
+                  </div>
+                ))}
+                {pickupPosts.length < pickupTotal && (
+                  <button
+                    onClick={loadMorePickup}
+                    disabled={pickupLoading}
+                    style={{
+                      width: "100%",
+                      padding: "10px 0",
+                      fontSize: 13,
+                      color: "#f97316",
+                      background: "#fff",
+                      border: "1px solid #fed7aa",
+                      borderRadius: 10,
+                      cursor: pickupLoading ? "not-allowed" : "pointer",
+                      marginTop: 4,
+                    }}
+                  >
+                    {pickupLoading ? "加载中..." : "加载更多"}
+                  </button>
+                )}
+              </>
+            )
+          ) : loadError ? (
+            <div style={{ textAlign: "center", fontSize: 13, color: "#9ca3af", padding: "30px 0", background: "#fff", borderRadius: 12 }}>
+              {loadError}
+            </div>
+          ) : loading ? (
+            <div style={{ textAlign: "center", fontSize: 13, color: "#9ca3af", padding: "30px 0" }}>加载中...</div>
+          ) : posts.length === 0 ? (
+            <div style={{ textAlign: "center", fontSize: 13, color: "#9ca3af", padding: "30px 0", background: "#fff", borderRadius: 12 }}>
+              {emptyText}
+            </div>
+          ) : (
+            posts.map(renderPostCard)
+          )}
+        </div>
+      </div>
+
+      {/* 关注/粉丝列表弹层 */}
+      {listModal && (
+        <div
+          onClick={() => setListModal(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.4)",
+            zIndex: 1000,
+            display: "flex",
+            alignItems: "flex-end",
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "100%",
+              maxHeight: "70%",
+              background: "#fff",
+              borderRadius: "20px 20px 0 0",
+              display: "flex",
+              flexDirection: "column",
+            }}
+          >
+            <div
+              style={{
+                padding: "14px 20px",
+                borderBottom: "1px solid #f3f4f6",
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                fontSize: 15,
+                fontWeight: 600,
+              }}
+            >
+              <button onClick={() => setListModal(null)} style={{ border: "none", background: "none", fontSize: 18, cursor: "pointer", color: "#6b7280" }}>
+                ←
+              </button>
+              {listModal === "following" ? "我的关注" : "我的粉丝"}
+            </div>
+            <div style={{ flex: 1, overflowY: "auto", padding: 12 }}>
+              {listLoading ? (
+                <div style={{ textAlign: "center", color: "#9ca3af", fontSize: 13, padding: 20 }}>加载中...</div>
+              ) : listUsers.length === 0 ? (
+                <div style={{ textAlign: "center", color: "#9ca3af", fontSize: 13, padding: 30 }}>
+                  {listModal === "following" ? "还没有关注任何人" : "还没有粉丝"}
+                </div>
+              ) : (
+                listUsers.map((u) => (
+                  <div
+                    key={u.id}
+                    style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 4px" }}
+                  >
+                    <button
+                      onClick={() => {
+                        setListModal(null);
+                        onOpenUser?.(u.username);
+                      }}
+                      style={{
+                        width: 44,
+                        height: 44,
+                        borderRadius: "50%",
+                        overflow: "hidden",
+                        border: "none",
+                        background: "linear-gradient(135deg,#fde68a,#fca5a5)",
+                        fontSize: 20,
+                        cursor: "pointer",
+                        flexShrink: 0,
+                        padding: 0,
+                      }}
+                    >
+                      {u.avatarUrl ? (
+                        <img src={u.avatarUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      ) : (
+                        "🌽"
+                      )}
+                    </button>
+                    <div
+                      style={{ flex: 1, minWidth: 0, cursor: "pointer" }}
+                      onClick={() => {
+                        setListModal(null);
+                        onOpenUser?.(u.username);
+                      }}
+                    >
+                      <div style={{ fontSize: 14, fontWeight: 600, color: "#1f2937" }}>{u.displayName}</div>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          color: "#9ca3af",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {u.bio || "@" + u.username}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 身份标签选择 */}
+      {showBadgePicker && (
+        <div
+          onClick={() => setShowBadgePicker(false)}
+          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.35)", zIndex: 200, display: "flex", alignItems: "flex-end" }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: "100%", background: "#fff", borderRadius: "16px 16px 0 0", padding: 18, maxHeight: "70%", overflowY: "auto" }}
+          >
+            <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>挂个身份标签</div>
+            <div style={{ fontSize: 11.5, color: "#9ca3af", marginBottom: 14, lineHeight: 1.6 }}>
+              别人点进你的主页就能看到。最多挂 5 个；「团长」是系统自动给的，不用手动加。
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              {presetBadges.map((p) => {
+                const taken = badges.some((b) => b.label === p.label);
+                return (
+                  <button
+                    key={p.label}
+                    disabled={taken || badgeBusy}
+                    onClick={() => addBadge(p.label)}
+                    style={{
+                      fontSize: 12.5, fontWeight: 600, padding: "8px 14px", borderRadius: 10,
+                      background: taken ? "#f3f4f6" : `${p.color}1a`,
+                      color: taken ? "#c0c4cc" : p.color,
+                      border: `1px solid ${taken ? "#f3f4f6" : p.color + "33"}`,
+                      cursor: taken ? "default" : "pointer",
+                    }}
+                  >{p.emoji} {p.label}{taken ? " · 已挂" : ""}</button>
+                );
+              })}
+            </div>
+            <button
+              onClick={() => setShowBadgePicker(false)}
+              style={{ width: "100%", marginTop: 16, padding: 12, borderRadius: 20, border: "1px solid #f3f4f6", background: "#fff", fontSize: 13.5, color: "#6b7280", cursor: "pointer" }}
+            >关闭</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

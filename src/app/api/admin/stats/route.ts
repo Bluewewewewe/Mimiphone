@@ -1,93 +1,80 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { supabaseAdmin, isSupabaseConfigured } from '@/lib/supabase'
+import { NextRequest, NextResponse } from "next/server";
+import { getSupabaseClient } from "@/storage/database/supabase-client";
+import { requirePermissionRequest, logAudit } from "@/lib/auth";
 
-// 验证管理后台访问密码
-function verifyAdmin(request: NextRequest): boolean {
-  const secret = request.headers.get('x-admin-secret')
-  const envSecret = process.env.ADMIN_SECRET
-  return secret === envSecret
-}
-
-// 获取用户统计
-export async function GET(request: NextRequest) {
-  if (!verifyAdmin(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-  
-  if (!isSupabaseConfigured()) {
-    return NextResponse.json({ error: 'Supabase not configured' }, { status: 500 })
-  }
-  
+export async function POST(request: NextRequest) {
   try {
-    // 获取用户数据
-    const { data: users, error: usersError } = await supabaseAdmin
-      .from('user_data')
-      .select('*')
-    
-    if (usersError) {
-      return NextResponse.json({ error: usersError.message }, { status: 500 })
+    const supabase = await getSupabaseClient();
+    const adminUser = await requirePermissionRequest(request, "stats_view");
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayIso = today.toISOString();
+
+    const [{ count: totalUsers }, { count: verifiedUsers }, { count: pendingUsers }, { count: bannedUsers }, { count: todayNewUsers }, { count: violationUsers }] =
+      await Promise.all([
+        supabase.from("users").select("*", { count: "exact", head: true }),
+        supabase
+          .from("users")
+          .select("*", { count: "exact", head: true })
+          .eq("verify_status", "verified"),
+        supabase
+          .from("users")
+          .select("*", { count: "exact", head: true })
+          .eq("verify_status", "pending"),
+        supabase
+          .from("users")
+          .select("*", { count: "exact", head: true })
+          .in("ban_status", ["temp_banned", "perma_banned"]),
+        supabase
+          .from("users")
+          .select("*", { count: "exact", head: true })
+          .gte("created_at", todayIso),
+        supabase
+          .from("users")
+          .select("*", { count: "exact", head: true })
+          .gt("violation_count", 0),
+      ]);
+
+    const weeklyRegistrations: { date: string; count: number }[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      d.setHours(0, 0, 0, 0);
+      const start = d.toISOString();
+      const next = new Date(d);
+      next.setDate(next.getDate() + 1);
+      const end = next.toISOString();
+      const { count } = await supabase
+        .from("users")
+        .select("*", { count: "exact", head: true })
+        .gte("created_at", start)
+        .lt("created_at", end);
+      weeklyRegistrations.push({
+        date: d.toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" }),
+        count: count || 0,
+      });
     }
-    
-    // 获取收入数据（用于计算付费用户）
-    const { data: revenue, error: revenueError } = await supabaseAdmin
-      .from('revenue')
-      .select('user_id, amount')
-    
-    if (revenueError) {
-      return NextResponse.json({ error: revenueError.message }, { status: 500 })
-    }
-    
-    // 计算统计数据
-    const totalUsers = users?.length || 0
-    const paidUsers = new Set(revenue?.filter(r => Number(r.amount) > 0).map(r => r.user_id))
-    const paidUserCount = paidUsers.size
-    
-    // 计算平均亲密度
-    const avgIntimacy = users && users.length > 0
-      ? users.reduce((sum, u) => sum + (u.intimacy_dad || 0) + (u.intimacy_mom || 0), 0) / users.length
-      : 0
-    
-    // 章节分布
-    const chapterDistribution: Record<number, number> = {}
-    users?.forEach(u => {
-      const chapter = u.chapter || 1
-      chapterDistribution[chapter] = (chapterDistribution[chapter] || 0) + 1
-    })
-    
-    // 亲密度分布
-    const intimacyDistribution: Record<string, number> = {
-      '0-100': 0,
-      '100-300': 0,
-      '300-600': 0,
-      '600-1000': 0,
-      '1000+': 0,
-    }
-    users?.forEach(u => {
-      const total = (u.intimacy_dad || 0) + (u.intimacy_mom || 0)
-      if (total < 100) intimacyDistribution['0-100']++
-      else if (total < 300) intimacyDistribution['100-300']++
-      else if (total < 600) intimacyDistribution['300-600']++
-      else if (total < 1000) intimacyDistribution['600-1000']++
-      else intimacyDistribution['1000+']++
-    })
-    
-    // 最近7天活跃用户
-    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-    const activeUsers = users?.filter(u => 
-      u.updated_at && new Date(u.updated_at) > weekAgo
-    ).length || 0
-    
+
+    await logAudit(adminUser.id, adminUser.username, "stats_view", "system", "dashboard");
+
     return NextResponse.json({
-      totalUsers,
-      paidUsers: paidUserCount,
-      unpaidUsers: totalUsers - paidUserCount,
-      avgIntimacy: Math.round(avgIntimacy),
-      activeUsers,
-      chapterDistribution,
-      intimacyDistribution,
-    })
-  } catch (error) {
-    console.error('Stats GET error:', error)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+      success: true,
+      data: {
+        totalUsers: totalUsers || 0,
+        verifiedUsers: verifiedUsers || 0,
+        pendingUsers: pendingUsers || 0,
+        bannedUsers: bannedUsers || 0,
+        todayNewUsers: todayNewUsers || 0,
+        violationUsers: violationUsers || 0,
+        weeklyRegistrations,
+      },
+    });
+  } catch (err) {
+    console.error("admin stats error:", err);
+    return NextResponse.json(
+      { error: "服务器错误" },
+      { status: 500 }
+    );
   }
 }
