@@ -4,6 +4,14 @@ import { useStore } from '@/store/useStore'
 import { Wifi, Signal, Battery } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+// 部分 TS lib 版本未内置 BatteryManager 类型，这里补一个最小声明
+type BatteryLike = {
+  level: number
+  charging: boolean
+  addEventListener: (type: string, cb: () => void) => void
+  removeEventListener: (type: string, cb: () => void) => void
+}
+
 export default function StatusBar() {
   const { currentApp } = useStore()
 
@@ -22,13 +30,6 @@ export default function StatusBar() {
 
   useEffect(() => {
     let mounted = true
-    // 用本地最小接口描述 Battery API，避免依赖 lib.dom 里可能缺失的全局类型
-    type BatteryLike = {
-      level: number
-      charging: boolean
-      addEventListener: (type: string, cb: () => void) => void
-      removeEventListener: (type: string, cb: () => void) => void
-    }
     let manager: BatteryLike | null = null
     let onLevel: (() => void) | null = null
     let onCharge: (() => void) | null = null

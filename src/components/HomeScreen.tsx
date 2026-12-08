@@ -5,6 +5,7 @@ import { getParentStatus } from '@/lib/parent-status'
 import { Heart } from 'lucide-react'
 import { CHAPTER_UNLOCK } from '@/lib/prompts'
 import { useEffect, useState } from 'react'
+import SnowmanEffect from '@/components/snowman-effect'
 
 const appButtonClass = 'mimi-app-button'
 const appIconShellClass = 'mimi-app-icon-shell'
@@ -20,6 +21,8 @@ interface HomeScreenProps {
   dadActivity?: string
   momActivity?: string
   intimacy?: number
+  // app-ui-test 桌宠：控制雪人显隐
+  isActive?: boolean
 }
 
 type AppItem = {
@@ -38,7 +41,7 @@ type AppItem = {
   isUnlocked?: boolean
 }
 
-export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, momActivity, intimacy }: HomeScreenProps) {
+export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, momActivity, intimacy, isActive = true }: HomeScreenProps) {
   const { identity, chapter, intimacyDad, intimacyMom } = useStore()
   const [time, setTime] = useState(new Date())
   const [currentPage, setCurrentPage] = useState(0)
@@ -133,6 +136,7 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
           <div className="mimi-pages-container">
             {/* 第1页：白色大图仅保留原占位并隐藏，绿色双人卡片下移，APP 固定网格不变 */}
             <div className="mimi-page">
+              <SnowmanEffect active={isActive} canCreate={isActive && currentPage === 0} />
               <button
                 className="mimi-family-card"
                 onClick={() => onOpenApp('family')}
@@ -206,6 +210,11 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
                             src={app.imgSrc}
                             alt={app.label}
                             className="mimi-app-img"
+                            onLoad={(event) => {
+                              // PNG 加载成功后隐藏 emoji 兜底，避免图标下透出 emoji
+                              const emoji = event.currentTarget.parentElement?.querySelector('.home-app-emoji')
+                              if (emoji) (emoji as HTMLElement).style.display = 'none'
+                            }}
                             onError={(event) => {
                               // PNG 未上传时隐藏图片，露出 emoji 兜底
                               event.currentTarget.style.display = 'none'
@@ -261,6 +270,11 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
                             src={app.imgSrc}
                             alt={app.label}
                             className="mimi-app-img"
+                            onLoad={(event) => {
+                              // PNG 加载成功后隐藏 emoji 兜底，避免图标下透出 emoji
+                              const emoji = event.currentTarget.parentElement?.querySelector('.home-app-emoji')
+                              if (emoji) (emoji as HTMLElement).style.display = 'none'
+                            }}
                             onError={(event) => {
                               event.currentTarget.style.display = 'none'
                             }}
@@ -306,6 +320,11 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
                             src={app.imgSrc}
                             alt={app.label}
                             className="mimi-app-img"
+                            onLoad={(event) => {
+                              // PNG 加载成功后隐藏 emoji 兜底，避免图标下透出 emoji
+                              const emoji = event.currentTarget.parentElement?.querySelector('.home-app-emoji')
+                              if (emoji) (emoji as HTMLElement).style.display = 'none'
+                            }}
                             onError={(event) => {
                               // PNG 未上传时隐藏图片，露出 emoji 兜底
                               event.currentTarget.style.display = 'none'
