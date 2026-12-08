@@ -57,6 +57,8 @@ interface Snowman {
   headwear: string; // "none" | builtin id | custom id
   scarf: string; // "default" | custom id
   bubble: BubbleData;
+  bodyR: number; // 身子雪球半径（画布 px）
+  headR: number; // 头部雪球半径（画布 px）
 }
 
 interface Draft {
@@ -68,6 +70,9 @@ interface Draft {
   headwear: string;
   scarf: string;
   bubble: BubbleData;
+  bodyR: number;
+  headR: number;
+  spawnX?: number; // 叠合位置（画布 px），用于生成后水平居中
 }
 
 /* ----------------------------- 常量 ----------------------------- */
@@ -92,6 +97,52 @@ const DEFAULT_BUBBLE_LINES: string[] = [
   "不许戳我脸",
   "我超可爱的",
 ];
+
+/* 雪球半径（画布 px）→ 雪人 SVG 尺寸 */
+const BALL_UNIT = 1.15;
+const BASE_BODY_R = 31.6;
+const BASE_HEAD_R = 22.4;
+const BASE_BODY_CY = 86.8;
+const BASE_HEAD_CY = 39.6;
+const DEFAULT_BODY_R = 24;
+const DEFAULT_HEAD_R = 17;
+
+interface SnowmanGeom {
+  br: number;
+  hr: number;
+  hcy: number;
+  vbX: number;
+  vbY: number;
+  vbW: number;
+  vbH: number;
+  dispW: number;
+  dispH: number;
+  unit: number;
+}
+
+/** 两个球按实际大小自动上下对齐：上面的球是头，下面的球是身子 */
+function snowmanGeom(bodyR: number, headR: number): SnowmanGeom {
+  const br = Math.max(10, bodyR * BALL_UNIT);
+  const hr = Math.max(8, headR * BALL_UNIT);
+  const hcy = -(br + hr) * 0.88;
+  const halfW = Math.max(br, hr) * 1.2;
+  const vbW = halfW * 2;
+  const vbY = hcy - hr * 1.62;
+  const vbH = br + 8 - vbY;
+  const dispW = Math.max(44, vbW);
+  return {
+    br,
+    hr,
+    hcy,
+    vbX: -halfW,
+    vbY,
+    vbW,
+    vbH,
+    dispW,
+    dispH: dispW * (vbH / vbW),
+    unit: dispW / vbW,
+  };
+}
 
 const BUBBLE_LABELS: Record<Exclude<BubbleType, "none">, string> = {
   default: "默认气泡",
@@ -166,6 +217,14 @@ function normalizeSnowman(raw: unknown): Snowman | null {
     headwear: typeof r.headwear === "string" ? r.headwear : "none",
     scarf: typeof r.scarf === "string" ? r.scarf : "default",
     bubble: normalizeBubble(r.bubble),
+    bodyR:
+      typeof r.bodyR === "number" && Number.isFinite(r.bodyR)
+        ? Math.min(40, Math.max(6, r.bodyR))
+        : DEFAULT_BODY_R,
+    headR:
+      typeof r.headR === "number" && Number.isFinite(r.headR)
+        ? Math.min(40, Math.max(6, r.headR))
+        : DEFAULT_HEAD_R,
   };
 }
 
@@ -424,6 +483,18 @@ function SnowmanView({
 }: SnowmanViewProps): React.ReactElement {
   const color = COLOR_THEMES[sm.color];
   const showHat = sm.headwear === "none" || !sm.headwear;
+  // 按用户滚出的两个球实际大小生成，头永远自动对齐在身子正上方
+  const geom = snowmanGeom(sm.bodyR, sm.headR);
+  const kBody = geom.br / BASE_BODY_R;
+  const kHead = geom.hr / BASE_HEAD_R;
+  const bodyTransform = `scale(${kBody}) translate(-50 -${BASE_BODY_CY})`;
+  const headTransform = `translate(0 ${geom.hcy}) scale(${kHead}) translate(-50 -${BASE_HEAD_CY})`;
+  const bodyRPx = geom.br * geom.unit;
+  const bodyCyPx = (0 - geom.vbY) * geom.unit;
+  const armW = Math.max(20, bodyRPx * 0.78);
+  const armH = Math.max(34, bodyRPx * 1.05);
+  const armTop = Math.max(0, bodyCyPx - bodyRPx * 0.95);
+  const buttonR = Math.max(1.7, 2.8 * Math.min(1.35, kBody));
   return (
     <div
       className="snowman-pet"
@@ -431,8 +502,8 @@ function SnowmanView({
         position: "absolute",
         left: sm.x,
         top: sm.y,
-        width: 76,
-        height: 104,
+        width: geom.dispW,
+        height: geom.dispH,
         touchAction: "none",
         cursor: "grab",
         userSelect: "none",
@@ -516,44 +587,54 @@ function SnowmanView({
         </div>
       )}
 
-      <svg viewBox="0 0 100 120" width="76" height="104" style={{ display: "block", overflow: "visible" }}>
-        <ellipse cx="50" cy="115" rx="38" ry="5" fill="rgba(70,110,90,0.16)" />
+      <svg
+        viewBox={`${geom.vbX} ${geom.vbY} ${geom.vbW} ${geom.vbH}`}
+        width={geom.dispW}
+        height={geom.dispH}
+        style={{ display: "block", overflow: "visible" }}
+      >
+        <ellipse cx={0} cy={geom.br + 4} rx={geom.br * 1.15} ry={4} fill="rgba(70,110,90,0.16)" />
 
-        {/* 树枝手：沿用最初版路径，压在身体下面 */}
-        <g transform="scale(1.315789 1.276596)" stroke="#8d6e63" strokeWidth="2.4" strokeLinecap="round" fill="none">
-          {sm.leftArm === "up" ? (
-            <>
-              <path d="M16 60 L4 44" />
-              <path d="M10 53 L5 51 M7 49 L3 45" strokeWidth="1.8" />
-            </>
-          ) : (
-            <>
-              <path d="M16 62 L4 78" />
-              <path d="M10 67 L5 69 M7 72 L3 77" strokeWidth="1.8" />
-            </>
-          )}
-          {sm.rightArm === "up" ? (
-            <>
-              <path d="M60 60 L72 44" />
-              <path d="M66 53 L71 51 M69 49 L73 45" strokeWidth="1.8" />
-            </>
-          ) : (
-            <>
-              <path d="M60 62 L72 78" />
-              <path d="M66 67 L71 69 M69 72 L73 77" strokeWidth="1.8" />
-            </>
-          )}
+        {/* 树枝手：随身子大小自动生成，压在身体下面 */}
+        <g transform={bodyTransform}>
+          <g transform="scale(1.315789 1.276596)" stroke="#8d6e63" strokeWidth="2.4" strokeLinecap="round" fill="none">
+            {sm.leftArm === "up" ? (
+              <>
+                <path d="M16 60 L4 44" />
+                <path d="M10 53 L5 51 M7 49 L3 45" strokeWidth="1.8" />
+              </>
+            ) : (
+              <>
+                <path d="M16 62 L4 78" />
+                <path d="M10 67 L5 69 M7 72 L3 77" strokeWidth="1.8" />
+              </>
+            )}
+            {sm.rightArm === "up" ? (
+              <>
+                <path d="M60 60 L72 44" />
+                <path d="M66 53 L71 51 M69 49 L73 45" strokeWidth="1.8" />
+              </>
+            ) : (
+              <>
+                <path d="M60 62 L72 78" />
+                <path d="M66 67 L71 69 M69 72 L73 77" strokeWidth="1.8" />
+              </>
+            )}
+          </g>
         </g>
 
-        <ellipse cx="50" cy="86.8" rx="31.6" ry="30.6" fill="#fff" stroke="#d7e5ef" strokeWidth="1.8" />
-        <ellipse cx="50" cy="39.6" rx="22.4" ry="21.7" fill="#fff" stroke="#d7e5ef" strokeWidth="1.8" />
-        {renderFace(sm.expression, customMap.expression)}
-        {renderScarf(sm.scarf, sm.color, customMap.scarf)}
-        {showHat ? <DefaultHat color={sm.color} /> : renderHeadwear(sm.headwear, customMap.headwear)}
+        {/* 身子与头：直接使用滚出来的大小 */}
+        <circle cx={0} cy={0} r={geom.br} fill="#fff" stroke="#d7e5ef" strokeWidth={Math.max(1.2, 1.8 * Math.min(1.6, kBody))} />
+        <circle cx={0} cy={geom.hcy} r={geom.hr} fill="#fff" stroke="#d7e5ef" strokeWidth={Math.max(1.2, 1.8 * Math.min(1.6, kHead))} />
+        <g transform={headTransform}>{renderFace(sm.expression, customMap.expression)}</g>
+        <g transform={bodyTransform}>{renderScarf(sm.scarf, sm.color, customMap.scarf)}</g>
+        <g transform={headTransform}>
+          {showHat ? <DefaultHat color={sm.color} /> : renderHeadwear(sm.headwear, customMap.headwear)}
+        </g>
 
-        <circle cx="50" cy="79" r="2.8" fill="#c7d5e0" />
-        <circle cx="50" cy="92" r="2.8" fill="#c7d5e0" />
-        <circle cx="50" cy="105" r="2.8" fill="#c7d5e0" />
+        <circle cx={0} cy={-0.34 * geom.br} r={buttonR} fill="#c7d5e0" />
+        <circle cx={0} cy={0} r={buttonR} fill="#c7d5e0" />
+        <circle cx={0} cy={0.34 * geom.br} r={buttonR} fill="#c7d5e0" />
       </svg>
 
       {/* 树枝手热区（切换姿势） */}
@@ -564,10 +645,10 @@ function SnowmanView({
         }}
         style={{
           position: "absolute",
-          left: -2,
-          top: 56,
-          width: 28,
-          height: 46,
+          left: 0,
+          top: armTop,
+          width: armW,
+          height: armH,
           touchAction: "none",
           cursor: "pointer",
         }}
@@ -580,10 +661,10 @@ function SnowmanView({
         }}
         style={{
           position: "absolute",
-          right: -2,
-          top: 56,
-          width: 28,
-          height: 46,
+          right: 0,
+          top: armTop,
+          width: armW,
+          height: armH,
           touchAction: "none",
           cursor: "pointer",
         }}
@@ -702,6 +783,8 @@ function SnowmanEffect({ active, canCreate }: SnowmanEffectProps): React.ReactEl
     headwear: "none",
     scarf: "default",
     bubble: { type: "none", lines: emptyLines() },
+    bodyR: DEFAULT_BODY_R,
+    headR: DEFAULT_HEAD_R,
   });
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     headwear: false,
@@ -724,7 +807,15 @@ function SnowmanEffect({ active, canCreate }: SnowmanEffectProps): React.ReactEl
   const BALL_MAX_R = 32;
   const MAX_BALLS = 2;
   const ballsRef = useRef<Ball[]>([]);
-  const dragBallRef = useRef<{ id: number; lastX: number; lastT: number; vx: number; grow: boolean } | null>(null);
+  const dragBallRef = useRef<{
+    id: number;
+    lastX: number;
+    lastT: number;
+    vx: number;
+    grow: boolean;
+    offX: number;
+    offY: number;
+  } | null>(null);
   const ballSeqRef = useRef(1);
   const rafRef = useRef<number | null>(null);
 
@@ -768,7 +859,7 @@ function SnowmanEffect({ active, canCreate }: SnowmanEffectProps): React.ReactEl
   );
 
   /* ---------- 弹窗打开/关闭 ---------- */
-  const openCreate = useCallback(() => {
+  const openCreate = useCallback((init?: { bodyR?: number; headR?: number; spawnX?: number }) => {
     setEditingId(null);
     setDraft({
       name: "小雪人",
@@ -779,6 +870,9 @@ function SnowmanEffect({ active, canCreate }: SnowmanEffectProps): React.ReactEl
       headwear: "none",
       scarf: "default",
       bubble: { type: "none", lines: emptyLines() },
+      bodyR: init?.bodyR ?? DEFAULT_BODY_R,
+      headR: init?.headR ?? DEFAULT_HEAD_R,
+      spawnX: init?.spawnX,
     });
     setDialogOpen(true);
   }, []);
@@ -802,6 +896,8 @@ function SnowmanEffect({ active, canCreate }: SnowmanEffectProps): React.ReactEl
             mimi: [...sm.bubble.lines.mimi],
           },
         },
+        bodyR: sm.bodyR,
+        headR: sm.headR,
       });
       setDialogOpen(true);
     },
@@ -829,19 +925,17 @@ function SnowmanEffect({ active, canCreate }: SnowmanEffectProps): React.ReactEl
         )
       );
     } else {
-      // 新建：站到绿色卡片顶边的空位
+      // 新建：按用户滚出的两个球实际大小生成，底部站在绿色卡片顶边
       const id = uid();
       const vw = typeof window !== "undefined" ? window.innerWidth : 800;
       const rect = typeof document !== "undefined" ? document.querySelector<HTMLElement>(".home-family-card")?.getBoundingClientRect() : null;
       const left = rect ? rect.left : 16;
       const right = rect ? rect.right : vw - 16;
       const top = rect ? rect.top : 20;
-      const perRow = Math.max(1, Math.floor((right - left - 16) / 90));
-      const idx = snowmen.length;
-      const row = Math.floor(idx / perRow);
-      const col = idx % perRow;
-      const x = left + 8 + col * 88;
-      const y = Math.max(0, top - 104 + 2) - row * 8;
+      const geom = snowmanGeom(draft.bodyR, draft.headR);
+      const centerX = draft.spawnX ?? (left + right) / 2;
+      const x = Math.min(Math.max(centerX - geom.dispW / 2, left), Math.max(left, right - geom.dispW));
+      const y = top - geom.dispH + 2;
       const nm: Snowman = {
         id,
         name: draft.name.trim() || "小雪人",
@@ -854,12 +948,14 @@ function SnowmanEffect({ active, canCreate }: SnowmanEffectProps): React.ReactEl
         headwear: draft.headwear,
         scarf: draft.scarf,
         bubble: { type: draft.bubble.type, lines: cloneLines(draft.bubble.lines) },
+        bodyR: draft.bodyR,
+        headR: draft.headR,
       };
       setSnowmen((prev) => [...prev, nm]);
     }
     setDialogOpen(false);
     setEditingId(null);
-  }, [draft, editingId, snowmen.length]);
+  }, [draft, editingId]);
 
   /* ---------- 删除雪人 ---------- */
   const deleteCurrent = useCallback(() => {
@@ -1147,7 +1243,7 @@ function SnowmanEffect({ active, canCreate }: SnowmanEffectProps): React.ReactEl
       for (const b of ballsRef.current) {
         const drag = dragBallRef.current;
         if (drag?.id === b.id) {
-          b.y = ground - b.r;
+          // 拖动中的球位置由指针控制（可抬起），不在这里回落到地面
           continue;
         }
         b.x += b.vx * dt;
@@ -1229,11 +1325,19 @@ function SnowmanEffect({ active, canCreate }: SnowmanEffectProps): React.ReactEl
     if (!rect) return;
     e.currentTarget.setPointerCapture(e.pointerId);
 
-    // 按住已有雪球可继续拖动；按住空白积雪则拖出一个新小球
+    // 按住已有雪球可以把它抬起来；按住空白积雪则拖出一个新小球
     const hitBall = ballsRef.current.find((b) => Math.hypot(b.x - e.clientX, b.y - e.clientY) <= b.r + 12);
     if (hitBall) {
       hitBall.vx = 0;
-      dragBallRef.current = { id: hitBall.id, lastX: e.clientX, lastT: performance.now(), vx: 0, grow: false };
+      dragBallRef.current = {
+        id: hitBall.id,
+        lastX: e.clientX,
+        lastT: performance.now(),
+        vx: 0,
+        grow: false,
+        offX: hitBall.x - e.clientX,
+        offY: hitBall.y - e.clientY,
+      };
       return;
     }
     if (ballsRef.current.length >= MAX_BALLS) return;
@@ -1247,7 +1351,15 @@ function SnowmanEffect({ active, canCreate }: SnowmanEffectProps): React.ReactEl
       vx: 0,
     };
     ballsRef.current.push(ball);
-    dragBallRef.current = { id: ball.id, lastX: e.clientX, lastT: performance.now(), vx: 0, grow: true };
+    dragBallRef.current = {
+      id: ball.id,
+      lastX: e.clientX,
+      lastT: performance.now(),
+      vx: 0,
+      grow: true,
+      offX: 0,
+      offY: 0,
+    };
   };
 
   const handleZoneMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1262,9 +1374,16 @@ function SnowmanEffect({ active, canCreate }: SnowmanEffectProps): React.ReactEl
     drag.lastX = e.clientX;
     drag.lastT = now;
     drag.vx = (dx / dt) * 1000;
-    ball.x = clamp(ball.x + dx, rect.left + ball.r, Math.max(rect.left + ball.r, rect.right - ball.r));
-    if (drag.grow) ball.r = Math.min(BALL_MAX_R, ball.r + Math.abs(dx) * 0.06);
-    ball.y = rect.top + 1 - ball.r;
+    if (drag.grow) {
+      // 新球贴着积雪滚，边滚边变大
+      ball.r = Math.min(BALL_MAX_R, ball.r + Math.abs(dx) * 0.06);
+      ball.x = clamp(ball.x + dx, rect.left + ball.r, Math.max(rect.left + ball.r, rect.right - ball.r));
+      ball.y = rect.top + 1 - ball.r;
+    } else {
+      // 已滚好的球可以整颗抬起，跟随指针移动
+      ball.x = clamp(e.clientX + drag.offX, rect.left + ball.r, Math.max(rect.left + ball.r, rect.right - ball.r));
+      ball.y = clamp(e.clientY + drag.offY, ball.r + 4, rect.top + 1 - ball.r);
+    }
   };
 
   const handleZoneUp = () => {
@@ -1272,17 +1391,24 @@ function SnowmanEffect({ active, canCreate }: SnowmanEffectProps): React.ReactEl
     if (!drag) return;
     dragBallRef.current = null;
     const ball = ballsRef.current.find((b) => b.id === drag.id);
+    const rect = cardRectRef.current;
     if (!ball) return;
     ball.vx = 0;
 
-    // 松手时两球足够接近才叠合，被拖动的球作为头，另一个作为身子
+    // 先按抬起位置判断叠合：哪个球在上面哪个就是头，不论大小
     if (ballsRef.current.length === 2) {
       const other = ballsRef.current.find((b) => b.id !== ball.id);
-      if (other && Math.hypot(ball.x - other.x, ball.y - other.y) <= (ball.r + other.r) * 0.7) {
+      if (other && Math.hypot(ball.x - other.x, ball.y - other.y) <= (ball.r + other.r) * 0.85) {
+        const head = ball.y <= other.y ? ball : other;
+        const body = head.id === ball.id ? other : ball;
+        const spawnX = (ball.x + other.x) / 2;
         ballsRef.current = [];
-        openCreate();
+        openCreate({ bodyR: body.r, headR: head.r, spawnX });
+        return;
       }
     }
+    // 没叠合就落回卡片顶边
+    if (rect) ball.y = rect.top + 1 - ball.r;
   };
 
   /* ---------- 渲染气泡板块输入 ---------- */
