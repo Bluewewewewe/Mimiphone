@@ -798,7 +798,7 @@ function SnowmanEffect({ active, canCreate }: SnowmanEffectProps): React.ReactEl
   const lineIndexRef = useRef<Record<string, number>>({});
   const lineTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
-  // 制作区：锚定绿色卡片（.home-family-card）顶边
+  // 制作区：锚定绿色卡片（.mimi-family-card）顶边
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const hitRef = useRef<HTMLDivElement | null>(null);
   const cardRectRef = useRef<{ left: number; right: number; top: number } | null>(null);
@@ -928,7 +928,7 @@ function SnowmanEffect({ active, canCreate }: SnowmanEffectProps): React.ReactEl
       // 新建：按用户滚出的两个球实际大小生成，底部站在绿色卡片顶边
       const id = uid();
       const vw = typeof window !== "undefined" ? window.innerWidth : 800;
-      const rect = typeof document !== "undefined" ? document.querySelector<HTMLElement>(".home-family-card")?.getBoundingClientRect() : null;
+      const rect = typeof document !== "undefined" ? document.querySelector<HTMLElement>(".mimi-family-card")?.getBoundingClientRect() : null;
       const left = rect ? rect.left : 16;
       const right = rect ? rect.right : vw - 16;
       const top = rect ? rect.top : 20;
@@ -1130,7 +1130,7 @@ function SnowmanEffect({ active, canCreate }: SnowmanEffectProps): React.ReactEl
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const card = document.querySelector<HTMLElement>(".home-family-card");
+    const card = document.querySelector<HTMLElement>(".mimi-family-card");
     if (!card) return;
 
     const FPS_INTERVAL = 1000 / 45;
