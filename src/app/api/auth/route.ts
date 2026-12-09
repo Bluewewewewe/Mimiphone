@@ -638,6 +638,38 @@ export async function POST(request: NextRequest) {
         inviterId = invite.owner_id as string;
       }
 
+      // 一个微博只能绑一个账号。
+      // 比之前先归一化：https://www.weibo.com/u/123/ 和 weibo.com/u/123 算同一个，
+      // 不然换个写法就能绕过去。
+      const normWeiboLink = (raw: string) =>
+        String(raw || "")
+          .trim()
+          .toLowerCase()
+          .replace(/^https?:\/\//, "")
+          .replace(/^www\./, "")
+          .replace(/[?#].*$/, "")
+          .replace(/\/+$/, "");
+
+      const myWeiboNorm = normWeiboLink(finalWeiboLink);
+      if (myWeiboNorm) {
+        const { data: linkRows } = await supabase
+          .from("users")
+          .select("username, weibo_link")
+          .not("weibo_link", "is", null);
+
+        const boundTo = (linkRows || []).find(
+          (r) => normWeiboLink(r.weibo_link as string) === myWeiboNorm
+        );
+        if (boundTo) {
+          return NextResponse.json(
+            {
+              error: `这个微博已经绑定过账号了（账号 ${boundTo.username}），一个微博只能绑一个号`,
+            },
+            { status: 409 }
+          );
+        }
+      }
+
       const passwordHash = await bcrypt.hash(password, 10);
 
       const insertPayload: Record<string, unknown> = {
