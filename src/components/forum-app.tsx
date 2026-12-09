@@ -1144,6 +1144,19 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
             .filter(p => p.section === "announce" && p.status === "normal")
             .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
         const shortDate = String(pinnedAnnounce?.createdAt || "").slice(0, 10);
+        const noticeTitle = pinnedAnnounce?.title || "【官方公告】招募UI和研发，运营米米！";
+        const noticeDate = pinnedAnnounce ? shortDate : "2026/09/26";
+        const openNotice = async () => {
+            if (pinnedAnnounce) {
+                setDetailReturnView("sections");
+                setView("postDetail");
+                const fresh = await fetchForumPostDetail(pinnedAnnounce.id);
+                setCurrentPost(fresh || pinnedAnnounce);
+            } else {
+                setCurrentSection("announce");
+                setView("posts");
+            }
+        };
         const latestPosts = posts
             .filter(p => p.status === "normal" && p.section !== "announce")
             .slice()
@@ -1193,6 +1206,25 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                 </div>
 
                 <div className="forum-scroll">
+                    {/* 官方公告：顶部横幅 */}
+                    <div
+                        className="forum-notice-bar"
+                        role="button"
+                        tabIndex={0}
+                        style={{ marginBottom: 12 }}
+                        onClick={openNotice}
+                        onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                (e.currentTarget as HTMLDivElement).click();
+                            }
+                        }}>
+                        <span style={{ fontSize: 14, flexShrink: 0 }}>📢</span>
+                        <span className="forum-notice-bar-title">{noticeTitle}</span>
+                        <span className="forum-notice-bar-date">{noticeDate}</span>
+                        <span className="forum-notice-bar-arrow">›</span>
+                    </div>
+
                     {/* 搜索入口 */}
                     <div onClick={() => setView("search")} className="forum-search-pill" style={{ marginBottom: 12 }}>
                         <span>🔍</span>
@@ -1217,31 +1249,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                         </div>
                     )}
 
-                    {/* 官方通知：紧凑一条 */}
-                    {pinnedAnnounce && (
-                        <div
-                            className="forum-notice-bar"
-                            role="button"
-                            tabIndex={0}
-                            style={{ marginBottom: 12 }}
-                            onClick={async () => {
-                                setDetailReturnView("sections");
-                                setView("postDetail");
-                                const fresh = await fetchForumPostDetail(pinnedAnnounce.id);
-                                setCurrentPost(fresh || pinnedAnnounce);
-                            }}
-                            onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                    e.preventDefault();
-                                    (e.currentTarget as HTMLDivElement).click();
-                                }
-                            }}>
-                            <span style={{ fontSize: 14, flexShrink: 0 }}>📢</span>
-                            <span className="forum-notice-bar-title">{pinnedAnnounce.title}</span>
-                            <span className="forum-notice-bar-date">{shortDate}</span>
-                            <span className="forum-notice-bar-arrow">›</span>
-                        </div>
-                    )}
+
 
                     {/* 管理员快捷入口：一行两个小按钮 */}
                     {isAdmin && (
