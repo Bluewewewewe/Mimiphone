@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import MeHubBackground, { useMeHubBackground } from "./MeHubBackground";
+import MeHubBackground, { useMeHubBackground, useMeHubHeaderCover } from "./MeHubBackground";
 import ProfileCard from "./ProfileCard";
 import ModuleSection from "./ModuleSection";
 import FooterActions from "./FooterActions";
@@ -39,7 +39,8 @@ export default function MeHubApp({
   onOpenForum,
   onOpenPickup,
 }: MeHubAppProps) {
-  const { bg, choose } = useMeHubBackground();
+  const { bg } = useMeHubBackground();
+  const { headerBg, chooseHeader } = useMeHubHeaderCover();
   const [profile, setProfile] = useState<MeProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -80,29 +81,31 @@ export default function MeHubApp({
   return (
     <MeHubBackground image={bg}>
       <div className="mehub-shell">
-        <div className="mehub-topbar">
-          <button type="button" className="mehub-icon-btn mehub-back-btn" onClick={onClose} aria-label="返回">
-            ‹
-          </button>
-          <span className="mehub-title">我的</span>
-          <div className="mehub-topbar-actions">
-            <button type="button" className="mehub-icon-btn" onClick={onOpenSettings} title="设置" aria-label="设置">
-              ⚙️
-            </button>
-          </div>
-        </div>
-
         <div className="mehub-scroll" ref={scrollRef} onScroll={handleScroll}>
-          <ProfileCard
-            profile={profile}
-            loading={profileLoading}
-            isAdmin={isAdmin}
-            onAvatarUpdated={(url) =>
-              setProfile((prev) => (prev ? { ...prev, avatarUrl: url } : prev))
-            }
-            showToast={showToast}
-            onPickBackground={choose}
-          />
+          <div className="mehub-sticky-header">
+            <div className="mehub-topbar">
+              <button type="button" className="mehub-icon-btn mehub-back-btn" onClick={onClose} aria-label="返回">
+                ‹
+              </button>
+              <span className="mehub-title">我的</span>
+              <div className="mehub-topbar-actions">
+                <button type="button" className="mehub-icon-btn" onClick={onOpenSettings} title="设置" aria-label="设置">
+                  ⚙️
+                </button>
+              </div>
+            </div>
+            <ProfileCard
+              profile={profile}
+              loading={profileLoading}
+              isAdmin={isAdmin}
+              headerBg={headerBg}
+              onAvatarUpdated={(url) =>
+                setProfile((prev) => (prev ? { ...prev, avatarUrl: url } : prev))
+              }
+              showToast={showToast}
+              onPickHeader={chooseHeader}
+            />
+          </div>
 
           {groups.map((group) => (
             <ModuleSection

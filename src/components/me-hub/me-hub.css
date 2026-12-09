@@ -104,7 +104,7 @@
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 4px 14px 0;
+  padding: 0 14px 0;
   scrollbar-width: none;
 }
 
@@ -129,16 +129,53 @@
   padding: 16px;
 }
 
-/* 个人信息卡 */
+/* 顶部吸顶：标题栏 + 资料区合成一整块通栏白框（抵消 .mehub-scroll 的左右 padding） */
+.mehub-sticky-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin: 0 -14px 14px;
+  background: #fffdf8;
+  border-radius: 0 0 20px 20px;
+  box-shadow: 0 6px 18px rgba(120, 95, 70, 0.08);
+  overflow: hidden;
+}
+
+/* 个人信息卡（通栏铺满；底色由外层白框提供） */
 .mehub-profile-card {
   display: flex;
   align-items: center;
   gap: 14px;
-  margin-bottom: 14px;
+  margin: 0;
+  width: 100%;
+  padding: 16px 18px 18px;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  position: relative;
+  overflow: hidden;
+}
+
+.mehub-profile-cover {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  z-index: 0;
+}
+
+.mehub-profile-veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 253, 248, 0.5), rgba(255, 253, 248, 0.82));
+  z-index: 0;
 }
 
 .mehub-avatar {
   position: relative;
+  z-index: 1;
   width: 64px;
   height: 64px;
   flex: 0 0 auto;
@@ -174,6 +211,8 @@
 }
 
 .mehub-profile-info {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-width: 0;
   display: flex;
