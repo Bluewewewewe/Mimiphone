@@ -367,6 +367,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
     const [currentSection, setCurrentSection] = useState<string | null>(null);
     const [currentPost, setCurrentPost] = useState<ForumPost | null>(null);
     const [posts, setPosts] = useState<ForumPost[]>([]);
+    const [noticePost, setNoticePost] = useState<ForumPost | null>(null);
     const [sortBy, setSortBy] = useState<"latest" | "hot" | "essence">("latest");
     const [isLoading, setIsLoading] = useState(false);
     const [apiError, setApiError] = useState<string | null>(null);
@@ -631,6 +632,22 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
             }
         }
         loadFromCloud();
+        return () => { cancelled = true; };
+    }, []);
+
+    // 单独拉取最新官方公告，保证首页公告条始终显示
+    useEffect(() => {
+        let cancelled = false;
+        (async () => {
+            try {
+                const list = await fetchForumPosts("announce");
+                if (cancelled) return;
+                const latest = list
+                    .filter(p => p.status === "normal")
+                    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+                if (latest) setNoticePost(latest);
+            } catch {}
+        })();
         return () => { cancelled = true; };
     }, []);
 
@@ -1123,7 +1140,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
     };
 
     const renderSections = () => {
-        const pinnedAnnounce = posts
+        const pinnedAnnounce = noticePost || posts
             .filter(p => p.section === "announce" && p.status === "normal")
             .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
         const shortDate = String(pinnedAnnounce?.createdAt || "").slice(0, 10);
@@ -1138,6 +1155,11 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                 {/* 顶部标题栏 */}
                 <div className="forum-header">
                     <div className="forum-header-row">
+                        <button
+                            type="button"
+                            className="forum-header-btn forum-back-btn"
+                            aria-label="返回"
+                            onClick={() => { if (onClose) onClose(); }}>←</button>
                         <div style={{ minWidth: 0 }}>
                             <div className="forum-header-title">💬 社区论坛</div>
                             <div className="forum-header-sub">甜玉米粉丝交流社区</div>
@@ -2151,11 +2173,16 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
             <div className="forum-app">
                 <div className="forum-header" style={{ paddingBottom: 14 }}>
                     <div className="forum-header-row">
-                        {!isTab && (
-                            <button
-                                className="forum-header-btn forum-back-btn"
-                                onClick={() => setView("sections")}>←</button>
-                        )}
+                        <button
+                            className="forum-header-btn forum-back-btn"
+                            aria-label="返回"
+                            onClick={() => {
+                                if (isTab) {
+                                    if (onClose) onClose(); else goMainTab("home");
+                                } else {
+                                    setView("sections");
+                                }
+                            }}>←</button>
                         <div className="forum-header-title" style={{ fontSize: 18 }}>消息</div>
                         <div className="forum-header-actions">
                             <button
@@ -2266,7 +2293,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                     username={current}
                     isSelf={isSelf}
                     embedded
-                    onBack={canGoBack ? closeProfile : undefined}
+                    onBack={canGoBack ? closeProfile : onClose}
                     onOpenPost={async (postId) => {
                         setDetailReturnView("notifications");
                         const fresh = await fetchForumPostDetail(postId);

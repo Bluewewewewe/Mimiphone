@@ -2501,3 +2501,10 @@ button.forum-action {
   }
 }
 
+/* 手机端：社区板块单独一行；电脑端保持并排 */
+@media (max-width: 767px) {
+  .forum-section-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
