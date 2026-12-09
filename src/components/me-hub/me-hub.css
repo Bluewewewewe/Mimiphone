@@ -251,6 +251,13 @@
   line-height: 1;
 }
 
+.mehub-tile-appicon {
+  font-size: 12px;
+  line-height: 1;
+  margin-right: 3px;
+  opacity: 0.9;
+}
+
 .mehub-section-name {
   font-size: 15px;
   font-weight: 800;

@@ -9,6 +9,7 @@ interface ProfileCardProps {
   isAdmin?: boolean;
   onAvatarUpdated: (url: string) => void;
   showToast: (msg: string) => void;
+  onPickBackground: () => void;
 }
 
 function formatJoinedAt(iso: string): string {
@@ -24,6 +25,7 @@ export default function ProfileCard({
   isAdmin,
   onAvatarUpdated,
   showToast,
+  onPickBackground,
 }: ProfileCardProps) {
   const [uploading, setUploading] = useState(false);
 
@@ -88,11 +90,12 @@ export default function ProfileCard({
   const tags = ["🌽 米米宇宙居民", isAdmin ? "管理员" : "普通成员"];
 
   return (
-    <div className="mehub-card mehub-profile-card">
+    <div className="mehub-card mehub-profile-card" onDoubleClick={onPickBackground} title="双击更换背景照片">
       <button
         type="button"
         className="mehub-avatar"
         onClick={handlePickAvatar}
+        onDoubleClick={(e) => e.stopPropagation()}
         title={uploading ? "上传中…" : "点击更换头像"}
         aria-label="更换头像"
       >

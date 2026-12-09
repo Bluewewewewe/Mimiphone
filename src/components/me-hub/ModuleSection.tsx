@@ -24,6 +24,7 @@ export default function ModuleSection({ group, installed, onOpen, showToast }: M
           <EntryTile
             key={entry.id}
             entry={entry}
+            appIcon={group.icon}
             installed={installed}
             onOpen={onOpen}
             showToast={showToast}

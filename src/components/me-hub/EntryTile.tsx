@@ -8,12 +8,13 @@ type TileStatus = "loading" | "ready" | "empty" | "error";
 
 interface EntryTileProps {
   entry: MeEntryDef;
+  appIcon?: string;
   installed: boolean;
   onOpen: (target: MeHubTarget) => void;
   showToast: (msg: string) => void;
 }
 
-export default function EntryTile({ entry, installed, onOpen, showToast }: EntryTileProps) {
+export default function EntryTile({ entry, appIcon, installed, onOpen, showToast }: EntryTileProps) {
   const [status, setStatus] = useState<TileStatus>("loading");
   const [data, setData] = useState<MeEntryData | null>(null);
 
@@ -90,7 +91,10 @@ export default function EntryTile({ entry, installed, onOpen, showToast }: Entry
         <div className="mehub-tile-thumb" style={{ background: `${entry.brand}1A`, color: entry.brand }}>
           {latest?.thumb ? <img src={latest.thumb} alt="" /> : <span>{entry.icon}</span>}
         </div>
-        <span className="mehub-tile-name">{entry.name}</span>
+        <span className="mehub-tile-name">
+          {appIcon && <span className="mehub-tile-appicon" aria-hidden>{appIcon}</span>}
+          {entry.name}
+        </span>
       </div>
 
       {!installed ? (

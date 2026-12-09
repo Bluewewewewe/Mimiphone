@@ -86,9 +86,6 @@ export default function MeHubApp({
           </button>
           <span className="mehub-title">我的</span>
           <div className="mehub-topbar-actions">
-            <button type="button" className="mehub-icon-btn" onClick={choose} title="更换背景" aria-label="更换背景">
-              🖼️
-            </button>
             <button type="button" className="mehub-icon-btn" onClick={onOpenSettings} title="设置" aria-label="设置">
               ⚙️
             </button>
@@ -104,6 +101,7 @@ export default function MeHubApp({
               setProfile((prev) => (prev ? { ...prev, avatarUrl: url } : prev))
             }
             showToast={showToast}
+            onPickBackground={choose}
           />
 
           {groups.map((group) => (
