@@ -58,6 +58,8 @@ interface UserProfileAppProps {
   onBack?: () => void;
   onOpenPost?: (postId: string) => void;
   onOpenUser?: (username: string) => void;
+  /** 首次进入时默认选中的 tab（仅影响初始子页，不改变默认行为） */
+  initialTab?: "posts" | "likes" | "favorites" | "pickup";
 }
 
 async function forumApi(action: string, payload: Record<string, unknown> = {}) {
@@ -100,6 +102,7 @@ export default function UserProfileApp({
   onBack,
   onOpenPost,
   onOpenUser,
+  initialTab,
 }: UserProfileAppProps) {
   // 嵌在论坛「我」页时跟随论坛的暖陶色，独立主页仍沿用原橙色
   const accent = embedded ? "#c9714a" : "#f97316";
@@ -146,20 +149,27 @@ export default function UserProfileApp({
         const p = res.data as UserProfileData;
         if (cancelled) return;
         setProfile(p);
-        setActiveTab("posts");
 
+        const tab = initialTab ?? "posts";
+        setActiveTab(tab);
+
+        const listAction =
+          tab === "likes" ? "user_likes" : tab === "favorites" ? "user_favorites" : "user_posts";
         const [pr, cr] = await Promise.all([
-          forumApi("user_posts", { userId: p.id }),
+          tab === "pickup"
+            ? Promise.resolve({ success: true, data: undefined, error: undefined })
+            : forumApi(listAction, { userId: p.id }),
           forumApi("follow_counts", { userId: p.id }),
         ]);
         if (cancelled) return;
-        if (pr.success) setPosts((pr.data as ProfilePostCard[]) || []);
+        if (tab !== "pickup" && pr.success) setPosts((pr.data as ProfilePostCard[]) || []);
         if (cr.success && cr.data) {
           const c = cr.data as { following: number; followers: number; isFollowing: boolean };
           setFollowingCount(c.following);
           setFollowerCount(c.followers);
           setIsFollowing(c.isFollowing);
         }
+        if (tab === "pickup" && !cancelled) await loadPickupData(p.username);
       } catch {
         if (!cancelled) setLoadError("加载失败，请稍后重试");
       } finally {
@@ -170,6 +180,8 @@ export default function UserProfileApp({
     return () => {
       cancelled = true;
     };
+    // 仅首次加载时应用 initialTab，后续切换由应用内 tab 控制
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [username]);
 
   // 身份标签
@@ -224,6 +236,40 @@ export default function UserProfileApp({
       setBadgeBusy(false);
     }
   };
+  async function loadPickupData(targetUsername: string) {
+    setPickupLoading(true);
+    setPickupPage(1);
+    setPickupError("");
+    try {
+      const token = localStorage.getItem("auth_token") || "";
+      const viewer = isSelf ? targetUsername : "";
+      const params = new URLSearchParams({
+        action: "my_posts",
+        username: targetUsername,
+        page: "1",
+        pageSize: "20",
+      });
+      if (viewer) params.set("viewer", viewer);
+      const res = await fetch("/api/pickup?" + params.toString(), {
+        headers: token ? { Authorization: "Bearer " + token } : {},
+      });
+      const json = (await res.json()) as { success: boolean; data?: PickupPost[]; total?: number; error?: string };
+      if (json.success) {
+        setPickupPosts(json.data || []);
+        setPickupTotal(json.total || 0);
+      } else {
+        const msg = json.error || "";
+        // 登录过期类错误不弹 alert 打断用户
+        if (!msg.includes("未登录") && !msg.includes("登录已过期")) {
+          setPickupError(msg || "加载演绎帖子失败");
+        }
+      }
+    } catch {
+      alert("加载演绎帖子失败");
+    } finally {
+      setPickupLoading(false);
+    }
+  }
 
   async function switchTab(tab: "posts" | "likes" | "favorites" | "pickup") {
     if (!profile) return;
@@ -240,38 +286,7 @@ export default function UserProfileApp({
       if (r.success) setPosts((r.data as ProfilePostCard[]) || []);
       else alert(r.error || "加载失败");
     } else if (tab === "pickup") {
-      setPickupLoading(true);
-      setPickupPage(1);
-      setPickupError("");
-      try {
-        const token = localStorage.getItem("auth_token") || "";
-        const viewer = isSelf ? profile.username : "";
-        const params = new URLSearchParams({
-          action: "my_posts",
-          username: profile.username,
-          page: "1",
-          pageSize: "20",
-        });
-        if (viewer) params.set("viewer", viewer);
-        const res = await fetch("/api/pickup?" + params.toString(), {
-          headers: token ? { Authorization: "Bearer " + token } : {},
-        });
-        const json = (await res.json()) as { success: boolean; data?: PickupPost[]; total?: number; error?: string };
-        if (json.success) {
-          setPickupPosts(json.data || []);
-          setPickupTotal(json.total || 0);
-        } else {
-          const msg = json.error || "";
-          // 登录过期类错误不弹 alert 打断用户
-          if (!msg.includes("未登录") && !msg.includes("登录已过期")) {
-            setPickupError(msg || "加载演绎帖子失败");
-          }
-        }
-      } catch {
-        alert("加载演绎帖子失败");
-      } finally {
-        setPickupLoading(false);
-      }
+      await loadPickupData(profile.username);
     }
   }
 

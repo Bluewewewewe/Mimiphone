@@ -160,7 +160,7 @@ function timeAgo(ts: string): string {
 // ============================================================
 // 主组件
 // ============================================================
-export function PickupApp({ onClose, loginUsername }: { onClose: () => void; loginUsername: string }) {
+export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose: () => void; loginUsername: string; initialMyPosts?: "created" | "joined" }) {
     const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") || "" : "";
     const [me, setMe] = useState<{ name: string; emoji: string }>({ name: loginUsername, emoji: "🐰" });
     const [myId, setMyId] = useState<string>("");
@@ -833,6 +833,14 @@ export function PickupApp({ onClose, loginUsername }: { onClose: () => void; log
   useEffect(() => {
     if (view.kind === "mypage") loadMyRooms();
   }, [view, loadMyRooms]);
+
+  // 从「我的」聚合页直达原生「个人主页」，并切到目标 tab（默认行为不变）
+  useEffect(() => {
+    if (!initialMyPosts) return;
+    setMyRoomTab(initialMyPosts === "joined" ? "joined" : "hosted");
+    setView({ kind: "mypage" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // -------- 通知中心 --------
   const loadNotifs = useCallback(async (page = 1) => {

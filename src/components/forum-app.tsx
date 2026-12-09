@@ -352,17 +352,27 @@ interface ForumAppProps {
     onViewUserProfile?: (username: string) => void;
     initialPostId?: string | null;
     onConsumeInitialPost?: () => void;
+    /** 从外部直达「我」页并指定初始 tab（仅初始子页，不改变默认行为） */
+    initialMeTab?: "posts" | "likes" | "favorites" | "pickup";
 }
 
-export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initialPostId = null, onConsumeInitialPost }: ForumAppProps = {}) {
-    const [view, setView] = useState<"sections" | "posts" | "postDetail" | "newPost" | "search" | "notifications" | "messages" | "me">("sections");
-    const [mainTab, setMainTab] = useState<"home" | "messages" | "me">("home");
+export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initialPostId = null, onConsumeInitialPost, initialMeTab }: ForumAppProps = {}) {
+    const [view, setView] = useState<"sections" | "posts" | "postDetail" | "newPost" | "search" | "notifications" | "messages" | "me">(initialMeTab ? "me" : "sections");
+    const [mainTab, setMainTab] = useState<"home" | "messages" | "me">(initialMeTab ? "me" : "home");
     const [followingPosts, setFollowingPosts] = useState<ForumPost[]>([]);
     const [followingLoaded, setFollowingLoaded] = useState(false);
     const [followingLoading, setFollowingLoading] = useState(false);
     const [followingError, setFollowingError] = useState<string | null>(null);
     const [guestPrompt, setGuestPrompt] = useState<"" | "messages" | "me">("");
-    const [profileChain, setProfileChain] = useState<string[]>([]);
+    const [profileChain, setProfileChain] = useState<string[]>(initialMeTab ? [loginUsername] : []);
+    const [meInitialTab, setMeInitialTab] = useState(initialMeTab);
+
+    // 初始 tab 只在第一次进入「我」时生效，之后按用户自己的切换
+    useEffect(() => {
+        if (!meInitialTab) return;
+        const timer = setTimeout(() => setMeInitialTab(undefined), 0);
+        return () => clearTimeout(timer);
+    }, [meInitialTab]);
 
     const [currentSection, setCurrentSection] = useState<string | null>(null);
     const [currentPost, setCurrentPost] = useState<ForumPost | null>(null);
@@ -2301,6 +2311,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                     username={current}
                     isSelf={isSelf}
                     embedded
+                    initialTab={isSelf ? meInitialTab : undefined}
                     onBack={canGoBack ? closeProfile : onClose}
                     onOpenPost={async (postId) => {
                         setDetailReturnView("notifications");

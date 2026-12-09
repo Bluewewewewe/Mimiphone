@@ -36,6 +36,7 @@ import {
 import dynamic from "next/dynamic";
 import { VersionUpdateToast } from "@/components/version-update-toast";
 import { VersionPopup } from "@/components/version-popup";
+import type { ForumTab, PickupTab } from "@/components/me-hub/types";
 import HomeScreen from "@/components/HomeScreen";
 import { pushLayer, goBackLayer, resetLayers } from "@/lib/phone-history";
 
@@ -65,6 +66,7 @@ const AppAdminApp = dynamic(() => import("@/components/admin/app-admin-app"), { 
 const AdminDashboard = dynamic(() => import("@/components/admin-dashboard"), { ssr: false, loading: appLoading });
 const ChangelogContent = dynamic(() => import("@/components/changelog-app").then((m) => m.ChangelogContent), { ssr: false, loading: appLoading });
 const VersionAdminPage = dynamic(() => import("@/components/version-admin").then((m) => m.VersionAdminPage), { ssr: false, loading: appLoading });
+const MeHubApp = dynamic(() => import("@/components/me-hub/MeHubApp"), { ssr: false, loading: appLoading });
 
 interface Message {
     from: "me" | "dad" | "mom" | "system";
@@ -536,6 +538,11 @@ interface AppItem {
 }
 
 const FIRST_PAGE_APPS: AppItem[] = [{
+    id: "me-hub",
+    emoji: "🪪",
+    label: "我的",
+    color: "#B07A4E"
+}, {
     id: "app-store",
     emoji: "🛒",
     label: "应用商店",
@@ -651,6 +658,7 @@ function getAppLabel(id: string, _unlocked: boolean): string {
         miniworkshop: "迷你小作坊",
         forum: "社区论坛",
         profile: "我的",
+        "me-hub": "我的",
         settings: "设置"
     };
 
@@ -969,6 +977,9 @@ export default function PhonePage() {
         return () => window.removeEventListener("message", onIframeMessage);
     }, []);
     const [forumInitialPostId, setForumInitialPostId] = useState<string | null>(null);
+    const [forumInitialTab, setForumInitialTab] = useState<ForumTab | null>(null);
+    const [pickupInitialMyPosts, setPickupInitialMyPosts] = useState<PickupTab | null>(null);
+    const [returnToMeHub, setReturnToMeHub] = useState(false);
     const [wallpaper, setWallpaper] = useState<string>("default");
     const [knobStyle, setKnobStyle] = useState<string>("circle");
     const [changePasswordCurrent, setChangePasswordCurrent] = useState("");
@@ -1556,7 +1567,15 @@ export default function PhonePage() {
             const dy = t.clientY - startY;
             if (dx > 70 && Math.abs(dy) < 60) {
                 // 层级：App 内 → 关 App；个人中心子页 → 回主页；管理后台 → 退出
-                if (currentApp) setCurrentApp(null);
+                if (currentApp) {
+                    const backToMeHub = returnToMeHub && (currentApp === "forum" || currentApp === "pickup");
+                    if (backToMeHub) {
+                        setForumInitialTab(null);
+                        setPickupInitialMyPosts(null);
+                    }
+                    setCurrentApp(backToMeHub ? "me-hub" : null);
+                    setReturnToMeHub(false);
+                }
                 else if (meSubPage !== "main") setMeSubPage("main");
                 else if (showNewAdmin) setShowNewAdmin(false);
             }
@@ -1567,7 +1586,7 @@ export default function PhonePage() {
             window.removeEventListener("touchstart", onStart);
             window.removeEventListener("touchend", onEnd);
         };
-    }, [currentApp, meSubPage, showNewAdmin]);
+    }, [currentApp, meSubPage, showNewAdmin, returnToMeHub]);
     const [identityStep, setIdentityStep] = useState(0);
     const [, setDebugMode] = useState(false);
     const [, setDebugLevel] = useState<number | "all" | null>(null);
@@ -2743,6 +2762,14 @@ export default function PhonePage() {
     }
 
     function openApp(appId: string) {
+        // 「我的」入口统一指向聚合 App（旧 me 页保留但不作为入口）
+        if (appId === "me-hub" || appId === "profile" || appId === "me") {
+            setCurrentApp("me-hub");
+            setMeSubPage("main");
+            setAppClosing(false);
+            return;
+        }
+
         const isSecondPage = SECOND_PAGE_APPS.some(a => a.id === appId);
         const isInstalledFromStore = installedStoreApps.some(a => a.id === appId);
 
@@ -2760,6 +2787,11 @@ export default function PhonePage() {
 
         setCurrentApp(appId);
         setAppClosing(false);
+
+        if (appId === "forum")
+            setForumInitialTab(null);
+        if (appId === "pickup")
+            setPickupInitialMyPosts(null);
 
         if (appId === "me")
             setMeSubPage("main");
@@ -9893,6 +9925,8 @@ export default function PhonePage() {
             return renderDressUp();
         case "me":
             return renderMe();
+        case "me-hub":
+            return renderMeHub();
         case "worldbook":
             return renderWorldBook();
         case "call":
@@ -9981,11 +10015,58 @@ export default function PhonePage() {
         );
     }
 
+    function isAppInstalled(appId: string): boolean {
+        if (FIRST_PAGE_APPS.some(a => a.id === appId))
+            return true;
+        if (SECOND_PAGE_APPS.some(a => a.id === appId))
+            return isAdmin || installedStoreApps.some(a => a.id === appId);
+        return installedStoreApps.some(a => a.id === appId);
+    }
+
+    function renderMeHub() {
+        return (
+            <MeHubApp
+                loginUsername={loginUsername}
+                isAdmin={isAdmin}
+                onClose={() => {
+                    setReturnToMeHub(false);
+                    setCurrentApp(null);
+                }}
+                onOpenSettings={() => {
+                    setReturnToMeHub(false);
+                    setCurrentApp("me");
+                    setMeSubPage("main");
+                }}
+                onManageApps={() => showToast("已接入 APP 管理开发中")}
+                isInstalled={isAppInstalled}
+                showToast={showToast}
+                onOpenForum={(tab) => {
+                    setForumInitialPostId(null);
+                    setForumInitialTab(tab);
+                    setReturnToMeHub(true);
+                    setCurrentApp("forum");
+                    setAppClosing(false);
+                }}
+                onOpenPickup={(tab) => {
+                    setPickupInitialMyPosts(tab);
+                    setReturnToMeHub(true);
+                    setCurrentApp("pickup");
+                    setAppClosing(false);
+                }}
+            />
+        );
+    }
+
     function renderPickup() {
         return (
             <PickupApp
-                onClose={() => setCurrentApp(null)}
+                onClose={() => {
+                    setPickupInitialMyPosts(null);
+                    setCurrentApp(returnToMeHub ? "me-hub" : null);
+                    setReturnToMeHub(false);
+                }}
                 loginUsername={loginUsername}
+                initialMyPosts={pickupInitialMyPosts ?? undefined}
             />
         );
     }
@@ -9993,12 +10074,19 @@ export default function PhonePage() {
     function renderForum() {
         return (
             <ForumApp
-                onClose={() => setCurrentApp(null)}
+                onClose={() => {
+                    setForumInitialTab(null);
+                    setForumInitialPostId(null);
+                    setCurrentApp(returnToMeHub ? "me-hub" : null);
+                    setReturnToMeHub(false);
+                }}
                 isAdmin={isAdmin}
                 loginUsername={loginUsername}
                 initialPostId={forumInitialPostId}
+                initialMeTab={forumInitialTab ?? undefined}
                 onConsumeInitialPost={() => setForumInitialPostId(null)}
                 onViewUserProfile={(username) => {
+                    setForumInitialTab(null);
                     setViewingUserProfile(username);
                     setUserProfileBack("forum");
                     setCurrentApp("user-profile");
@@ -10025,6 +10113,7 @@ export default function PhonePage() {
                 }}
                 onOpenPost={(postId) => {
                     setViewingUserProfile(null);
+                    setForumInitialTab(null);
                     setForumInitialPostId(postId);
                     setCurrentApp("forum");
                 }}
