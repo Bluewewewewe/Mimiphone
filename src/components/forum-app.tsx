@@ -181,7 +181,7 @@ function Avatar({ url, fallback, size = 36, onClick, ring }: {
                 width: size, height: size, borderRadius: "50%",
                 overflow: "hidden", flexShrink: 0,
                 display: "flex", alignItems: "center", justifyContent: "center",
-                background: hasUrl ? "#fff" : "linear-gradient(135deg,#efd9b6,#fca5a5)",
+                background: hasUrl ? "#fff" : "linear-gradient(135deg,#E2D3B6,#D9A79A)",
                 fontSize: size * 0.5,
                 cursor: onClick ? "pointer" : "default",
                 border: ring ? "2px solid rgba(255,255,255,0.8)" : "none",
@@ -205,7 +205,7 @@ function LeaderTitleBadge({ title }: { title?: string }) {
             borderRadius: 999,
             background: "#EEF0F8",
             color: "#5B6591",
-            border: "1px solid rgba(140,150,198,0.35)",
+            border: "1px solid rgba(150,146,120,0.35)",
             whiteSpace: "nowrap",
             flex: "0 0 auto",
         }}>{title}</span>
@@ -748,8 +748,8 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
             </div>
             <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 40 }}>
                 <div style={{ fontSize: 48, marginBottom: 12 }}>🔐</div>
-                <div style={{ fontSize: 15, fontWeight: 700, color: "#3f362c", marginBottom: 6 }}>登录后才能查看哦</div>
-                <div style={{ fontSize: 13, color: "#a2937f", marginBottom: 20, textAlign: "center" }}>
+                <div style={{ fontSize: 15, fontWeight: 700, color: "#3B342A", marginBottom: 6 }}>登录后才能查看哦</div>
+                <div style={{ fontSize: 13, color: "#948A78", marginBottom: 20, textAlign: "center" }}>
                     {guestPrompt === "messages" ? "登录后接收点赞、评论和关注通知" : "登录后管理你的主页与帖子"}
                 </div>
                 {onClose ? (
@@ -758,7 +758,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                         className="forum-primary-btn"
                         style={{ width: "auto", padding: "9px 30px" }}>去登录</button>
                 ) : (
-                    <div style={{ fontSize: 12, color: "#a2937f" }}>请先退出论坛，在手机桌面登录账号</div>
+                    <div style={{ fontSize: 12, color: "#948A78" }}>请先退出论坛，在手机桌面登录账号</div>
                 )}
             </div>
         </div>
@@ -1152,11 +1152,11 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                 {unreadCount > 0 && (
                                     <span style={{
                                         position: "absolute", top: -5, right: -6,
-                                        background: "#d85b4a", color: "#fff",
+                                        background: "#B25B45", color: "#fff",
                                         fontSize: 9.5, fontWeight: 700,
                                         minWidth: 16, height: 16, borderRadius: 8,
                                         display: "flex", alignItems: "center", justifyContent: "center",
-                                        padding: "0 4px", border: "1.5px solid #d98b63"
+                                        padding: "0 4px", border: "1.5px solid #8E9272"
                                     }}>{unreadCount > 99 ? "99+" : unreadCount}</span>
                                 )}
                             </button>
@@ -1227,18 +1227,18 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                             <button
                                 onClick={() => setShowNoticeForm(!showNoticeForm)}
                                 style={{
-                                    background: showNoticeForm ? "#fffdf8" : "#f8f1e5",
-                                    border: "1px solid #d4c8b8",
-                                    color: "#5a4a3a",
+                                    background: showNoticeForm ? "#FBF7EE" : "#F1EADD",
+                                    border: "1px solid #D6CBB8",
+                                    color: "#4A4032",
                                 }}>
                                 {showNoticeForm ? "取消" : "✏️ 发通知"}
                             </button>
                             <button
                                 onClick={() => setShowSectionForm(!showSectionForm)}
                                 style={{
-                                    background: showSectionForm ? "#fffdf8" : "#eef5ef",
+                                    background: showSectionForm ? "#FBF7EE" : "#eef5ef",
                                     border: "1px solid #cbe3d2",
-                                    color: "#4f8060",
+                                    color: "#6E7A5E",
                                 }}>
                                 {showSectionForm ? "取消" : "➕ 新板块"}
                             </button>
@@ -1668,7 +1668,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                                     <>
                                                         <button
                                                             onClick={() => handlePinReply(reply.id)}
-                                                            style={{ color: reply.isPinned ? "#c9714a" : undefined }}>
+                                                            style={{ color: reply.isPinned ? "#B25B45" : undefined }}>
                                                             {reply.isPinned ? "📌 取消置顶" : "📌 置顶"}
                                                         </button>
                                                         <button className="danger" onClick={() => handleDeleteReply(reply.id)}>🗑 删除</button>
@@ -1694,7 +1694,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                         setReplyToReplyId(null);
                                         setReplyToAuthor("");
                                     }}
-                                    style={{ background: "none", border: "none", color: "#a95734", cursor: "pointer", fontSize: 16 }}>×</button>
+                                    style={{ background: "none", border: "none", color: "#8F4331", cursor: "pointer", fontSize: 16 }}>×</button>
                             </div>
                         )}
                         {isAdmin && currentPost.section === "bug-report" && (
@@ -1704,10 +1704,10 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                 gap: 8,
                                 marginBottom: 8,
                                 padding: "8px 12px",
-                                background: "#f8f1e5",
+                                background: "#F1EADD",
                                 borderRadius: 10,
                                 fontSize: 12.5,
-                                color: "#5f5346",
+                                color: "#564D3E",
                                 flexWrap: "wrap"
                             }}>
                                 <span>Bug 状态：</span>
@@ -1726,9 +1726,9 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                             fontSize: 11.5,
                                             cursor: "pointer",
                                             background: newBugStatus === item.key
-                                                ? (item.key === "fixed" ? "#5f8a6b" : item.key === "wontfix" ? "#a2937f" : "#c9714a")
-                                                : "#efe6d8",
-                                            color: newBugStatus === item.key ? "#fff" : "#5f5346"
+                                                ? (item.key === "fixed" ? "#7D8163" : item.key === "wontfix" ? "#948A78" : "#B25B45")
+                                                : "#F1EADD",
+                                            color: newBugStatus === item.key ? "#fff" : "#564D3E"
                                         }}
                                     >{item.label}</button>
                                 ))}
@@ -1772,7 +1772,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: "rgba(63,54,44,0.5)",
+                        background: "rgba(59,52,42,0.5)",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
@@ -1780,24 +1780,24 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                         padding: 20
                     }}>
                         <div style={{
-                            background: "#fffdf8",
+                            background: "#FBF7EE",
                             borderRadius: 20,
-                            border: "1px solid #eadfcd",
+                            border: "1px solid #E1D7C6",
                             padding: 20,
                             width: "100%",
                             maxWidth: 360
                         }}>
-                            <div style={{ fontSize: 17, fontWeight: 800, marginBottom: 12, color: "#3f362c" }}>
+                            <div style={{ fontSize: 17, fontWeight: 800, marginBottom: 12, color: "#3B342A" }}>
                                 🍬 打赏作者
                             </div>
-                            <div style={{ fontSize: 13, color: "#7b6c5a", marginBottom: 16 }}>
-                                作者：<strong style={{ color: "#3f362c" }}>{currentPost.author}</strong>
+                            <div style={{ fontSize: 13, color: "#6F6555", marginBottom: 16 }}>
+                                作者：<strong style={{ color: "#3B342A" }}>{currentPost.author}</strong>
                                 {loginUsername && (
                                     <div style={{ marginTop: 4 }}>我的余额：{loadCoins(loginUsername)} 米米币</div>
                                 )}
                             </div>
                             <div style={{ marginBottom: 16 }}>
-                                <div style={{ fontSize: 13, color: "#7b6c5a", marginBottom: 8 }}>金额</div>
+                                <div style={{ fontSize: 13, color: "#6F6555", marginBottom: 8 }}>金额</div>
                                 <input
                                     type="number"
                                     min={1}
@@ -1812,11 +1812,11 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                     marginBottom: 14,
                                     padding: "10px 12px",
                                     background: rewardMessage.includes("不足") || rewardMessage.includes("不能") || rewardMessage.includes("有效")
-                                        ? "#fef2f2"
+                                        ? "#F3E9E2"
                                         : "#eef8f0",
                                     color: rewardMessage.includes("不足") || rewardMessage.includes("不能") || rewardMessage.includes("有效")
-                                        ? "#c0554b"
-                                        : "#4f8060",
+                                        ? "#B25B45"
+                                        : "#6E7A5E",
                                     borderRadius: 10,
                                     fontSize: 13
                                 }}>{rewardMessage}</div>
@@ -1831,8 +1831,8 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                     style={{
                                         flex: 1,
                                         padding: 12,
-                                        background: "#f1e7d7",
-                                        color: "#7b6c5a",
+                                        background: "#E7DDC9",
+                                        color: "#6F6555",
                                         border: "none",
                                         borderRadius: 12,
                                         fontSize: 14,
@@ -1843,7 +1843,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                     style={{
                                         flex: 1,
                                         padding: 12,
-                                        background: "#c9714a",
+                                        background: "#B25B45",
                                         color: "#fff",
                                         border: "none",
                                         borderRadius: 12,
@@ -1864,7 +1864,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: "rgba(63,54,44,0.5)",
+                        background: "rgba(59,52,42,0.5)",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
@@ -1872,16 +1872,16 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                         padding: 20
                     }}>
                         <div style={{
-                            background: "#fffdf8",
+                            background: "#FBF7EE",
                             borderRadius: 20,
-                            border: "1px solid #eadfcd",
+                            border: "1px solid #E1D7C6",
                             padding: 20,
                             width: "100%",
                             maxWidth: 360
                         }}>
-                            <div style={{ fontSize: 17, fontWeight: 800, marginBottom: 16, color: "#3f362c" }}>🚨 举报帖子</div>
+                            <div style={{ fontSize: 17, fontWeight: 800, marginBottom: 16, color: "#3B342A" }}>🚨 举报帖子</div>
                             <div style={{ marginBottom: 14 }}>
-                                <div style={{ fontSize: 13, color: "#7b6c5a", marginBottom: 8 }}>举报类型</div>
+                                <div style={{ fontSize: 13, color: "#6F6555", marginBottom: 8 }}>举报类型</div>
                                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                                     {["广告 spam", "人身攻击", "色情内容", "政治敏感", "其他"].map(type => (
                                         <button
@@ -1893,7 +1893,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                 </div>
                             </div>
                             <div style={{ marginBottom: 16 }}>
-                                <div style={{ fontSize: 13, color: "#7b6c5a", marginBottom: 8 }}>举报描述</div>
+                                <div style={{ fontSize: 13, color: "#6F6555", marginBottom: 8 }}>举报描述</div>
                                 <textarea
                                     className="forum-field"
                                     value={reportDesc}
@@ -1912,8 +1912,8 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                     style={{
                                         flex: 1,
                                         padding: 12,
-                                        background: "#f1e7d7",
-                                        color: "#7b6c5a",
+                                        background: "#E7DDC9",
+                                        color: "#6F6555",
                                         border: "none",
                                         borderRadius: 12,
                                         fontSize: 14,
@@ -1924,7 +1924,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                     style={{
                                         flex: 1,
                                         padding: 12,
-                                        background: "#c0554b",
+                                        background: "#B25B45",
                                         color: "#fff",
                                         border: "none",
                                         borderRadius: 12,
@@ -2011,11 +2011,11 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                 <div style={{
                     marginTop: 12,
                     padding: 14,
-                    border: "1px solid #efcdb9",
+                    border: "1px solid #DCCDB6",
                     borderRadius: 16,
-                    background: "#f8e5d8",
+                    background: "#EDE1CE",
                     fontSize: 12,
-                    color: "#8a4a2a",
+                    color: "#7E5836",
                     lineHeight: 1.7
                 }}>
                     💡 发帖须知：
@@ -2061,7 +2061,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                     flexShrink: 0,
                     padding: "12px 16px",
                     background: "rgba(255,253,248,0.92)",
-                    borderBottom: "1px solid #eadfcd"
+                    borderBottom: "1px solid #E1D7C6"
                 }}>
                     <div style={{ display: "flex", gap: 9, marginBottom: 10 }}>
                         <input
@@ -2109,7 +2109,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                 type="checkbox"
                                 checked={searchFilter.essenceOnly}
                                 onChange={e => setSearchFilter({ ...searchFilter, essenceOnly: e.target.checked })}
-                                style={{ accentColor: "#c9714a" }}
+                                style={{ accentColor: "#B25B45" }}
                             />
                             <span>仅精华</span>
                         </label>
@@ -2226,24 +2226,24 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                     <Avatar url={n.actor_avatar} fallback="🌽" size={40} />
                                     <div style={{ flex: 1, minWidth: 0 }}>
                                         <div style={{ fontSize: 13, marginBottom: 3 }}>
-                                            <span style={{ fontWeight: 700, color: "#3f362c" }}>{n.actor_name}</span>
-                                            <span style={{ color: "#7b6c5a" }}> {meta.icon} {meta.text}</span>
+                                            <span style={{ fontWeight: 700, color: "#3B342A" }}>{n.actor_name}</span>
+                                            <span style={{ color: "#6F6555" }}> {meta.icon} {meta.text}</span>
                                         </div>
                                         {!isFollow && (
                                             <div style={{
-                                                fontSize: 13, color: "#4a3f33", marginBottom: 3,
+                                                fontSize: 13, color: "#4A4032", marginBottom: 3,
                                                 overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap"
                                             }}>《{n.post_title}》</div>
                                         )}
                                         {n.content && (
-                                            <div style={{ fontSize: 12, color: "#7b6c5a", lineHeight: 1.5 }}>{n.content}</div>
+                                            <div style={{ fontSize: 12, color: "#6F6555", lineHeight: 1.5 }}>{n.content}</div>
                                         )}
-                                        <div style={{ fontSize: 10.5, color: "#a2937f", marginTop: 3 }}>
+                                        <div style={{ fontSize: 10.5, color: "#948A78", marginTop: 3 }}>
                                             {new Date(n.created_at).toLocaleString("zh-CN")}
                                         </div>
                                     </div>
                                     {!n.is_read && (
-                                        <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#c9714a", marginTop: 6, flexShrink: 0 }} />
+                                        <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#B25B45", marginTop: 6, flexShrink: 0 }} />
                                     )}
                                 </div>
                             );
@@ -2342,7 +2342,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                         right: 16,
                         bottom: 24,
                         zIndex: 3000,
-                        background: "rgba(220,38,38,0.96)",
+                        background: "rgba(178,91,69,0.96)",
                         color: "#fff",
                         padding: "12px 14px",
                         borderRadius: 10,
