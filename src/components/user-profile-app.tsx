@@ -101,6 +101,8 @@ export default function UserProfileApp({
   onOpenPost,
   onOpenUser,
 }: UserProfileAppProps) {
+  // 嵌在论坛「我」页时跟随论坛的暖陶色，独立主页仍沿用原橙色
+  const accent = embedded ? "#c9714a" : "#f97316";
   const [profile, setProfile] = useState<UserProfileData | null>(null);
   const [activeTab, setActiveTab] = useState<"posts" | "likes" | "favorites" | "pickup">("posts");
   const [posts, setPosts] = useState<ProfilePostCard[]>([]);
@@ -452,7 +454,7 @@ export default function UserProfileApp({
   }, [activeTab, isSelf]);
 
   return (
-    <div style={{ height: "100%", display: "flex", flexDirection: "column", background: "#f5f5f5" }}>
+    <div style={{ height: "100%", display: "flex", flexDirection: "column", background: embedded ? "#f4ecdf" : "#f5f5f5" }}>
       {!embedded ? (
         <div
           style={{
@@ -490,7 +492,7 @@ export default function UserProfileApp({
       ) : onBack ? (
         <div
           style={{
-            background: "linear-gradient(135deg, #f97316 0%, #fb923c 100%)",
+            background: "linear-gradient(135deg, #d98b63 0%, #c9714a 100%)",
             padding: "10px 16px",
             color: "#fff",
             display: "flex",
@@ -693,7 +695,7 @@ export default function UserProfileApp({
                   fontSize: 13,
                   fontWeight: 600,
                   cursor: "pointer",
-                  background: isFollowing ? "#f3f4f6" : "#f97316",
+                  background: isFollowing ? "#f3f4f6" : accent,
                   color: isFollowing ? "#6b7280" : "#fff",
                 }}
               >
@@ -741,7 +743,7 @@ export default function UserProfileApp({
                 fontWeight: 500,
                 borderRadius: 10,
                 border: "none",
-                background: activeTab === tab.key ? "#f97316" : "#fff",
+                background: activeTab === tab.key ? accent : "#fff",
                 color: activeTab === tab.key ? "#fff" : "#6b7280",
                 cursor: "pointer",
               }}
@@ -824,7 +826,7 @@ export default function UserProfileApp({
                       width: "100%",
                       padding: "10px 0",
                       fontSize: 13,
-                      color: "#f97316",
+                      color: accent,
                       background: "#fff",
                       border: "1px solid #fed7aa",
                       borderRadius: 10,

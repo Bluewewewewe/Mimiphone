@@ -176,12 +176,12 @@ function Avatar({ url, fallback, size = 36, onClick, ring }: {
     const hasUrl = !!url;
     return (
         <div
-            onClick={onClick}
+            onClick={onClick ? (e) => { e.stopPropagation(); onClick(); } : undefined}
             style={{
                 width: size, height: size, borderRadius: "50%",
                 overflow: "hidden", flexShrink: 0,
                 display: "flex", alignItems: "center", justifyContent: "center",
-                background: hasUrl ? "#fff" : "linear-gradient(135deg,#fde68a,#fca5a5)",
+                background: hasUrl ? "#fff" : "linear-gradient(135deg,#efd9b6,#fca5a5)",
                 fontSize: size * 0.5,
                 cursor: onClick ? "pointer" : "default",
                 border: ring ? "2px solid rgba(255,255,255,0.8)" : "none",
@@ -735,38 +735,30 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
     };
 
     const renderGuestPrompt = () => (
-        <div style={{ height: "100%", display: "flex", flexDirection: "column", background: "#f5f5f5" }}>
-            <div style={{
-                background: "linear-gradient(135deg, #f97316 0%, #fb923c 100%)",
-                padding: "16px 20px", color: "#fff",
-                display: "flex", alignItems: "center", gap: 12
-            }}>
-                <button
-                    onClick={() => { setGuestPrompt(""); setView("sections"); }}
-                    style={{
-                        background: "rgba(255,255,255,0.2)", border: "none", color: "#fff",
-                        width: 32, height: 32, borderRadius: 8, fontSize: 18, cursor: "pointer",
-                        display: "flex", alignItems: "center", justifyContent: "center"
-                    }}>←</button>
-                <div style={{ flex: 1, fontSize: 16, fontWeight: 600 }}>
-                    {guestPrompt === "messages" ? "消息" : "我的"}
+        <div className="forum-app">
+            <div className="forum-header" style={{ paddingBottom: 14 }}>
+                <div className="forum-header-row">
+                    <button
+                        className="forum-header-btn forum-back-btn"
+                        onClick={() => { setGuestPrompt(""); setView("sections"); }}>←</button>
+                    <div className="forum-header-title" style={{ fontSize: 18 }}>
+                        {guestPrompt === "messages" ? "消息" : "我的"}
+                    </div>
                 </div>
             </div>
             <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 40 }}>
                 <div style={{ fontSize: 48, marginBottom: 12 }}>🔐</div>
-                <div style={{ fontSize: 15, fontWeight: 600, color: "#374151", marginBottom: 6 }}>登录后才能查看哦</div>
-                <div style={{ fontSize: 13, color: "#9ca3af", marginBottom: 20 }}>
+                <div style={{ fontSize: 15, fontWeight: 700, color: "#3f362c", marginBottom: 6 }}>登录后才能查看哦</div>
+                <div style={{ fontSize: 13, color: "#a2937f", marginBottom: 20, textAlign: "center" }}>
                     {guestPrompt === "messages" ? "登录后接收点赞、评论和关注通知" : "登录后管理你的主页与帖子"}
                 </div>
                 {onClose ? (
                     <button
                         onClick={onClose}
-                        style={{
-                            background: "#f97316", color: "#fff", border: "none", borderRadius: 20,
-                            padding: "8px 28px", fontSize: 14, fontWeight: 600, cursor: "pointer"
-                        }}>去登录</button>
+                        className="forum-primary-btn"
+                        style={{ width: "auto", padding: "9px 30px" }}>去登录</button>
                 ) : (
-                    <div style={{ fontSize: 12, color: "#9ca3af" }}>请先退出论坛，在手机桌面登录账号</div>
+                    <div style={{ fontSize: 12, color: "#a2937f" }}>请先退出论坛，在手机桌面登录账号</div>
                 )}
             </div>
         </div>
@@ -1063,140 +1055,153 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
     };
 
     // ============ 渲染：板块列表 ============
-    const renderSections = () => (
-        <div style={{ height: "100%", display: "flex", flexDirection: "column", background: "#f5f5f5" }}>
-            {/* 顶部标题栏 */}
-            <div style={{
-                background: "linear-gradient(135deg, #f97316 0%, #fb923c 100%)",
-                padding: "28px 20px 12px 20px",
-                color: "#fff",
-                position: "relative"
-            }}>
-                {loginUsername && (
-                    <button
-                        onClick={() => goMainTab("me")}
-                        style={{
-                            position: "absolute",
-                            top: 28,
-                            right: onClose ? 76 : 16,
-                            background: "rgba(255,255,255,0.25)",
-                            border: "1px solid rgba(255,255,255,0.4)",
-                            borderRadius: 8,
-                            padding: "4px 10px",
-                            color: "#fff",
-                            fontSize: 13,
-                            cursor: "pointer",
-                            backdropFilter: "blur(4px)"
-                        }}>
-                        我的
-                    </button>
-                )}
-                {onClose && (
-                    <button
-                        onClick={onClose}
-                        style={{
-                            position: "absolute",
-                            top: 28,
-                            right: 16,
-                            background: "rgba(255,255,255,0.25)",
-                            border: "1px solid rgba(255,255,255,0.4)",
-                            borderRadius: 8,
-                            padding: "4px 10px",
-                            color: "#fff",
-                            fontSize: 13,
-                            cursor: "pointer",
-                            backdropFilter: "blur(4px)"
-                        }}>
-                        退出
-                    </button>
-                )}
-                <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 4, display: "flex", alignItems: "center", gap: 10 }}>
-                    💬 社区论坛
-                    <button
-                        onClick={() => goMainTab("messages")}
-                        style={{
-                            position: "relative",
-                            background: "rgba(255,255,255,0.25)",
-                            border: "1px solid rgba(255,255,255,0.4)",
-                            borderRadius: 20,
-                            padding: "4px 10px",
-                            color: "#fff", fontSize: 14, cursor: "pointer", lineHeight: 1
-                        }}>
-                        🔔
-                        {unreadCount > 0 && (
-                            <span style={{
-                                position: "absolute", top: -4, right: -6,
-                                background: "#ef4444", color: "#fff",
-                                fontSize: 10, fontWeight: 700,
-                                minWidth: 16, height: 16, borderRadius: 8,
-                                display: "flex", alignItems: "center", justifyContent: "center",
-                                padding: "0 4px", border: "1.5px solid #fb923c"
-                            }}>{unreadCount > 99 ? "99+" : unreadCount}</span>
-                        )}
-                    </button>
-                </div>
-                <div style={{ fontSize: 12, opacity: 0.9 }}>甜玉米粉丝交流社区</div>
-            </div>
+    // 打开帖子详情：统一记录从哪个列表进入，返回时回到原列表
+    const openPost = async (
+        post: ForumPost,
+        returnTo: "sections" | "posts" | "search" | "notifications" | "me"
+    ) => {
+        incrementViewCount(post.id);
+        setDetailReturnView(returnTo);
+        setView("postDetail");
+        const fresh = await fetchForumPostDetail(post.id);
+        setCurrentPost(fresh || post);
+    };
 
-            {/* 搜索入口 */}
-            <div style={{ padding: "12px 16px", background: "#fff" }}>
-                <div
-                    onClick={() => setView("search")}
-                    style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 8,
-                        padding: "10px 14px",
-                        background: "#f5f5f5",
-                        borderRadius: 20,
-                        fontSize: 14,
-                        color: "#999",
-                        cursor: "pointer"
-                    }}>
-                    <span>🔍</span>
-                    <span>搜索帖子或用户</span>
+    // 统一帖子卡片：板块首页 / 关注流 / 板块列表 / 搜索结果共用
+    const renderPostCard = (
+        post: ForumPost,
+        returnTo: "sections" | "posts" | "search" | "notifications" | "me"
+    ) => {
+        const section = getSection(post.section);
+        const excerpt = (post.content || "").replace(/\s+/g, " ").trim();
+        return (
+            <article key={post.id} className="forum-post-card" onClick={() => openPost(post, returnTo)}>
+                <div className="forum-post-top">
+                    {post.isPinned && <span className="forum-tag accent">📌 置顶</span>}
+                    {post.section === "announce" && <span className="forum-tag accent">📢 公告</span>}
+                    {section && post.section !== "announce" && (
+                        <span className="forum-tag">{section.icon} {section.name}</span>
+                    )}
+                    {post.isEssence && <span className="forum-tag gold">⭐ 精华</span>}
+                    {post.isLocked && <span className="forum-tag">🔒 已锁定</span>}
+                    {post.section === "bug-report" && post.bugStatus && (
+                        <span className={`forum-tag ${post.bugStatus === "fixed" ? "green" : post.bugStatus === "wontfix" ? "" : "accent"}`}>
+                            {post.bugStatus === "fixed" ? "已修复" : post.bugStatus === "wontfix" ? "不修复" : "待处理"}
+                        </span>
+                    )}
+                    <span className="forum-time">{post.createdAt}</span>
                 </div>
-            </div>
-
-            {/* 你的关注入口 */}
-            {loginUsername && (
-                <div style={{ padding: "0 16px 12px", background: "#fff" }}>
-                    <div
-                        onClick={() => {
-                            if (!followingLoaded) loadFollowing();
-                            setView("posts");
-                            setCurrentSection("__following__");
-                        }}
-                        style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 10,
-                            padding: "12px 14px",
-                            background: "linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%)",
-                            borderRadius: 12,
-                            border: "1px solid #fed7aa",
-                            cursor: "pointer"
-                        }}>
-                        <span style={{ fontSize: 18 }}>⭐</span>
-                        <span style={{ fontSize: 14, fontWeight: 600, color: "#9a3412" }}>你的关注</span>
-                        <span style={{ marginLeft: "auto", fontSize: 14, color: "#ea580c" }}>›</span>
+                <h3 className="forum-post-title">{post.title}</h3>
+                {excerpt && <p className="forum-post-excerpt">{excerpt}</p>}
+                <div className="forum-post-foot">
+                    <div className="forum-author">
+                        <Avatar
+                            url={post.avatarUrl}
+                            fallback={post.authorAvatar}
+                            size={24}
+                            onClick={post.authorUsername ? () => viewUserByName(post.authorUsername) : undefined}
+                        />
+                        <span
+                            className="forum-author-name"
+                            style={{ cursor: post.authorUsername ? "pointer" : "default" }}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                if (post.authorUsername) viewUserByName(post.authorUsername);
+                            }}
+                        >{post.author}</span>
+                        <LeaderTitleBadge title={post.authorTitle} />
+                    </div>
+                    <div className="forum-stats">
+                        <span>👍 {post.likes}</span>
+                        <span>💬 {post.replyCount}</span>
+                        <span>⭐ {post.favorites}</span>
+                        <span>👁 {post.viewCount}</span>
                     </div>
                 </div>
-            )}
+            </article>
+        );
+    };
 
-            {/* 官方通知：压成一行紧凑条，手机端不再吃掉半个首屏 */}
-            {(() => {
-                const pinnedAnnounce = posts.filter(p => p.section === "announce" && p.status === "normal").sort(
-                    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-                )[0];
-                if (!pinnedAnnounce) return null;
-                const shortDate = String(pinnedAnnounce.createdAt || "").slice(0, 10);
-                return (
-                    <div style={{ padding: "0 16px 8px", background: "#fff" }}>
+    const renderSections = () => {
+        const pinnedAnnounce = posts
+            .filter(p => p.section === "announce" && p.status === "normal")
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+        const shortDate = String(pinnedAnnounce?.createdAt || "").slice(0, 10);
+        const latestPosts = posts
+            .filter(p => p.status === "normal" && p.section !== "announce")
+            .slice()
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+            .slice(0, 3);
+
+        return (
+            <div className="forum-app">
+                {/* 顶部标题栏 */}
+                <div className="forum-header">
+                    <div className="forum-header-row">
+                        <div style={{ minWidth: 0 }}>
+                            <div className="forum-header-title">💬 社区论坛</div>
+                            <div className="forum-header-sub">甜玉米粉丝交流社区</div>
+                        </div>
+                        <div className="forum-header-actions">
+                            <button
+                                type="button"
+                                onClick={() => goMainTab("messages")}
+                                className="forum-header-btn"
+                                style={{ position: "relative", padding: "8px 11px" }}>
+                                🔔
+                                {unreadCount > 0 && (
+                                    <span style={{
+                                        position: "absolute", top: -5, right: -6,
+                                        background: "#d85b4a", color: "#fff",
+                                        fontSize: 9.5, fontWeight: 700,
+                                        minWidth: 16, height: 16, borderRadius: 8,
+                                        display: "flex", alignItems: "center", justifyContent: "center",
+                                        padding: "0 4px", border: "1.5px solid #d98b63"
+                                    }}>{unreadCount > 99 ? "99+" : unreadCount}</span>
+                                )}
+                            </button>
+                            {loginUsername && (
+                                <button type="button" onClick={() => goMainTab("me")} className="forum-header-btn">我的</button>
+                            )}
+                            {onClose && (
+                                <button type="button" onClick={onClose} className="forum-header-btn">退出</button>
+                            )}
+                        </div>
+                    </div>
+                </div>
+
+                <div className="forum-scroll">
+                    {/* 搜索入口 */}
+                    <div onClick={() => setView("search")} className="forum-search-pill" style={{ marginBottom: 12 }}>
+                        <span>🔍</span>
+                        <span>搜索帖子或用户</span>
+                    </div>
+
+                    {/* 你的关注入口 */}
+                    {loginUsername && (
+                        <div
+                            onClick={() => {
+                                if (!followingLoaded) loadFollowing();
+                                setView("posts");
+                                setCurrentSection("__following__");
+                            }}
+                            className="forum-follow-entry">
+                            <span style={{ fontSize: 18 }}>⭐</span>
+                            <div style={{ minWidth: 0 }}>
+                                <div className="forum-follow-entry-title">你的关注</div>
+                                <div className="forum-follow-entry-desc">看看关注的人最近发了什么</div>
+                            </div>
+                            <span className="forum-follow-entry-arrow">›</span>
+                        </div>
+                    )}
+
+                    {/* 官方通知：紧凑一条 */}
+                    {pinnedAnnounce && (
                         <div
                             className="forum-notice-bar"
                             role="button"
                             tabIndex={0}
+                            style={{ marginBottom: 12 }}
                             onClick={async () => {
                                 setDetailReturnView("sections");
                                 setView("postDetail");
@@ -1214,292 +1219,183 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                             <span className="forum-notice-bar-date">{shortDate}</span>
                             <span className="forum-notice-bar-arrow">›</span>
                         </div>
-                    </div>
-                );
-            })()}
+                    )}
 
-            {/* 管理员快捷入口：一行两个小按钮，不再各自占一整行 */}
-            {isAdmin && (
-                <div style={{ padding: "0 16px 10px", background: "#fff" }}>
-                    <div className="forum-admin-quick">
-                        <button
-                            onClick={() => setShowNoticeForm(!showNoticeForm)}
-                            style={{
-                                background: showNoticeForm ? "#fff" : "#f5f0e8",
-                                border: "1px solid #d4c8b8",
-                                color: "#5a4a3a",
-                            }}>
-                            {showNoticeForm ? "取消" : "✏️ 发通知"}
-                        </button>
-                        <button
-                            onClick={() => setShowSectionForm(!showSectionForm)}
-                            style={{
-                                background: showSectionForm ? "#fff" : "#e8f5e9",
-                                border: "1px solid #b8dcc4",
-                                color: "#2e5c33",
-                            }}>
-                            {showSectionForm ? "取消" : "➕ 新板块"}
-                        </button>
-                    </div>
-                </div>
-            )}
+                    {/* 管理员快捷入口：一行两个小按钮 */}
+                    {isAdmin && (
+                        <div className="forum-admin-quick" style={{ marginBottom: 10 }}>
+                            <button
+                                onClick={() => setShowNoticeForm(!showNoticeForm)}
+                                style={{
+                                    background: showNoticeForm ? "#fffdf8" : "#f8f1e5",
+                                    border: "1px solid #d4c8b8",
+                                    color: "#5a4a3a",
+                                }}>
+                                {showNoticeForm ? "取消" : "✏️ 发通知"}
+                            </button>
+                            <button
+                                onClick={() => setShowSectionForm(!showSectionForm)}
+                                style={{
+                                    background: showSectionForm ? "#fffdf8" : "#eef5ef",
+                                    border: "1px solid #cbe3d2",
+                                    color: "#4f8060",
+                                }}>
+                                {showSectionForm ? "取消" : "➕ 新板块"}
+                            </button>
+                        </div>
+                    )}
 
-            {showNoticeForm && isAdmin && (
-                <div style={{ padding: "0 16px 12px", background: "#fff" }}>
-                    <div style={{ padding: 12, background: "#fafafa", borderRadius: 12, border: "1px solid #eee" }}>
-                        <input
-                            type="text"
-                            placeholder="通知标题"
-                            value={newNoticeTitle}
-                            onChange={e => setNewNoticeTitle(e.target.value)}
-                            style={{
-                                width: "100%",
-                                padding: "8px 10px",
-                                marginBottom: 8,
-                                border: "1px solid #ddd",
-                                borderRadius: 8,
-                                fontSize: 14,
-                                background: "#fff"
-                            }}
-                        />
-                        <textarea
-                            placeholder="通知内容"
-                            value={newNoticeContent}
-                            onChange={e => setNewNoticeContent(e.target.value)}
-                            rows={3}
-                            style={{
-                                width: "100%",
-                                padding: "8px 10px",
-                                marginBottom: 8,
-                                border: "1px solid #ddd",
-                                borderRadius: 8,
-                                fontSize: 14,
-                                resize: "none",
-                                background: "#fff"
-                            }}
-                        />
-                        <button
-                            onClick={handlePublishNotice}
-                            disabled={isLoading}
-                            style={{
-                                width: "100%",
-                                padding: "10px",
-                                background: isLoading ? "#9e9e9e" : "#2e7d32",
-                                color: "#fff",
-                                border: "none",
-                                borderRadius: 8,
-                                fontSize: 14,
-                                cursor: isLoading ? "not-allowed" : "pointer"
-                            }}>
-                            {isLoading ? "发布中…" : "发布置顶通知"}
-                        </button>
-                    </div>
-                </div>
-            )}
-
-            {/* 板块列表 */}
-            <div style={{ flex: 1, overflow: "auto", padding: "12px 16px 68px 16px" }}>
-                {showSectionForm && isAdmin && (
-                    <div style={{ marginBottom: 12, padding: 12, background: "#fff", borderRadius: 12, border: "1px solid #eee" }}>
-                        <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+                    {showNoticeForm && isAdmin && (
+                        <div className="forum-card forum-card-pad" style={{ marginBottom: 12 }}>
                             <input
                                 type="text"
-                                placeholder="图标 Emoji"
-                                value={newSectionIcon}
-                                onChange={e => setNewSectionIcon(e.target.value)}
-                                style={{
-                                    width: 60,
-                                    padding: "8px 10px",
-                                    border: "1px solid #ddd",
-                                    borderRadius: 8,
-                                    fontSize: 14,
-                                    textAlign: "center"
-                                }}
+                                className="forum-field"
+                                placeholder="通知标题"
+                                value={newNoticeTitle}
+                                onChange={e => setNewNoticeTitle(e.target.value)}
+                                style={{ marginBottom: 8 }}
                             />
+                            <textarea
+                                className="forum-field"
+                                placeholder="通知内容"
+                                value={newNoticeContent}
+                                onChange={e => setNewNoticeContent(e.target.value)}
+                                rows={3}
+                                style={{ marginBottom: 8, resize: "none" }}
+                            />
+                            <button
+                                onClick={handlePublishNotice}
+                                disabled={isLoading}
+                                className="forum-primary-btn">
+                                {isLoading ? "发布中…" : "发布置顶通知"}
+                            </button>
+                        </div>
+                    )}
+
+                    {/* 板块入口 */}
+                    <div className="forum-section-head">
+                        <span>社区板块</span>
+                        <span className="forum-section-head-count">{sections.length} 个</span>
+                    </div>
+                    <div className="forum-section-grid">
+                        {sections.map(section => {
+                            const count = posts.filter(p => p.section === section.id && p.status === "normal").length;
+                            return (
+                                <div
+                                    key={section.id}
+                                    onClick={() => {
+                                        setCurrentSection(section.id);
+                                        setView("posts");
+                                    }}
+                                    className="forum-section-card">
+                                    <div className="forum-section-icon">{section.icon}</div>
+                                    <div className="forum-section-name">{section.name}</div>
+                                    <div className="forum-section-desc">{section.desc}</div>
+                                    <div className="forum-section-count">{count} 帖</div>
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    {showSectionForm && isAdmin && (
+                        <div className="forum-card forum-card-pad" style={{ marginTop: 12 }}>
+                            <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+                                <input
+                                    type="text"
+                                    className="forum-field"
+                                    placeholder="图标"
+                                    value={newSectionIcon}
+                                    onChange={e => setNewSectionIcon(e.target.value)}
+                                    style={{ width: 62, textAlign: "center", flexShrink: 0 }}
+                                />
+                                <input
+                                    type="text"
+                                    className="forum-field"
+                                    placeholder="板块名称"
+                                    value={newSectionName}
+                                    onChange={e => setNewSectionName(e.target.value)}
+                                    style={{ flex: 1, minWidth: 0 }}
+                                />
+                            </div>
                             <input
                                 type="text"
-                                placeholder="板块名称"
-                                value={newSectionName}
-                                onChange={e => setNewSectionName(e.target.value)}
-                                style={{
-                                    flex: 1,
-                                    padding: "8px 10px",
-                                    border: "1px solid #ddd",
-                                    borderRadius: 8,
-                                    fontSize: 14
-                                }}
+                                className="forum-field"
+                                placeholder="板块描述（可选）"
+                                value={newSectionDesc}
+                                onChange={e => setNewSectionDesc(e.target.value)}
+                                style={{ marginBottom: 8 }}
                             />
+                            <button onClick={handleCreateSection} className="forum-primary-btn">确认创建</button>
                         </div>
-                        <input
-                            type="text"
-                            placeholder="板块描述（可选）"
-                            value={newSectionDesc}
-                            onChange={e => setNewSectionDesc(e.target.value)}
-                            style={{
-                                width: "100%",
-                                padding: "8px 10px",
-                                marginBottom: 8,
-                                border: "1px solid #ddd",
-                                borderRadius: 8,
-                                fontSize: 14
-                            }}
-                        />
-                        <button
-                            onClick={handleCreateSection}
-                            style={{
-                                width: "100%",
-                                padding: 10,
-                                background: "#2e7d32",
-                                color: "#fff",
-                                border: "none",
-                                borderRadius: 8,
-                                fontSize: 14,
-                                cursor: "pointer"
-                            }}>
-                            确认创建
-                        </button>
-                    </div>
-                )}
+                    )}
 
-                {sections.map(section => (
-                    <div
-                        key={section.id}
-                        onClick={() => {
-                            setCurrentSection(section.id);
-                            setView("posts");
-                        }}
-                        style={{
-                            background: "#fff",
-                            borderRadius: 12,
-                            padding: 16,
-                            marginBottom: 12,
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 14,
-                            cursor: "pointer",
-                            boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
-                        }}>
-                        <div style={{
-                            width: 48,
-                            height: 48,
-                            borderRadius: 12,
-                            background: "linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            fontSize: 24,
-                            flexShrink: 0
-                        }}>{section.icon}</div>
-                        <div style={{ flex: 1 }}>
-                            <div style={{ fontSize: 16, fontWeight: 600, color: "#1f2937", marginBottom: 4 }}>{section.name}</div>
-                            <div style={{ fontSize: 12, color: "#9ca3af" }}>{section.desc}</div>
+                    {/* 最新热帖 */}
+                    <div className="forum-section-head" style={{ marginTop: 18 }}>
+                        <span>最新热帖</span>
+                        <span
+                            className="forum-section-head-more"
+                            onClick={() => { setCurrentSection(null); setView("posts"); }}>
+                            查看全部 ›
+                        </span>
+                    </div>
+                    {latestPosts.length === 0 ? (
+                        <div className="forum-empty" style={{ padding: "26px 12px" }}>
+                            <div className="forum-empty-icon">🌱</div>
+                            <div className="forum-empty-title">还没有帖子</div>
+                            <div className="forum-empty-sub">来发布第一帖，和大家打个招呼吧</div>
                         </div>
-                        <div style={{
-                            fontSize: 12,
-                            color: "#f97316",
-                            background: "#fff7ed",
-                            padding: "4px 10px",
-                            borderRadius: 12,
-                            fontWeight: 500
-                        }}>{posts.filter(p => p.section === section.id && p.status === "normal").length} 帖</div>
-                    </div>
-                ))}
-            </div>
+                    ) : (
+                        latestPosts.map(post => renderPostCard(post, "sections"))
+                    )}
+                </div>
 
-            {/* 底部发帖按钮 */}
-            <div style={{ padding: "12px 16px", background: "#fff", borderTop: "1px solid #f0f0f0" }}>
-                <button
-                    onClick={() => setView("newPost")}
-                    style={{
-                        width: "100%",
-                        padding: 14,
-                        background: "linear-gradient(135deg, #f97316 0%, #fb923c 100%)",
-                        color: "#fff",
-                        border: "none",
-                        borderRadius: 12,
-                        fontSize: 15,
-                        fontWeight: 600,
-                        cursor: "pointer"
-                    }}>✏️ 发布新帖</button>
+                {/* 悬浮发帖按钮：避开底部导航 */}
+                <button type="button" className="forum-fab" onClick={() => setView("newPost")}>✏️ 发帖</button>
             </div>
-        </div>
-    );
+        );
+    };
 
     // ============ 渲染：帖子列表 ============
     const renderFollowingFeed = () => {
         const list = followingPosts;
-        const openOne = async (post: ForumPost) => {
-            incrementViewCount(post.id);
-            setDetailReturnView("posts");
-            setView("postDetail");
-            const fresh = await fetchForumPostDetail(post.id);
-            setCurrentPost(fresh || post);
-        };
         return (
-            <div style={{ height: "100%", display: "flex", flexDirection: "column", background: "#f5f5f5" }}>
-                <div style={{
-                    background: "linear-gradient(135deg, #f97316 0%, #fb923c 100%)",
-                    padding: "16px 20px", color: "#fff",
-                    display: "flex", alignItems: "center", gap: 12
-                }}>
-                    <button
-                        onClick={() => { setView("sections"); setCurrentSection(null); }}
-                        style={{
-                            background: "rgba(255,255,255,0.2)", border: "none", color: "#fff",
-                            width: 32, height: 32, borderRadius: 8, fontSize: 18, cursor: "pointer",
-                            display: "flex", alignItems: "center", justifyContent: "center"
-                        }}>←</button>
-                    <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: 18, fontWeight: 700 }}>⭐ 你的关注</div>
-                        <div style={{ fontSize: 12, opacity: 0.9 }}>关注用户发布的最新帖子</div>
+            <div className="forum-app">
+                <div className="forum-header">
+                    <div className="forum-header-row">
+                        <button
+                            className="forum-header-btn forum-back-btn"
+                            onClick={() => { setView("sections"); setCurrentSection(null); }}>←</button>
+                        <div style={{ minWidth: 0 }}>
+                            <div className="forum-header-title" style={{ fontSize: 18 }}>⭐ 你的关注</div>
+                            <div className="forum-header-sub">关注用户发布的最新帖子</div>
+                        </div>
                     </div>
                 </div>
-                <div style={{ flex: 1, overflow: "auto", padding: "12px 16px 68px 16px" }}>
+                <div className="forum-scroll-plain">
                     {followingLoading ? (
-                        <div style={{ textAlign: "center", padding: 40, color: "#999", fontSize: 14 }}>加载中...</div>
+                        <div className="forum-empty">
+                            <div className="forum-empty-icon">⏳</div>
+                            <div className="forum-empty-title">加载中...</div>
+                        </div>
                     ) : followingError ? (
-                        <div style={{ textAlign: "center", padding: 40, color: "#999" }}>
-                            <div style={{ fontSize: 44, marginBottom: 12 }}>⏳</div>
-                            <div style={{ fontSize: 14, marginBottom: 10 }}>{followingError}</div>
+                        <div className="forum-empty">
+                            <div className="forum-empty-icon">⏳</div>
+                            <div className="forum-empty-title">{followingError}</div>
                             {onClose && (
-                                <button onClick={onClose} style={{
-                                    background: "#f97316", color: "#fff", border: "none", borderRadius: 18,
-                                    padding: "6px 22px", fontSize: 13, fontWeight: 600, cursor: "pointer"
-                                }}>重新登录</button>
+                                <button
+                                    onClick={onClose}
+                                    className="forum-primary-btn"
+                                    style={{ marginTop: 16, width: "auto", padding: "8px 24px" }}>重新登录</button>
                             )}
                         </div>
                     ) : list.length === 0 ? (
-                        <div style={{ textAlign: "center", padding: 40, color: "#999" }}>
-                            <div style={{ fontSize: 48, marginBottom: 12 }}>🌱</div>
-                            <div style={{ fontSize: 14 }}>还没有关注的人</div>
-                            <div style={{ fontSize: 12, marginTop: 6 }}>去帖子里点作者头像关注吧</div>
+                        <div className="forum-empty">
+                            <div className="forum-empty-icon">🌱</div>
+                            <div className="forum-empty-title">还没有关注的人</div>
+                            <div className="forum-empty-sub">去帖子里点作者头像关注吧</div>
                         </div>
                     ) : (
-                        list.map(post => (
-                            <div key={post.id} onClick={() => openOne(post)} style={{
-                                background: "#fff", borderRadius: 12, padding: 16, marginBottom: 12,
-                                cursor: "pointer", boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
-                            }}>
-                                <div style={{ fontSize: 15, fontWeight: 600, color: "#1f2937", marginBottom: 8, lineHeight: 1.4 }}>
-                                    {post.isEssence && <span style={{ color: "#f59e0b", marginRight: 6 }}>⭐</span>}
-                                    {post.title}
-                                </div>
-                                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-                                    <Avatar url={post.avatarUrl} fallback={post.authorAvatar} size={32}
-                                        onClick={post.authorUsername ? () => viewUserByName(post.authorUsername) : undefined} />
-                                    <span style={{ fontSize: 13, color: "#6b7280", fontWeight: 500 }}>{post.author}</span>
-                                    <LeaderTitleBadge title={post.authorTitle} />
-                                    <span style={{ fontSize: 12, color: "#d1d5db" }}>·</span>
-                                    <span style={{ fontSize: 12, color: "#9ca3af" }}>{post.createdAt}</span>
-                                </div>
-                                <div style={{ display: "flex", gap: 16, fontSize: 12, color: "#9ca3af" }}>
-                                    <span>💬 {post.replyCount} 回复</span>
-                                    <span>👁 {post.viewCount} 浏览</span>
-                                    <span>👍 {post.likes} 赞</span>
-                                    <span>⭐ {post.favorites} 收藏</span>
-                                </div>
-                            </div>
-                        ))
+                        list.map(post => renderPostCard(post, "posts"))
                     )}
                 </div>
             </div>
@@ -1509,52 +1405,30 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
     const renderPosts = () => {
         if (currentSection === "__following__") return renderFollowingFeed();
         const filteredPosts = getFilteredPosts();
-        const section = getSection(currentSection || "");
+        const section = currentSection ? getSection(currentSection) : undefined;
 
         return (
-            <div style={{ height: "100%", display: "flex", flexDirection: "column", background: "#f5f5f5" }}>
+            <div className="forum-app">
                 {/* 顶部标题栏 */}
-                <div style={{
-                    background: "linear-gradient(135deg, #f97316 0%, #fb923c 100%)",
-                    padding: "16px 20px",
-                    color: "#fff",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12
-                }}>
-                    <button
-                        onClick={() => {
-                            setView("sections");
-                            setCurrentSection(null);
-                        }}
-                        style={{
-                            background: "rgba(255,255,255,0.2)",
-                            border: "none",
-                            color: "#fff",
-                            width: 32,
-                            height: 32,
-                            borderRadius: 8,
-                            fontSize: 18,
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center"
-                        }}>←</button>
-                    <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: 18, fontWeight: 700 }}>{section?.icon} {section?.name}</div>
-                        <div style={{ fontSize: 12, opacity: 0.9 }}>{section?.desc}</div>
+                <div className="forum-header">
+                    <div className="forum-header-row">
+                        <button
+                            className="forum-header-btn forum-back-btn"
+                            onClick={() => {
+                                setView("sections");
+                                setCurrentSection(null);
+                            }}>←</button>
+                        <div style={{ minWidth: 0 }}>
+                            <div className="forum-header-title" style={{ fontSize: 18 }}>
+                                {section ? `${section.icon} ${section.name}` : "🗂 全部帖子"}
+                            </div>
+                            <div className="forum-header-sub">{section?.desc || "看看大家都在聊什么"}</div>
+                        </div>
                     </div>
                 </div>
 
                 {/* 排序切换 */}
-                <div style={{
-                    background: "#fff",
-                    padding: "10px 16px",
-                    display: "flex",
-                    gap: 8,
-                    borderBottom: "1px solid #f0f0f0",
-                    overflowX: "auto"
-                }}>
+                <div className="forum-chip-row forum-chip-bar">
                     {[
                         { key: "latest", label: "最新发布" },
                         { key: "hot", label: "最热帖子" },
@@ -1563,123 +1437,28 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                         <button
                             key={item.key}
                             onClick={() => setSortBy(item.key as "latest" | "hot" | "essence")}
-                            style={{
-                                padding: "6px 14px",
-                                background: sortBy === item.key ? "#f97316" : "#f5f5f5",
-                                color: sortBy === item.key ? "#fff" : "#666",
-                                border: "none",
-                                borderRadius: 16,
-                                fontSize: 13,
-                                fontWeight: 500,
-                                cursor: "pointer",
-                                whiteSpace: "nowrap"
-                            }}>{item.label}</button>
+                            className={`forum-chip${sortBy === item.key ? " active" : ""}`}
+                        >{item.label}</button>
                     ))}
                 </div>
 
                 {/* 帖子列表 */}
-                <div style={{ flex: 1, overflow: "auto", padding: "12px 16px" }}>
+                <div className="forum-scroll-plain">
                     {filteredPosts.length === 0 ? (
-                        <div style={{
-                            textAlign: "center",
-                            padding: 40,
-                            color: "#999"
-                        }}>
-                            <div style={{ fontSize: 48, marginBottom: 12 }}>📭</div>
-                            <div style={{ fontSize: 14 }}>暂无帖子</div>
+                        <div className="forum-empty">
+                            <div className="forum-empty-icon">📭</div>
+                            <div className="forum-empty-title">暂无帖子</div>
+                            <div className="forum-empty-sub">换个排序，或者来发第一帖吧</div>
                         </div>
                     ) : (
-                        filteredPosts.map(post => (
-                            <div
-                                key={post.id}
-                                onClick={async () => {
-                                    incrementViewCount(post.id);
-                                    // 记住是从帖子列表点进来的，返回要回列表，不能直接跳回板块主页
-                                    setDetailReturnView("posts");
-                                    setView("postDetail");
-                                    const fresh = await fetchForumPostDetail(post.id);
-                                    setCurrentPost(fresh || post);
-                                }}
-                                style={{
-                                    background: "#fff",
-                                    borderRadius: 12,
-                                    padding: 16,
-                                    marginBottom: 12,
-                                    cursor: "pointer",
-                                    boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
-                                }}>
-                                {/* 标题 */}
-                                <div style={{ fontSize: 15, fontWeight: 600, color: "#1f2937", marginBottom: 8, lineHeight: 1.4 }}>
-                                    {post.isPinned && <span style={{ color: "#f97316", marginRight: 6 }}>📌</span>}
-                                    {post.section === "announce" && <span style={{ color: "#f97316", marginRight: 6 }}>📢</span>}
-                                    {post.isEssence && <span style={{ color: "#f59e0b", marginRight: 6 }}>⭐</span>}
-                                    {post.isLocked && <span style={{ color: "#9ca3af", marginRight: 6 }}>🔒</span>}
-                                    {post.title}
-                                    {post.section === "bug-report" && post.bugStatus && (
-                                        <span style={{
-                                            marginLeft: 8,
-                                            fontSize: 11,
-                                            padding: "2px 8px",
-                                            borderRadius: 10,
-                                            background: post.bugStatus === "fixed" ? "#dcfce7" : post.bugStatus === "wontfix" ? "#f3f4f6" : "#ffedd5",
-                                            color: post.bugStatus === "fixed" ? "#166534" : post.bugStatus === "wontfix" ? "#6b7280" : "#9a3412",
-                                            fontWeight: 500
-                                        }}>
-                                            {post.bugStatus === "fixed" ? "已修复" : post.bugStatus === "wontfix" ? "不修复" : "待处理"}
-                                        </span>
-                                    )}
-                                </div>
-
-                                {/* 作者信息 */}
-                                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-                                    <Avatar url={post.avatarUrl} fallback={post.authorAvatar} size={32}
-                                      onClick={post.authorUsername ? () => viewUserByName(post.authorUsername) : undefined} />
-                                    <span
-                                      style={{ fontSize: 13, color: "#6b7280", fontWeight: 500, cursor: "pointer" }}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        if (post.authorUsername) viewUserByName(post.authorUsername);
-                                      }}
-                                    >{post.author}</span>
-                                    <LeaderTitleBadge title={post.authorTitle} />
-                                    <span style={{ fontSize: 12, color: "#d1d5db" }}>·</span>
-                                    <span style={{ fontSize: 12, color: "#9ca3af" }}>{post.createdAt}</span>
-                                </div>
-
-                                {/* 统计信息 */}
-                                <div style={{
-                                    display: "flex",
-                                    gap: 16,
-                                    fontSize: 12,
-                                    color: "#9ca3af"
-                                }}>
-                                    <span>💬 {post.replyCount} 回复</span>
-                                    <span>👁 {post.viewCount} 浏览</span>
-                                    <span>👍 {post.likes} 赞</span>
-                                    <span>⭐ {post.favorites} 收藏</span>
-                                    <span style={{ marginLeft: "auto" }}>最后回复 {post.lastReplyAt}</span>
-                                </div>
-                            </div>
-                        ))
+                        filteredPosts.map(post => renderPostCard(post, "posts"))
                     )}
                 </div>
 
                 {/* 底部发帖按钮 */}
                 {currentSection !== "announce" && (
-                    <div style={{ padding: "12px 16px", background: "#fff", borderTop: "1px solid #f0f0f0" }}>
-                        <button
-                            onClick={() => setView("newPost")}
-                            style={{
-                                width: "100%",
-                                padding: 14,
-                                background: "linear-gradient(135deg, #f97316 0%, #fb923c 100%)",
-                                color: "#fff",
-                                border: "none",
-                                borderRadius: 12,
-                                fontSize: 15,
-                                fontWeight: 600,
-                                cursor: "pointer"
-                            }}>✏️ 发布新帖</button>
+                    <div className="forum-footer-bar">
+                        <button className="forum-primary-btn" onClick={() => setView("newPost")}>✏️ 发布新帖</button>
                     </div>
                 )}
             </div>
@@ -1689,6 +1468,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
     // ============ 渲染：帖子详情 ============
     const renderPostDetail = () => {
         if (!currentPost) return null;
+        const section = getSection(currentPost.section);
 
         // 排序回复：置顶优先
         const sortedReplies = [...currentPost.replies].sort((a, b) => {
@@ -1698,333 +1478,200 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
         });
 
         return (
-            <div style={{ height: "100%", display: "flex", flexDirection: "column", background: "#f5f5f5" }}>
+            <div className="forum-app">
                 {/* 顶部标题栏 */}
-                <div style={{
-                    background: "linear-gradient(135deg, #f97316 0%, #fb923c 100%)",
-                    padding: "16px 20px",
-                    color: "#fff",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12
-                }}>
-                    <button
-                        onClick={() => {
-                            setCurrentPost(null);
-                            if (mainTab === "home") {
-                                if (detailReturnView === "posts") setView("posts");
-                                else if (detailReturnView === "search") setView("search");
-                                else { setView("sections"); setCurrentSection(null); }
-                            } else if (mainTab === "messages") {
-                                setView("messages");
-                                refreshUnread();
-                            } else {
-                                setView("me");
-                            }
-                        }}
-                        style={{
-                            background: "rgba(255,255,255,0.2)",
-                            border: "none",
-                            color: "#fff",
-                            width: 32,
-                            height: 32,
-                            borderRadius: 8,
-                            fontSize: 18,
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center"
-                        }}>←</button>
-                    <div style={{ flex: 1, fontSize: 16, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        帖子详情
+                <div className="forum-header" style={{ paddingBottom: 14 }}>
+                    <div className="forum-header-row">
+                        <button
+                            className="forum-header-btn forum-back-btn"
+                            onClick={() => {
+                                setCurrentPost(null);
+                                if (mainTab === "home") {
+                                    if (detailReturnView === "posts") setView("posts");
+                                    else if (detailReturnView === "search") setView("search");
+                                    else { setView("sections"); setCurrentSection(null); }
+                                } else if (mainTab === "messages") {
+                                    setView("messages");
+                                    refreshUnread();
+                                } else {
+                                    setView("me");
+                                }
+                            }}>←</button>
+                        <div className="forum-header-title" style={{ fontSize: 17 }}>帖子详情</div>
+                        <div className="forum-header-actions">
+                            <button
+                                className="forum-header-btn"
+                                onClick={() => setReportPostId(currentPost.id)}>举报</button>
+                            {isAdmin && (
+                                <>
+                                    <button
+                                        className="forum-header-btn danger"
+                                        onClick={async () => {
+                                            if (!confirm("确定删除该帖子？")) return;
+                                            try {
+                                                const res = await forumApi("admin_delete", { postId: currentPost.id });
+                                                if (!res.success) {
+                                                    setApiError(res.error || "删除失败");
+                                                    return;
+                                                }
+                                                setPosts(prev => prev.filter(p => p.id !== currentPost.id));
+                                                setView("posts");
+                                                setCurrentPost(null);
+                                                setApiError(null);
+                                            } catch (err) {
+                                                setApiError(err instanceof Error ? err.message : "删除失败");
+                                            }
+                                        }}>删除</button>
+                                    <button
+                                        className="forum-header-btn gold"
+                                        onClick={() => toggleEssence(currentPost.id)}>
+                                        {currentPost.isEssence ? "取消精华" : "加精"}
+                                    </button>
+                                </>
+                            )}
+                        </div>
                     </div>
-                    <button
-                        onClick={() => setReportPostId(currentPost.id)}
-                        style={{
-                            background: "rgba(255,255,255,0.2)",
-                            border: "none",
-                            color: "#fff",
-                            padding: "6px 12px",
-                            borderRadius: 8,
-                            fontSize: 12,
-                            cursor: "pointer"
-                        }}> 举报</button>
-                    {isAdmin && (
-                        <>
-                            <button
-                                onClick={async () => {
-                                    if (!confirm("确定删除该帖子？")) return;
-                                    try {
-                                        const res = await forumApi("admin_delete", { postId: currentPost.id });
-                                        if (!res.success) {
-                                            setApiError(res.error || "删除失败");
-                                            return;
-                                        }
-                                        setPosts(prev => prev.filter(p => p.id !== currentPost.id));
-                                        setView("posts");
-                                        setCurrentPost(null);
-                                        setApiError(null);
-                                    } catch (err) {
-                                        setApiError(err instanceof Error ? err.message : "删除失败");
-                                    }
-                                }}
-                                style={{
-                                    background: "rgba(239,68,68,0.85)",
-                                    border: "none",
-                                    color: "#fff",
-                                    padding: "6px 12px",
-                                    borderRadius: 8,
-                                    fontSize: 12,
-                                    cursor: "pointer"
-                                }}>删除</button>
-                            <button
-                                onClick={() => toggleEssence(currentPost.id)}
-                                style={{
-                                    background: "rgba(245,158,11,0.85)",
-                                    border: "none",
-                                    color: "#fff",
-                                    padding: "6px 12px",
-                                    borderRadius: 8,
-                                    fontSize: 12,
-                                    cursor: "pointer"
-                                }}>{currentPost.isEssence ? "取消精华" : "加精"}</button>
-                        </>
-                    )}
                 </div>
 
                 {/* 帖子内容 */}
-                <div style={{ flex: 1, overflow: "auto", padding: 16 }}>
+                <div className="forum-scroll" style={{ paddingBottom: 18 }}>
                     {/* 主帖 */}
-                    <div style={{
-                        background: "#fff",
-                        borderRadius: 12,
-                        padding: 16,
-                        marginBottom: 12,
-                        boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
-                    }}>
-                        <div style={{ fontSize: 17, fontWeight: 700, color: "#1f2937", marginBottom: 12, lineHeight: 1.5 }}>
-                            {currentPost.isPinned && <span style={{ color: "#f97316", marginRight: 6 }}>📌</span>}
-                            {currentPost.section === "announce" && <span style={{ color: "#f97316", marginRight: 6 }}>📢</span>}
-                            {currentPost.isEssence && <span style={{ color: "#f59e0b", marginRight: 6 }}>⭐</span>}
-                            {currentPost.title}
+                    <article className="forum-card forum-detail-card">
+                        <div className="forum-post-top">
+                            {section && <span className="forum-tag">{section.icon} {section.name}</span>}
+                            {currentPost.isPinned && <span className="forum-tag accent">📌 置顶</span>}
+                            {currentPost.section === "announce" && <span className="forum-tag accent">📢 公告</span>}
+                            {currentPost.isEssence && <span className="forum-tag gold">⭐ 精华</span>}
                             {currentPost.section === "bug-report" && currentPost.bugStatus && (
-                                <span style={{
-                                    marginLeft: 10,
-                                    fontSize: 12,
-                                    padding: "3px 10px",
-                                    borderRadius: 12,
-                                    background: currentPost.bugStatus === "fixed" ? "#dcfce7" : currentPost.bugStatus === "wontfix" ? "#f3f4f6" : "#ffedd5",
-                                    color: currentPost.bugStatus === "fixed" ? "#166534" : currentPost.bugStatus === "wontfix" ? "#6b7280" : "#9a3412",
-                                    fontWeight: 500
-                                }}>
+                                <span className={`forum-tag ${currentPost.bugStatus === "fixed" ? "green" : currentPost.bugStatus === "wontfix" ? "" : "accent"}`}>
                                     {currentPost.bugStatus === "fixed" ? "已修复" : currentPost.bugStatus === "wontfix" ? "不修复" : "待处理"}
                                 </span>
                             )}
-                        </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
-                            <Avatar url={currentPost.avatarUrl} fallback={currentPost.authorAvatar} size={36}
-                              onClick={currentPost.authorUsername ? () => viewUserByName(currentPost.authorUsername) : undefined} />
-                            <span style={{ fontSize: 14, color: "#6b7280", fontWeight: 500, cursor: "pointer" }}
-                              onClick={() => currentPost.authorUsername && viewUserByName(currentPost.authorUsername)}>{currentPost.author}</span>
-                              <LeaderTitleBadge title={currentPost.authorTitle} />
-                            <span style={{ fontSize: 12, color: "#d1d5db" }}>·</span>
-                            <span style={{ fontSize: 12, color: "#9ca3af" }}>{currentPost.createdAt}</span>
-                        </div>
-                        <div style={{
-                            fontSize: 14,
-                            color: "#374151",
-                            lineHeight: 1.8,
-                            whiteSpace: "pre-wrap",
-                            marginBottom: 14
-                        }}>{currentPost.content}</div>
-                        <div style={{
-                            display: "flex",
-                            gap: 16,
-                            fontSize: 13,
-                            color: "#9ca3af",
-                            borderTop: "1px solid #f3f4f6",
-                            paddingTop: 12
-                        }}>
-                            <span
-                                onClick={() => toggleLike(currentPost.id)}
-                                style={{
-                                    cursor: "pointer",
-                                    color: likedPostIds.includes(currentPost.id) ? "#ef4444" : "#6b7280",
-                                    fontWeight: likedPostIds.includes(currentPost.id) ? 700 : 400
-                                }}
-                            >
-                                {likedPostIds.includes(currentPost.id) ? "❤️" : "🤍"} {currentPost.likes}
-                            </span>
-                            <span
-                                onClick={() => toggleFavorite(currentPost.id)}
-                                style={{
-                                    cursor: "pointer",
-                                    color: favoritedPostIds.includes(currentPost.id) ? "#f59e0b" : "#6b7280",
-                                    fontWeight: favoritedPostIds.includes(currentPost.id) ? 700 : 400
-                                }}
-                            >
-                                {favoritedPostIds.includes(currentPost.id) ? "⭐" : "☆"} {currentPost.favorites}
-                            </span>
-                            <span>💬 {currentPost.replyCount} 回复</span>
-                            <span>👁 {currentPost.viewCount} 浏览</span>
+                            <span className="forum-time">{currentPost.createdAt}</span>
                         </div>
 
-                        {/* 作者名与互动操作 */}
-                        <div style={{
-                            display: "flex",
-                            flexWrap: "wrap",
-                            gap: 8,
-                            marginTop: 12,
-                            paddingTop: 12,
-                            borderTop: "1px solid #f3f4f6"
-                        }}>
+                        <h1 className="forum-detail-title">{currentPost.title}</h1>
+
+                        <div className="forum-author" style={{ marginBottom: 14 }}>
+                            <Avatar
+                                url={currentPost.avatarUrl}
+                                fallback={currentPost.authorAvatar}
+                                size={36}
+                                onClick={currentPost.authorUsername ? () => viewUserByName(currentPost.authorUsername) : undefined}
+                            />
+                            <div style={{ minWidth: 0 }}>
+                                <div
+                                    className="forum-author-name"
+                                    style={{ maxWidth: 160, cursor: currentPost.authorUsername ? "pointer" : "default" }}
+                                    onClick={() => currentPost.authorUsername && viewUserByName(currentPost.authorUsername)}
+                                >{currentPost.author}</div>
+                                <div style={{ marginTop: 3 }}>
+                                    <LeaderTitleBadge title={currentPost.authorTitle} />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="forum-detail-content">{currentPost.content}</div>
+
+                        <div className="forum-action-bar">
                             <button
-                                onClick={() => currentPost.authorUsername && viewUserByName(currentPost.authorUsername)}
-                                style={{
-                                    background: "#f5f5f5",
-                                    border: "none",
-                                    borderRadius: 8,
-                                    padding: "6px 12px",
-                                    fontSize: 13,
-                                    color: "#6b7280",
-                                    cursor: "pointer"
-                                }}>👤 查看主页</button>
+                                type="button"
+                                className={`forum-action${likedPostIds.includes(currentPost.id) ? " active" : ""}`}
+                                onClick={() => toggleLike(currentPost.id)}>
+                                {likedPostIds.includes(currentPost.id) ? "❤️" : "🤍"} {currentPost.likes}
+                            </button>
+                            <button
+                                type="button"
+                                className={`forum-action${favoritedPostIds.includes(currentPost.id) ? " active" : ""}`}
+                                onClick={() => toggleFavorite(currentPost.id)}>
+                                {favoritedPostIds.includes(currentPost.id) ? "⭐" : "☆"} {currentPost.favorites}
+                            </button>
+                            <span className="forum-action">💬 {currentPost.replyCount}</span>
+                            <span className="forum-action">👁 {currentPost.viewCount}</span>
+                        </div>
+
+                        {/* 作者与互动操作 */}
+                        <div className="forum-detail-tools">
+                            <button
+                                className="forum-action"
+                                onClick={() => currentPost.authorUsername && viewUserByName(currentPost.authorUsername)}>
+                                👤 查看主页
+                            </button>
                             {isAdmin && (
                                 <button
-                                    onClick={() => toggleEssence(currentPost.id)}
-                                    style={{
-                                        background: currentPost.isEssence ? "#fff7ed" : "#f5f5f5",
-                                        border: "none",
-                                        borderRadius: 8,
-                                        padding: "6px 12px",
-                                        fontSize: 13,
-                                        color: currentPost.isEssence ? "#f97316" : "#6b7280",
-                                        cursor: "pointer"
-                                    }}>{currentPost.isEssence ? "⭐ 取消精华" : "⭐ 设为精华"}</button>
+                                    className="forum-action"
+                                    onClick={() => toggleEssence(currentPost.id)}>
+                                    {currentPost.isEssence ? "⭐ 取消精华" : "⭐ 设为精华"}
+                                </button>
                             )}
                             {loginUsername && loginUsername !== currentPost.author && (
                                 <button
-                                    onClick={() => { setShowRewardForm(true); setRewardAmount(""); setRewardMessage(""); }}
-                                    style={{
-                                        background: "#fff7ed",
-                                        border: "none",
-                                        borderRadius: 8,
-                                        padding: "6px 12px",
-                                        fontSize: 13,
-                                        color: "#f97316",
-                                        cursor: "pointer"
-                                    }}>🍬 打赏作者</button>
+                                    className="forum-action"
+                                    onClick={() => { setShowRewardForm(true); setRewardAmount(""); setRewardMessage(""); }}>
+                                    🍬 打赏作者
+                                </button>
                             )}
                         </div>
-                    </div>
+                    </article>
 
-                    {/* 回复列表 */}
-                    <div style={{
-                        background: "#fff",
-                        borderRadius: 12,
-                        padding: 16,
-                        boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
-                    }}>
-                        <div style={{ fontSize: 15, fontWeight: 600, color: "#1f2937", marginBottom: 14 }}>
-                            全部评论 ({currentPost.replyCount})
+                    {/* 评论列表 */}
+                    <section className="forum-card forum-comments-card">
+                        <div className="forum-comments-head">
+                            全部评论 <span className="forum-comments-head-count">({currentPost.replyCount})</span>
                         </div>
 
                         {sortedReplies.length === 0 ? (
-                            <div style={{ textAlign: "center", padding: 30, color: "#9ca3af" }}>
-                                <div style={{ fontSize: 36, marginBottom: 8 }}>💬</div>
-                                <div style={{ fontSize: 13 }}>暂无评论，快来抢沙发～</div>
+                            <div className="forum-empty" style={{ padding: "26px 10px" }}>
+                                <div className="forum-empty-icon">💬</div>
+                                <div className="forum-empty-title">暂无评论，快来抢沙发～</div>
                             </div>
                         ) : (
-                            sortedReplies.map((reply, idx) => (
-                                <div key={reply.id} style={{
-                                    padding: "14px 0",
-                                    borderBottom: idx < sortedReplies.length - 1 ? "1px solid #f3f4f6" : "none"
-                                }}>
-                                    {reply.isPinned && (
-                                        <div style={{
-                                            fontSize: 12,
-                                            color: "#f97316",
-                                            background: "#fff7ed",
-                                            padding: "4px 10px",
-                                            borderRadius: 12,
-                                            display: "inline-block",
-                                            marginBottom: 8,
-                                            fontWeight: 500
-                                        }}>📌 楼主置顶</div>
-                                    )}
-                                    <div style={{ display: "flex", gap: 10, marginBottom: 8 }}>
-                                        <Avatar url={reply.avatarUrl} fallback={reply.authorAvatar || "🌽"} size={34}
-                                          onClick={reply.authorUsername ? () => viewUserByName(reply.authorUsername) : undefined} />
-                                        <div style={{ flex: 1 }}>
-                                            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                                                <span style={{ fontSize: 14, color: "#6b7280", fontWeight: 500, cursor: "pointer" }}
-                                                  onClick={() => reply.authorUsername && viewUserByName(reply.authorUsername)}>{reply.author}</span>
-                                                  <LeaderTitleBadge title={reply.authorTitle} />
-                                                <span style={{ fontSize: 12, color: "#d1d5db" }}>·</span>
-                                                <span style={{ fontSize: 12, color: "#9ca3af" }}>{reply.createdAt}</span>
+                            sortedReplies.map(reply => (
+                                <div key={reply.id} className="forum-comment">
+                                    {reply.isPinned && <div className="forum-pinned-tag">📌 楼主置顶</div>}
+                                    <div className="forum-comment-main">
+                                        <Avatar
+                                            url={reply.avatarUrl}
+                                            fallback={reply.authorAvatar || "🌽"}
+                                            size={34}
+                                            onClick={reply.authorUsername ? () => viewUserByName(reply.authorUsername) : undefined}
+                                        />
+                                        <div style={{ flex: 1, minWidth: 0 }}>
+                                            <div className="forum-comment-meta">
+                                                <span
+                                                    className="forum-comment-author"
+                                                    onClick={() => reply.authorUsername && viewUserByName(reply.authorUsername)}
+                                                >{reply.author}</span>
+                                                <LeaderTitleBadge title={reply.authorTitle} />
+                                                <span className="forum-comment-time">{reply.createdAt}</span>
                                             </div>
-                                            <div style={{
-                                                fontSize: 14,
-                                                color: "#374151",
-                                                lineHeight: 1.6,
-                                                marginBottom: 8
-                                            }}>{reply.content}</div>
+                                            <div className="forum-comment-content">{reply.content}</div>
 
                                             {/* 楼中楼回复 */}
                                             {reply.subReplies.length > 0 && (
-                                                <div style={{
-                                                    background: "#f9fafb",
-                                                    borderRadius: 8,
-                                                    padding: 10,
-                                                    marginTop: 8
-                                                }}>
+                                                <div className="forum-subreply-list">
                                                     {reply.subReplies.map(subReply => (
-                                                        <div key={subReply.id} style={{ marginBottom: 8 }}>
-                                                            <div style={{ fontSize: 13, lineHeight: 1.6 }}>
-                                                                <span style={{ color: "#6b7280", fontWeight: 500 }}>{subReply.author}</span>
-                                                                <span style={{ color: "#9ca3af", margin: "0 6px" }}>回复</span>
-                                                                <span style={{ color: "#f97316", fontWeight: 500 }}>{subReply.replyTo}</span>
-                                                                <span style={{ color: "#374151" }}>：{subReply.content}</span>
-                                                            </div>
+                                                        <div key={subReply.id} className="forum-subreply">
+                                                            <span className="forum-subreply-author">{subReply.author}</span>
+                                                            <span className="forum-subreply-to">回复</span>
+                                                            <span className="forum-subreply-target">{subReply.replyTo}</span>
+                                                            <span>：{subReply.content}</span>
                                                         </div>
                                                     ))}
                                                 </div>
                                             )}
 
                                             {/* 回复操作 */}
-                                            <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
-                                                <button
-                                                    onClick={() => handleSubReply(reply.id, reply.author)}
-                                                    style={{
-                                                        background: "none",
-                                                        border: "none",
-                                                        color: "#9ca3af",
-                                                        fontSize: 12,
-                                                        cursor: "pointer",
-                                                        padding: 0
-                                                    }}>💬 回复</button>
+                                            <div className="forum-comment-actions">
+                                                <button onClick={() => handleSubReply(reply.id, reply.author)}>💬 回复</button>
                                                 {currentPost.author === "我" && (
                                                     <>
                                                         <button
                                                             onClick={() => handlePinReply(reply.id)}
-                                                            style={{
-                                                                background: "none",
-                                                                border: "none",
-                                                                color: reply.isPinned ? "#f97316" : "#9ca3af",
-                                                                fontSize: 12,
-                                                                cursor: "pointer",
-                                                                padding: 0
-                                                            }}>{reply.isPinned ? "📌 取消置顶" : "📌 置顶"}</button>
-                                                        <button
-                                                            onClick={() => handleDeleteReply(reply.id)}
-                                                            style={{
-                                                                background: "none",
-                                                                border: "none",
-                                                                color: "#ef4444",
-                                                                fontSize: 12,
-                                                                cursor: "pointer",
-                                                                padding: 0
-                                                            }}>🗑 删除</button>
+                                                            style={{ color: reply.isPinned ? "#c9714a" : undefined }}>
+                                                            {reply.isPinned ? "📌 取消置顶" : "📌 置顶"}
+                                                        </button>
+                                                        <button className="danger" onClick={() => handleDeleteReply(reply.id)}>🗑 删除</button>
                                                     </>
                                                 )}
                                             </div>
@@ -2033,41 +1680,21 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                 </div>
                             ))
                         )}
-                    </div>
+                    </section>
                 </div>
 
                 {/* 回复框（锁定帖隐藏） */}
                 {!currentPost.isLocked && (
-                    <div style={{
-                        padding: "12px 16px",
-                        background: "#fff",
-                        borderTop: "1px solid #f0f0f0"
-                    }}>
+                    <div className="forum-reply-bar">
                         {replyToReplyId && (
-                            <div style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                padding: "8px 12px",
-                                background: "#fff7ed",
-                                borderRadius: 8,
-                                marginBottom: 8,
-                                fontSize: 13,
-                                color: "#f97316"
-                            }}>
+                            <div className="forum-reply-target">
                                 <span>回复 @{replyToAuthor}</span>
                                 <button
                                     onClick={() => {
                                         setReplyToReplyId(null);
                                         setReplyToAuthor("");
                                     }}
-                                    style={{
-                                        background: "none",
-                                        border: "none",
-                                        color: "#f97316",
-                                        cursor: "pointer",
-                                        fontSize: 16
-                                    }}>×</button>
+                                    style={{ background: "none", border: "none", color: "#a95734", cursor: "pointer", fontSize: 16 }}>×</button>
                             </div>
                         )}
                         {isAdmin && currentPost.section === "bug-report" && (
@@ -2077,10 +1704,11 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                 gap: 8,
                                 marginBottom: 8,
                                 padding: "8px 12px",
-                                background: "#f9fafb",
-                                borderRadius: 8,
-                                fontSize: 13,
-                                color: "#4b5563"
+                                background: "#f8f1e5",
+                                borderRadius: 10,
+                                fontSize: 12.5,
+                                color: "#5f5346",
+                                flexWrap: "wrap"
                             }}>
                                 <span>Bug 状态：</span>
                                 {[
@@ -2093,33 +1721,26 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                         onClick={() => setNewBugStatus(item.key as "pending" | "fixed" | "wontfix")}
                                         style={{
                                             padding: "4px 10px",
-                                            borderRadius: 10,
-                                            border: "none",
-                                            fontSize: 12,
+                                            borderRadius: 999,
+                                            border: "1px solid transparent",
+                                            fontSize: 11.5,
                                             cursor: "pointer",
                                             background: newBugStatus === item.key
-                                                ? (item.key === "fixed" ? "#22c55e" : item.key === "wontfix" ? "#9ca3af" : "#f97316")
-                                                : "#e5e7eb",
-                                            color: newBugStatus === item.key ? "#fff" : "#374151"
+                                                ? (item.key === "fixed" ? "#5f8a6b" : item.key === "wontfix" ? "#a2937f" : "#c9714a")
+                                                : "#efe6d8",
+                                            color: newBugStatus === item.key ? "#fff" : "#5f5346"
                                         }}
                                     >{item.label}</button>
                                 ))}
                             </div>
                         )}
-                        <div style={{ display: "flex", gap: 10 }}>
+                        <div className="forum-reply-inputwrap">
                             <input
                                 type="text"
+                                className="forum-field forum-reply-input"
                                 value={replyContent}
                                 onChange={e => setReplyContent(e.target.value)}
                                 placeholder={replyToReplyId ? `回复 @${replyToAuthor}` : "写下你的评论..."}
-                                style={{
-                                    flex: 1,
-                                    padding: "10px 14px",
-                                    border: "1px solid #e5e7eb",
-                                    borderRadius: 20,
-                                    fontSize: 14,
-                                    outline: "none"
-                                }}
                                 onKeyDown={e => {
                                     if (e.key === "Enter") {
                                         if (replyToReplyId) {
@@ -2131,22 +1752,13 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                 }}
                             />
                             <button
+                                className="forum-send-btn"
                                 onClick={() => {
                                     if (replyToReplyId) {
                                         handleSubmitSubReply();
                                     } else {
                                         handleReply();
                                     }
-                                }}
-                                style={{
-                                    padding: "10px 20px",
-                                    background: "linear-gradient(135deg, #f97316 0%, #fb923c 100%)",
-                                    color: "#fff",
-                                    border: "none",
-                                    borderRadius: 20,
-                                    fontSize: 14,
-                                    fontWeight: 600,
-                                    cursor: "pointer"
                                 }}>发送</button>
                         </div>
                     </div>
@@ -2160,7 +1772,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: "rgba(0,0,0,0.5)",
+                        background: "rgba(63,54,44,0.5)",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
@@ -2168,38 +1780,31 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                         padding: 20
                     }}>
                         <div style={{
-                            background: "#fff",
-                            borderRadius: 16,
+                            background: "#fffdf8",
+                            borderRadius: 20,
+                            border: "1px solid #eadfcd",
                             padding: 20,
                             width: "100%",
                             maxWidth: 360
                         }}>
-                            <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 12 }}>
+                            <div style={{ fontSize: 17, fontWeight: 800, marginBottom: 12, color: "#3f362c" }}>
                                 🍬 打赏作者
                             </div>
-                            <div style={{ fontSize: 13, color: "#6b7280", marginBottom: 16 }}>
-                                作者：<strong>{currentPost.author}</strong>
+                            <div style={{ fontSize: 13, color: "#7b6c5a", marginBottom: 16 }}>
+                                作者：<strong style={{ color: "#3f362c" }}>{currentPost.author}</strong>
                                 {loginUsername && (
                                     <div style={{ marginTop: 4 }}>我的余额：{loadCoins(loginUsername)} 米米币</div>
                                 )}
                             </div>
                             <div style={{ marginBottom: 16 }}>
-                                <div style={{ fontSize: 13, color: "#6b7280", marginBottom: 8 }}>金额</div>
+                                <div style={{ fontSize: 13, color: "#7b6c5a", marginBottom: 8 }}>金额</div>
                                 <input
                                     type="number"
                                     min={1}
+                                    className="forum-field"
                                     value={rewardAmount}
                                     onChange={e => setRewardAmount(e.target.value)}
                                     placeholder="请输入米米币数量"
-                                    style={{
-                                        width: "100%",
-                                        padding: 12,
-                                        border: "1px solid #e5e7eb",
-                                        borderRadius: 10,
-                                        fontSize: 15,
-                                        outline: "none",
-                                        boxSizing: "border-box"
-                                    }}
                                 />
                             </div>
                             {rewardMessage && (
@@ -2208,11 +1813,11 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                     padding: "10px 12px",
                                     background: rewardMessage.includes("不足") || rewardMessage.includes("不能") || rewardMessage.includes("有效")
                                         ? "#fef2f2"
-                                        : "#f0fdf4",
+                                        : "#eef8f0",
                                     color: rewardMessage.includes("不足") || rewardMessage.includes("不能") || rewardMessage.includes("有效")
-                                        ? "#ef4444"
-                                        : "#16a34a",
-                                    borderRadius: 8,
+                                        ? "#c0554b"
+                                        : "#4f8060",
+                                    borderRadius: 10,
                                     fontSize: 13
                                 }}>{rewardMessage}</div>
                             )}
@@ -2226,10 +1831,10 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                     style={{
                                         flex: 1,
                                         padding: 12,
-                                        background: "#f5f5f5",
-                                        color: "#666",
+                                        background: "#f1e7d7",
+                                        color: "#7b6c5a",
                                         border: "none",
-                                        borderRadius: 10,
+                                        borderRadius: 12,
                                         fontSize: 14,
                                         cursor: "pointer"
                                     }}>取消</button>
@@ -2238,12 +1843,12 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                     style={{
                                         flex: 1,
                                         padding: 12,
-                                        background: "#f97316",
+                                        background: "#c9714a",
                                         color: "#fff",
                                         border: "none",
-                                        borderRadius: 10,
+                                        borderRadius: 12,
                                         fontSize: 14,
-                                        fontWeight: 600,
+                                        fontWeight: 700,
                                         cursor: "pointer"
                                     }}>确认打赏</button>
                             </div>
@@ -2259,7 +1864,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: "rgba(0,0,0,0.5)",
+                        background: "rgba(63,54,44,0.5)",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
@@ -2267,49 +1872,34 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                         padding: 20
                     }}>
                         <div style={{
-                            background: "#fff",
-                            borderRadius: 16,
+                            background: "#fffdf8",
+                            borderRadius: 20,
+                            border: "1px solid #eadfcd",
                             padding: 20,
                             width: "100%",
                             maxWidth: 360
                         }}>
-                            <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 16 }}>🚨 举报帖子</div>
+                            <div style={{ fontSize: 17, fontWeight: 800, marginBottom: 16, color: "#3f362c" }}>🚨 举报帖子</div>
                             <div style={{ marginBottom: 14 }}>
-                                <div style={{ fontSize: 13, color: "#6b7280", marginBottom: 8 }}>举报类型</div>
+                                <div style={{ fontSize: 13, color: "#7b6c5a", marginBottom: 8 }}>举报类型</div>
                                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                                     {["广告 spam", "人身攻击", "色情内容", "政治敏感", "其他"].map(type => (
                                         <button
                                             key={type}
                                             onClick={() => setReportType(type)}
-                                            style={{
-                                                padding: "8px 14px",
-                                                background: reportType === type ? "#f97316" : "#f5f5f5",
-                                                color: reportType === type ? "#fff" : "#666",
-                                                border: "none",
-                                                borderRadius: 16,
-                                                fontSize: 13,
-                                                cursor: "pointer"
-                                            }}>{type}</button>
+                                            className={`forum-chip${reportType === type ? " active" : ""}`}
+                                        >{type}</button>
                                     ))}
                                 </div>
                             </div>
                             <div style={{ marginBottom: 16 }}>
-                                <div style={{ fontSize: 13, color: "#6b7280", marginBottom: 8 }}>举报描述</div>
+                                <div style={{ fontSize: 13, color: "#7b6c5a", marginBottom: 8 }}>举报描述</div>
                                 <textarea
+                                    className="forum-field"
                                     value={reportDesc}
                                     onChange={e => setReportDesc(e.target.value)}
                                     placeholder="请详细描述举报原因..."
-                                    style={{
-                                        width: "100%",
-                                        padding: 12,
-                                        border: "1px solid #e5e7eb",
-                                        borderRadius: 10,
-                                        fontSize: 14,
-                                        resize: "none",
-                                        height: 80,
-                                        outline: "none",
-                                        boxSizing: "border-box"
-                                    }}
+                                    style={{ resize: "none", height: 84 }}
                                 />
                             </div>
                             <div style={{ display: "flex", gap: 10 }}>
@@ -2322,10 +1912,10 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                     style={{
                                         flex: 1,
                                         padding: 12,
-                                        background: "#f5f5f5",
-                                        color: "#666",
+                                        background: "#f1e7d7",
+                                        color: "#7b6c5a",
                                         border: "none",
-                                        borderRadius: 10,
+                                        borderRadius: 12,
                                         fontSize: 14,
                                         cursor: "pointer"
                                     }}>取消</button>
@@ -2334,12 +1924,12 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                     style={{
                                         flex: 1,
                                         padding: 12,
-                                        background: "#ef4444",
+                                        background: "#c0554b",
                                         color: "#fff",
                                         border: "none",
-                                        borderRadius: 10,
+                                        borderRadius: 12,
                                         fontSize: 14,
-                                        fontWeight: 600,
+                                        fontWeight: 700,
                                         cursor: "pointer"
                                     }}>提交举报</button>
                             </div>
@@ -2352,140 +1942,81 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
 
     // ============ 渲染：发帖页面 ============
     const renderNewPost = () => (
-        <div style={{ height: "100%", display: "flex", flexDirection: "column", background: "#f5f5f5" }}>
+        <div className="forum-app">
             {/* 顶部标题栏 */}
-            <div style={{
-                background: "linear-gradient(135deg, #f97316 0%, #fb923c 100%)",
-                padding: "16px 20px",
-                color: "#fff",
-                display: "flex",
-                alignItems: "center",
-                gap: 12
-            }}>
-                <button
-                    onClick={() => setView("sections")}
-                    style={{
-                        background: "rgba(255,255,255,0.2)",
-                        border: "none",
-                        color: "#fff",
-                        width: 32,
-                        height: 32,
-                        borderRadius: 8,
-                        fontSize: 18,
-                        cursor: "pointer",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center"
-                    }}>←</button>
-                <div style={{ flex: 1, fontSize: 18, fontWeight: 700 }}>发布新帖</div>
+            <div className="forum-header">
+                <div className="forum-header-row">
+                    <button
+                        className="forum-header-btn forum-back-btn"
+                        onClick={() => setView("sections")}>←</button>
+                    <div className="forum-header-title" style={{ fontSize: 18 }}>发布新帖</div>
+                </div>
             </div>
 
             {/* 表单 */}
-            <div style={{ flex: 1, overflow: "auto", padding: 16 }}>
+            <div className="forum-scroll-plain">
                 {/* 选择板块 */}
-                <div style={{
-                    background: "#fff",
-                    borderRadius: 12,
-                    padding: 16,
-                    marginBottom: 12,
-                    boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
-                }}>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: "#1f2937", marginBottom: 12 }}>选择板块</div>
+                <div className="forum-card forum-card-pad" style={{ marginBottom: 12 }}>
+                    <div className="forum-form-label">选择板块</div>
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                         {sections.filter(s => isAdmin || s.id !== "announce").map(section => (
                             <button
                                 key={section.id}
                                 onClick={() => setNewPostSection(section.id)}
-                                style={{
-                                    padding: "8px 16px",
-                                    background: newPostSection === section.id ? "#f97316" : "#f5f5f5",
-                                    color: newPostSection === section.id ? "#fff" : "#666",
-                                    border: "none",
-                                    borderRadius: 16,
-                                    fontSize: 13,
-                                    cursor: "pointer",
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: 6
-                                }}>{section.icon} {section.name}</button>
+                                className={`forum-chip${newPostSection === section.id ? " active" : ""}`}
+                                style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                                {section.icon} {section.name}
+                            </button>
                         ))}
                     </div>
                 </div>
 
                 {/* 标题 */}
-                <div style={{
-                    background: "#fff",
-                    borderRadius: 12,
-                    padding: 16,
-                    marginBottom: 12,
-                    boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
-                }}>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: "#1f2937", marginBottom: 12 }}>
-                        标题 <span style={{ color: "#9ca3af", fontWeight: 400 }}>(2-50 字)</span>
+                <div className="forum-card forum-card-pad" style={{ marginBottom: 12 }}>
+                    <div className="forum-form-label">
+                        标题 <span className="forum-form-hint">(2-50 字)</span>
                     </div>
                     <input
                         type="text"
+                        className="forum-field"
                         value={newPostTitle}
                         onChange={e => setNewPostTitle(e.target.value)}
                         placeholder="请输入帖子标题..."
                         maxLength={50}
-                        style={{
-                            width: "100%",
-                            padding: 12,
-                            border: "1px solid #e5e7eb",
-                            borderRadius: 10,
-                            fontSize: 14,
-                            outline: "none",
-                            boxSizing: "border-box"
-                        }}
                     />
-                    <div style={{ fontSize: 12, color: "#9ca3af", textAlign: "right", marginTop: 6 }}>
+                    <div className="forum-form-count">
                         {newPostTitle.length}/50
                     </div>
                 </div>
 
                 {/* 正文 */}
-                <div style={{
-                    background: "#fff",
-                    borderRadius: 12,
-                    padding: 16,
-                    boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
-                }}>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: "#1f2937", marginBottom: 12 }}>
-                        正文 <span style={{ color: "#9ca3af", fontWeight: 400 }}>(1-5000 字)</span>
+                <div className="forum-card forum-card-pad">
+                    <div className="forum-form-label">
+                        正文 <span className="forum-form-hint">(1-5000 字)</span>
                     </div>
                     <textarea
+                        className="forum-field"
                         value={newPostContent}
                         onChange={e => setNewPostContent(e.target.value)}
                         placeholder="请输入帖子内容..."
                         maxLength={5000}
-                        style={{
-                            width: "100%",
-                            padding: 12,
-                            border: "1px solid #e5e7eb",
-                            borderRadius: 10,
-                            fontSize: 14,
-                            resize: "none",
-                            height: 200,
-                            outline: "none",
-                            boxSizing: "border-box",
-                            lineHeight: 1.6
-                        }}
+                        style={{ resize: "none", height: 210, lineHeight: 1.7 }}
                     />
-                    <div style={{ fontSize: 12, color: "#9ca3af", textAlign: "right", marginTop: 6 }}>
+                    <div className="forum-form-count">
                         {newPostContent.length}/5000
                     </div>
                 </div>
 
                 {/* 提示 */}
                 <div style={{
-                    background: "#fff7ed",
-                    borderRadius: 12,
-                    padding: 14,
                     marginTop: 12,
+                    padding: 14,
+                    border: "1px solid #efcdb9",
+                    borderRadius: 16,
+                    background: "#f8e5d8",
                     fontSize: 12,
-                    color: "#f97316",
-                    lineHeight: 1.6
+                    color: "#8a4a2a",
+                    lineHeight: 1.7
                 }}>
                     💡 发帖须知：
                     <ul style={{ margin: "8px 0 0 20px", padding: 0 }}>
@@ -2498,23 +2029,13 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
             </div>
 
             {/* 底部发布按钮 */}
-            <div style={{ padding: "12px 16px", background: "#fff", borderTop: "1px solid #f0f0f0" }}>
+            <div className="forum-footer-bar">
                 <button
                     onClick={handleCreatePost}
                     disabled={!newPostTitle.trim() || !newPostContent.trim() || !newPostSection || isLoading}
-                    style={{
-                        width: "100%",
-                        padding: 14,
-                        background: (!newPostTitle.trim() || !newPostContent.trim() || !newPostSection || isLoading)
-                            ? "#d1d5db"
-                            : "linear-gradient(135deg, #f97316 0%, #fb923c 100%)",
-                        color: "#fff",
-                        border: "none",
-                        borderRadius: 12,
-                        fontSize: 15,
-                        fontWeight: 600,
-                        cursor: (!newPostTitle.trim() || !newPostContent.trim() || !newPostSection || isLoading) ? "not-allowed" : "pointer"
-                    }}>{isLoading ? "发布中…" : "发布帖子"}</button>
+                    className="forum-primary-btn">
+                    {isLoading ? "发布中…" : "发布帖子"}
+                </button>
             </div>
         </div>
     );
@@ -2524,193 +2045,87 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
         const results = searchQuery ? getSearchResults() : [];
 
         return (
-            <div style={{ height: "100%", display: "flex", flexDirection: "column", background: "#f5f5f5" }}>
+            <div className="forum-app">
                 {/* 顶部标题栏 */}
-                <div style={{
-                    background: "linear-gradient(135deg, #f97316 0%, #fb923c 100%)",
-                    padding: "16px 20px",
-                    color: "#fff",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12
-                }}>
-                    <button
-                        onClick={() => setView("sections")}
-                        style={{
-                            background: "rgba(255,255,255,0.2)",
-                            border: "none",
-                            color: "#fff",
-                            width: 32,
-                            height: 32,
-                            borderRadius: 8,
-                            fontSize: 18,
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center"
-                        }}>←</button>
-                    <div style={{ flex: 1, fontSize: 18, fontWeight: 700 }}>搜索</div>
+                <div className="forum-header">
+                    <div className="forum-header-row">
+                        <button
+                            className="forum-header-btn forum-back-btn"
+                            onClick={() => setView("sections")}>←</button>
+                        <div className="forum-header-title" style={{ fontSize: 18 }}>搜索</div>
+                    </div>
                 </div>
 
-                {/* 搜索框 */}
+                {/* 搜索框与筛选 */}
                 <div style={{
-                    background: "#fff",
+                    flexShrink: 0,
                     padding: "12px 16px",
-                    borderBottom: "1px solid #f0f0f0"
+                    background: "rgba(255,253,248,0.92)",
+                    borderBottom: "1px solid #eadfcd"
                 }}>
-                    <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
+                    <div style={{ display: "flex", gap: 9, marginBottom: 10 }}>
                         <input
                             type="text"
+                            className="forum-field"
                             value={searchQuery}
                             onChange={e => setSearchQuery(e.target.value)}
                             placeholder="搜索帖子或用户..."
-                            style={{
-                                flex: 1,
-                                padding: "10px 14px",
-                                border: "1px solid #e5e7eb",
-                                borderRadius: 20,
-                                fontSize: 14,
-                                outline: "none"
-                            }}
+                            style={{ flex: 1, minWidth: 0, borderRadius: 999 }}
                         />
                         <button
                             onClick={() => setSearchQuery("")}
-                            style={{
-                                padding: "10px 16px",
-                                background: "#f5f5f5",
-                                color: "#666",
-                                border: "none",
-                                borderRadius: 20,
-                                fontSize: 14,
-                                cursor: "pointer"
-                            }}>清除</button>
+                            className="forum-chip"
+                            style={{ flexShrink: 0 }}>清除</button>
                     </div>
 
                     {/* 搜索类型 */}
-                    <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+                    <div className="forum-chip-row" style={{ marginBottom: 10 }}>
                         <button
                             onClick={() => setSearchType("post")}
-                            style={{
-                                flex: 1,
-                                padding: "8px 14px",
-                                background: searchType === "post" ? "#f97316" : "#f5f5f5",
-                                color: searchType === "post" ? "#fff" : "#666",
-                                border: "none",
-                                borderRadius: 16,
-                                fontSize: 13,
-                                cursor: "pointer"
-                            }}> 搜帖子</button>
+                            className={`forum-chip${searchType === "post" ? " active" : ""}`}
+                            style={{ flex: 1, textAlign: "center" }}>搜帖子</button>
                         <button
                             onClick={() => setSearchType("user")}
-                            style={{
-                                flex: 1,
-                                padding: "8px 14px",
-                                background: searchType === "user" ? "#f97316" : "#f5f5f5",
-                                color: searchType === "user" ? "#fff" : "#666",
-                                border: "none",
-                                borderRadius: 16,
-                                fontSize: 13,
-                                cursor: "pointer"
-                            }}>👤 搜用户</button>
+                            className={`forum-chip${searchType === "user" ? " active" : ""}`}
+                            style={{ flex: 1, textAlign: "center" }}>👤 搜用户</button>
                     </div>
 
                     {/* 筛选条件 */}
-                    <div style={{ display: "flex", gap: 8, overflowX: "auto" }}>
+                    <div className="forum-chip-row">
                         <select
                             value={searchFilter.section}
                             onChange={e => setSearchFilter({ ...searchFilter, section: e.target.value })}
-                            style={{
-                                padding: "6px 12px",
-                                border: "1px solid #e5e7eb",
-                                borderRadius: 16,
-                                fontSize: 12,
-                                outline: "none",
-                                background: "#fff"
-                            }}>
+                            className="forum-chip"
+                            style={{ outline: "none" }}>
                             <option value="all">全部板块</option>
                             {sections.map(s => (
                                 <option key={s.id} value={s.id}>{s.name}</option>
                             ))}
                         </select>
-                        <label style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 6,
-                            padding: "6px 12px",
-                            background: searchFilter.essenceOnly ? "#fff7ed" : "#f5f5f5",
-                            borderRadius: 16,
-                            fontSize: 12,
-                            cursor: "pointer"
-                        }}>
+                        <label
+                            className={`forum-chip${searchFilter.essenceOnly ? " active" : ""}`}
+                            style={{ display: "flex", alignItems: "center", gap: 5 }}>
                             <input
                                 type="checkbox"
                                 checked={searchFilter.essenceOnly}
                                 onChange={e => setSearchFilter({ ...searchFilter, essenceOnly: e.target.checked })}
-                                style={{ accentColor: "#f97316" }}
+                                style={{ accentColor: "#c9714a" }}
                             />
-                            <span style={{ color: searchFilter.essenceOnly ? "#f97316" : "#666" }}>仅精华</span>
+                            <span>仅精华</span>
                         </label>
                     </div>
                 </div>
 
                 {/* 搜索结果 */}
-                <div style={{ flex: 1, overflow: "auto", padding: 16 }}>
+                <div className="forum-scroll-plain">
                     {searchQuery && results.length === 0 ? (
-                        <div style={{ textAlign: "center", padding: 40, color: "#9ca3af" }}>
-                            <div style={{ fontSize: 48, marginBottom: 12 }}>🔍</div>
-                            <div style={{ fontSize: 14 }}>未找到相关内容</div>
+                        <div className="forum-empty">
+                            <div className="forum-empty-icon">🔍</div>
+                            <div className="forum-empty-title">未找到相关内容</div>
+                            <div className="forum-empty-sub">换个关键词试试吧</div>
                         </div>
                     ) : (
-                        results.map(post => (
-                            <div
-                                key={post.id}
-                                onClick={async () => {
-                                    incrementViewCount(post.id);
-                                    // 从搜索结果进来的，返回要回搜索页，别跳到板块主页
-                                    setDetailReturnView("search");
-                                    setView("postDetail");
-                                    const fresh = await fetchForumPostDetail(post.id);
-                                    setCurrentPost(fresh || post);
-                                }}
-                                style={{
-                                    background: "#fff",
-                                    borderRadius: 12,
-                                    padding: 16,
-                                    marginBottom: 12,
-                                    cursor: "pointer",
-                                    boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
-                                }}>
-                                <div style={{ fontSize: 15, fontWeight: 600, color: "#1f2937", marginBottom: 8, lineHeight: 1.4 }}>
-                                    {post.isPinned && <span style={{ color: "#f97316", marginRight: 6 }}>📌</span>}
-                                    {post.isEssence && <span style={{ color: "#f59e0b", marginRight: 6 }}>⭐</span>}
-                                    {post.title}
-                                </div>
-                                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-                                    <Avatar url={post.avatarUrl} fallback={post.authorAvatar} size={32}
-                                      onClick={post.authorUsername ? () => viewUserByName(post.authorUsername) : undefined} />
-                                    <span
-                                      style={{ fontSize: 13, color: "#6b7280", fontWeight: 500, cursor: "pointer" }}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        if (post.authorUsername) viewUserByName(post.authorUsername);
-                                      }}
-                                    >{post.author}</span>
-                                    <LeaderTitleBadge title={post.authorTitle} />
-                                    <span style={{ fontSize: 12, color: "#d1d5db" }}>·</span>
-                                    <span style={{ fontSize: 12, color: "#9ca3af" }}>{getSection(post.section)?.name}</span>
-                                </div>
-                                <div style={{
-                                    fontSize: 13,
-                                    color: "#6b7280",
-                                    lineHeight: 1.5,
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    display: "-webkit-box",
-                                    WebkitLineClamp: 2,
-                                    WebkitBoxOrient: "vertical"
-                                }}>{post.content}</div>
-                            </div>
-                        ))
+                        results.map(post => renderPostCard(post, "search"))
                     )}
                 </div>
             </div>
@@ -2733,114 +2148,109 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
             follow: { icon: "👤", text: "关注了你" },
         };
         return (
-        <div style={{ height: "100%", display: "flex", flexDirection: "column", background: "#f5f5f5" }}>
-            <div style={{
-                background: "linear-gradient(135deg, #f97316 0%, #fb923c 100%)",
-                padding: "16px 20px", color: "#fff",
-                display: "flex", alignItems: "center", gap: 12
-            }}>
-                {!isTab && (
-                    <button
-                        onClick={() => setView("sections")}
-                        style={{
-                            background: "rgba(255,255,255,0.2)", border: "none", color: "#fff",
-                            width: 32, height: 32, borderRadius: 8, fontSize: 18, cursor: "pointer",
-                            display: "flex", alignItems: "center", justifyContent: "center"
-                        }}>←</button>
-                )}
-                <div style={{ flex: 1, fontSize: 16, fontWeight: 600 }}>消息</div>
-                <button
-                    onClick={async () => {
-                        await forumApi("mark_all_notifications_read");
-                        setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
-                        refreshUnread();
-                    }}
-                    style={{
-                        background: "rgba(255,255,255,0.25)", border: "1px solid rgba(255,255,255,0.4)",
-                        borderRadius: 8, padding: "4px 10px", color: "#fff", fontSize: 13, cursor: "pointer"
-                    }}>全部已读</button>
-            </div>
-
-            {/* 分类筛选：全部 / 赞 / 评论和@ */}
-            <div style={{ background: "#fff", padding: "10px 16px", display: "flex", gap: 8, borderBottom: "1px solid #f0f0f0" }}>
-                {[
-                    { key: "all", label: "全部" },
-                    { key: "like", label: "赞" },
-                    { key: "comment", label: "评论" },
-                ].map(item => (
-                    <button key={item.key} onClick={() => setNotifFilter(item.key as any)} style={{
-                        padding: "6px 16px",
-                        background: notifFilter === item.key ? "#f97316" : "#f5f5f5",
-                        color: notifFilter === item.key ? "#fff" : "#666",
-                        border: "none", borderRadius: 16, fontSize: 13, fontWeight: 500, cursor: "pointer"
-                    }}>{item.label}</button>
-                ))}
-            </div>
-
-            <div style={{ flex: 1, overflowY: "auto", padding: "12px 12px 68px 12px" }}>
-                {notifLoading ? (
-                    <div style={{ textAlign: "center", padding: 30, color: "#9ca3af", fontSize: 13 }}>加载中...</div>
-                ) : filteredNotifs.length === 0 ? (
-                    <div style={{ textAlign: "center", padding: 40, color: "#9ca3af" }}>
-                        <div style={{ fontSize: 36, marginBottom: 8 }}>🔔</div>
-                        <div style={{ fontSize: 13 }}>
-                            {notifFilter === "like" ? "还没有收到点赞" : notifFilter === "comment" ? "还没有收到评论" : "还没有任何消息"}
+            <div className="forum-app">
+                <div className="forum-header" style={{ paddingBottom: 14 }}>
+                    <div className="forum-header-row">
+                        {!isTab && (
+                            <button
+                                className="forum-header-btn forum-back-btn"
+                                onClick={() => setView("sections")}>←</button>
+                        )}
+                        <div className="forum-header-title" style={{ fontSize: 18 }}>消息</div>
+                        <div className="forum-header-actions">
+                            <button
+                                className="forum-header-btn"
+                                onClick={async () => {
+                                    await forumApi("mark_all_notifications_read");
+                                    setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
+                                    refreshUnread();
+                                }}>全部已读</button>
                         </div>
                     </div>
-                ) : (
-                    filteredNotifs.map((n) => {
-                        const meta = typeMapAll[n.type] || { icon: "🔔", text: "有新的互动" };
-                        const isFollow = n.type === "follow";
-                        const tapNotif = async () => {
-                            if (!n.is_read) {
-                                await forumApi("mark_notification_read", { notificationId: n.id });
-                                setNotifications(prev => prev.map(x => x.id === n.id ? { ...x, is_read: true } : x));
-                                refreshUnread();
-                            }
-                            if (isFollow) {
-                                if (n.actor_username) viewUserByName(n.actor_username);
-                            } else if (!n.post_deleted) {
-                                openPostDetailFromId(n.post_id, mainTab === "messages" ? "notifications" : "notifications");
-                            }
-                        };
-                        return (
-                            <div
-                                key={n.id}
-                                onClick={tapNotif}
-                                style={{
-                                    display: "flex", gap: 10, padding: 12, marginBottom: 8,
-                                    background: n.is_read ? "#fff" : "#fff7ed",
-                                    borderRadius: 12, cursor: (isFollow || !n.post_deleted) ? "pointer" : "default",
-                                    border: "1px solid #f0f0f0", opacity: (!isFollow && n.post_deleted) ? 0.6 : 1
-                                }}>
-                                <Avatar url={n.actor_avatar} fallback="🌽" size={40} />
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                    <div style={{ fontSize: 13, marginBottom: 3 }}>
-                                        <span style={{ fontWeight: 600, color: "#1f2937" }}>{n.actor_name}</span>
-                                        <span style={{ color: "#6b7280" }}> {meta.icon} {meta.text}</span>
-                                    </div>
-                                    {!isFollow && (
-                                    <div style={{
-                                        fontSize: 13, color: "#374151", marginBottom: 3,
-                                        overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap"
-                                    }}>《{n.post_title}》</div>
-                                    )}
-                                    {n.content && (
-                                        <div style={{ fontSize: 12, color: "#6b7280", lineHeight: 1.5 }}>{n.content}</div>
-                                    )}
-                                    <div style={{ fontSize: 11, color: "#9ca3af", marginTop: 3 }}>
-                                        {new Date(n.created_at).toLocaleString("zh-CN")}
-                                    </div>
-                                </div>
-                                {!n.is_read && (
-                                    <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#f97316", marginTop: 6, flexShrink: 0 }} />
-                                )}
+                </div>
+
+                {/* 分类筛选：全部 / 赞 / 评论和@ */}
+                <div className="forum-chip-row forum-chip-bar">
+                    {[
+                        { key: "all", label: "全部" },
+                        { key: "like", label: "赞" },
+                        { key: "comment", label: "评论" },
+                    ].map(item => (
+                        <button
+                            key={item.key}
+                            onClick={() => setNotifFilter(item.key as "all" | "like" | "comment")}
+                            className={`forum-chip${notifFilter === item.key ? " active" : ""}`}
+                        >{item.label}</button>
+                    ))}
+                </div>
+
+                <div className="forum-scroll">
+                    {notifLoading ? (
+                        <div className="forum-empty">
+                            <div className="forum-empty-icon">⏳</div>
+                            <div className="forum-empty-title">加载中...</div>
+                        </div>
+                    ) : filteredNotifs.length === 0 ? (
+                        <div className="forum-empty">
+                            <div className="forum-empty-icon">🔔</div>
+                            <div className="forum-empty-title">
+                                {notifFilter === "like" ? "还没有收到点赞" : notifFilter === "comment" ? "还没有收到评论" : "还没有任何消息"}
                             </div>
-                        );
-                    })
-                )}
+                            <div className="forum-empty-sub">有人互动时会在这里提醒你</div>
+                        </div>
+                    ) : (
+                        filteredNotifs.map((n) => {
+                            const meta = typeMapAll[n.type] || { icon: "🔔", text: "有新的互动" };
+                            const isFollow = n.type === "follow";
+                            const tapNotif = async () => {
+                                if (!n.is_read) {
+                                    await forumApi("mark_notification_read", { notificationId: n.id });
+                                    setNotifications(prev => prev.map(x => x.id === n.id ? { ...x, is_read: true } : x));
+                                    refreshUnread();
+                                }
+                                if (isFollow) {
+                                    if (n.actor_username) viewUserByName(n.actor_username);
+                                } else if (!n.post_deleted) {
+                                    openPostDetailFromId(n.post_id, "notifications");
+                                }
+                            };
+                            return (
+                                <div
+                                    key={n.id}
+                                    onClick={tapNotif}
+                                    className={`forum-notice-card${n.is_read ? "" : " unread"}`}
+                                    style={{
+                                        cursor: (isFollow || !n.post_deleted) ? "pointer" : "default",
+                                        opacity: (!isFollow && n.post_deleted) ? 0.6 : 1
+                                    }}>
+                                    <Avatar url={n.actor_avatar} fallback="🌽" size={40} />
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                        <div style={{ fontSize: 13, marginBottom: 3 }}>
+                                            <span style={{ fontWeight: 700, color: "#3f362c" }}>{n.actor_name}</span>
+                                            <span style={{ color: "#7b6c5a" }}> {meta.icon} {meta.text}</span>
+                                        </div>
+                                        {!isFollow && (
+                                            <div style={{
+                                                fontSize: 13, color: "#4a3f33", marginBottom: 3,
+                                                overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap"
+                                            }}>《{n.post_title}》</div>
+                                        )}
+                                        {n.content && (
+                                            <div style={{ fontSize: 12, color: "#7b6c5a", lineHeight: 1.5 }}>{n.content}</div>
+                                        )}
+                                        <div style={{ fontSize: 10.5, color: "#a2937f", marginTop: 3 }}>
+                                            {new Date(n.created_at).toLocaleString("zh-CN")}
+                                        </div>
+                                    </div>
+                                    {!n.is_read && (
+                                        <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#c9714a", marginTop: 6, flexShrink: 0 }} />
+                                    )}
+                                </div>
+                            );
+                        })
+                    )}
+                </div>
             </div>
-        </div>
         );
     };
 
@@ -2850,37 +2260,31 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
         const isSelf = !current || current === loginUsername;
         const canGoBack = profileChain.length > 1 || (!isSelf && profileChain.length === 1);
         return (
-            <UserProfileApp
-                key={current + ":" + profileChain.length}
-                username={current}
-                isSelf={isSelf}
-                embedded
-                onBack={canGoBack ? closeProfile : undefined}
-                onOpenPost={async (postId) => {
-                    setDetailReturnView("notifications");
-                    const fresh = await fetchForumPostDetail(postId);
-                    if (fresh) {
-                        setCurrentPost(fresh);
-                        setView("postDetail");
-                    }
-                }}
-                onOpenUser={(u) => viewUserByName(u)}
-            />
+            <div className="forum-app">
+                <UserProfileApp
+                    key={current + ":" + profileChain.length}
+                    username={current}
+                    isSelf={isSelf}
+                    embedded
+                    onBack={canGoBack ? closeProfile : undefined}
+                    onOpenPost={async (postId) => {
+                        setDetailReturnView("notifications");
+                        const fresh = await fetchForumPostDetail(postId);
+                        if (fresh) {
+                            setCurrentPost(fresh);
+                            setView("postDetail");
+                        }
+                    }}
+                    onOpenUser={(u) => viewUserByName(u)}
+                />
+            </div>
         );
     };
 
     const showBottomBar = view === "messages" || view === "me" || view === "sections" || view === "notifications";
 
     const renderBottomBar = () => (
-        <div style={{
-            position: "absolute",
-            left: 0, right: 0, bottom: 0,
-            height: 56,
-            background: "#fff",
-            borderTop: "1px solid #f0f0f0",
-            display: "flex",
-            zIndex: 50,
-        }}>
+        <div className="forum-bottom-bar">
             {([
                 { key: "home", label: "首页", icon: "🏠" },
                 { key: "messages", label: "消息", icon: "💬", badge: unreadCount },
@@ -2888,22 +2292,11 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
             ] as const).map(t => {
                 const active = mainTab === t.key;
                 return (
-                    <button key={t.key} onClick={() => goMainTab(t.key)} style={{
-                        flex: 1, border: "none", background: "none", cursor: "pointer",
-                        display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-                        gap: 2, position: "relative",
-                        color: active ? "#f97316" : "#9ca3af",
-                    }}>
-                        <span style={{ fontSize: 20, lineHeight: 1 }}>{t.icon}</span>
-                        <span style={{ fontSize: 11, fontWeight: active ? 600 : 400 }}>{t.label}</span>
+                    <button key={t.key} onClick={() => goMainTab(t.key)} className={active ? "active" : ""}>
+                        <span className="forum-tab-icon">{t.icon}</span>
+                        <span className="forum-tab-label" style={{ fontWeight: active ? 700 : 400 }}>{t.label}</span>
                         {t.key === "messages" && t.badge > 0 && (
-                            <span style={{
-                                position: "absolute", top: 4, right: "calc(50% - 22px)",
-                                background: "#ef4444", color: "#fff", fontSize: 9, fontWeight: 700,
-                                minWidth: 15, height: 15, borderRadius: 8,
-                                display: "flex", alignItems: "center", justifyContent: "center",
-                                padding: "0 4px"
-                            }}>{t.badge > 99 ? "99+" : t.badge}</span>
+                            <span className="forum-tab-badge">{t.badge > 99 ? "99+" : t.badge}</span>
                         )}
                     </button>
                 );
