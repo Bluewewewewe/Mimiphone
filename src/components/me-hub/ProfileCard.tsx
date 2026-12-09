@@ -9,7 +9,8 @@ interface ProfileCardProps {
   isAdmin?: boolean;
   onAvatarUpdated: (url: string) => void;
   showToast: (msg: string) => void;
-  onPickBackground: () => void;
+  headerBg?: string;
+  onPickHeader: () => void;
 }
 
 function formatJoinedAt(iso: string): string {
@@ -25,7 +26,8 @@ export default function ProfileCard({
   isAdmin,
   onAvatarUpdated,
   showToast,
-  onPickBackground,
+  headerBg,
+  onPickHeader,
 }: ProfileCardProps) {
   const [uploading, setUploading] = useState(false);
 
@@ -90,7 +92,11 @@ export default function ProfileCard({
   const tags = ["🌽 米米宇宙居民", isAdmin ? "管理员" : "普通成员"];
 
   return (
-    <div className="mehub-card mehub-profile-card" onDoubleClick={onPickBackground} title="双击更换背景照片">
+    <div className="mehub-card mehub-profile-card" onDoubleClick={onPickHeader} title="双击更换封面照片">
+      {headerBg && (
+        <div className="mehub-profile-cover" style={{ backgroundImage: `url(${headerBg})` }} />
+      )}
+      <div className="mehub-profile-veil" />
       <button
         type="button"
         className="mehub-avatar"

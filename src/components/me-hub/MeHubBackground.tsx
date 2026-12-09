@@ -77,6 +77,46 @@ export function useMeHubBackground() {
   return { bg, choose };
 }
 
+const HEADER_BG_KEY = "me_hub_header_bg";
+
+/** 顶部资料区封面：本地选图，压缩后存 localStorage（me_hub_header_bg），与整页背景分开。 */
+export function useMeHubHeaderCover() {
+  const [headerBg, setHeaderBg] = useState<string>("");
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(HEADER_BG_KEY);
+      if (saved) setHeaderBg(saved);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const chooseHeader = useCallback(() => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/jpeg,image/png,image/webp,image/gif";
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      if (file.size > 8 * 1024 * 1024) {
+        alert("封面图片过大，请选择 8MB 以内的图片");
+        return;
+      }
+      try {
+        const url = await fileToDataUrl(file);
+        localStorage.setItem(HEADER_BG_KEY, url);
+        setHeaderBg(url);
+      } catch {
+        alert("封面保存失败，请换一张图片试试");
+      }
+    };
+    input.click();
+  }, []);
+
+  return { headerBg, chooseHeader };
+}
+
 export default function MeHubBackground({
   image,
   children,
