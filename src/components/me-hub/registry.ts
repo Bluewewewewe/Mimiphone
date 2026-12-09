@@ -1,0 +1,76 @@
+import { loadForumEntry } from "./adapters/forum";
+import { loadPickupEntry } from "./adapters/pickup";
+import type { MeAppGroup } from "./types";
+
+const FORUM_BRAND = "#B25B45";
+const PICKUP_BRAND = "#f91880";
+
+/** 按来源 App 分组，组内入口互不混杂。 */
+export function buildMeHubGroups(loginUsername: string): MeAppGroup[] {
+  return [
+    {
+      appId: "forum",
+      name: "社区论坛",
+      icon: "🏘️",
+      brand: FORUM_BRAND,
+      entries: [
+        {
+          id: "forum-posts",
+          name: "帖子",
+          icon: "📝",
+          brand: FORUM_BRAND,
+          target: { app: "forum", tab: "posts" },
+          load: () => loadForumEntry("posts", loginUsername),
+        },
+        {
+          id: "forum-likes",
+          name: "点赞",
+          icon: "♥",
+          brand: FORUM_BRAND,
+          target: { app: "forum", tab: "likes" },
+          load: () => loadForumEntry("likes", loginUsername),
+        },
+        {
+          id: "forum-favorites",
+          name: "收藏",
+          icon: "★",
+          brand: FORUM_BRAND,
+          target: { app: "forum", tab: "favorites" },
+          load: () => loadForumEntry("favorites", loginUsername),
+        },
+        {
+          id: "forum-tumi",
+          name: "推米",
+          icon: "🌽",
+          brand: FORUM_BRAND,
+          target: { app: "forum", tab: "pickup" },
+          load: () => loadForumEntry("pickup", loginUsername),
+        },
+      ],
+    },
+    {
+      appId: "pickup",
+      name: "米米请就位",
+      icon: "🎭",
+      brand: PICKUP_BRAND,
+      entries: [
+        {
+          id: "pickup-created",
+          name: "我开的楼",
+          icon: "🏠",
+          brand: PICKUP_BRAND,
+          target: { app: "pickup", tab: "created" },
+          load: () => loadPickupEntry("created"),
+        },
+        {
+          id: "pickup-joined",
+          name: "我参与的楼",
+          icon: "💬",
+          brand: PICKUP_BRAND,
+          target: { app: "pickup", tab: "joined" },
+          load: () => loadPickupEntry("joined"),
+        },
+      ],
+    },
+  ];
+}

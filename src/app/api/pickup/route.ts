@@ -660,6 +660,71 @@ export async function GET(request: NextRequest) {
         });
       }
 
+      case "my_participated": {
+        const reqUser = await requirePickupAuth({ token: getToken });
+        const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
+        const pageSize = Math.min(50, parseInt(url.searchParams.get("pageSize") || "20", 10));
+        const from = (page - 1) * pageSize;
+
+        // 我回复过的楼，按最近回复倒序去重
+        const { data: replyRows, error: replyErr } = await supabase
+          .from("pickup_replies")
+          .select("post_id, created_at")
+          .eq("author_id", reqUser.id)
+          .order("created_at", { ascending: false });
+        if (replyErr) throw replyErr;
+
+        const seen = new Set<string>();
+        const postIds: string[] = [];
+        (replyRows || []).forEach((row: any) => {
+          if (row.post_id && !seen.has(row.post_id)) {
+            seen.add(row.post_id);
+            postIds.push(row.post_id);
+          }
+        });
+
+        if (postIds.length === 0) {
+          return NextResponse.json({ success: true, data: [], posts: [], total: 0, page, pageSize });
+        }
+
+        const { data: rows, error } = await supabase
+          .from("pickup_posts")
+          .select("*")
+          .in("id", postIds)
+          .eq("status", "active");
+        if (error) throw error;
+
+        const byId = new Map<string, any>();
+        (rows || []).forEach((row: any) => byId.set(row.id, row));
+        const orderedIds = postIds.filter((id) => byId.has(id));
+        const mapped = orderedIds
+          .slice(from, from + pageSize)
+          .map((id) => byId.get(id))
+          .filter((row) => Boolean(row))
+          .map((row: any) => ({
+            ...row,
+            id: row.id,
+            title: row.title,
+            content: row.content,
+            author_id: row.owner_id,
+            author_username: row.owner_username,
+            tags: row.tag_ids || [],
+            is_pinned: !!row.is_pinned,
+            is_locked: !!row.is_locked,
+            likes_count: row.likes_count || 0,
+            replies_count: row.replies_count || 0,
+            views_count: row.views_count || 0,
+          }));
+        return NextResponse.json({
+          success: true,
+          data: mapped,
+          posts: mapped,
+          total: orderedIds.length,
+          page,
+          pageSize,
+        });
+      }
+
       case "admin_reports": {
         await requirePickupAdmin({ token: getToken });
         const status = url.searchParams.get("status") || "pending";

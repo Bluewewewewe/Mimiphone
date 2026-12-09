@@ -1,0 +1,472 @@
+/* 「我的」聚合 App —— 奶油手账 + 双列方格 */
+
+.mehub-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #f6eedf;
+  color: #4a3a2e;
+}
+
+.mehub-bg-image {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.mehub-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(246, 238, 223, 0.9), rgba(246, 238, 223, 0.95));
+  backdrop-filter: blur(1px);
+  -webkit-backdrop-filter: blur(1px);
+}
+
+.mehub-foreground {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+}
+
+.mehub-shell {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  color: #4a3a2e;
+}
+
+/* 顶部标题栏 */
+.mehub-topbar {
+  flex: 0 0 auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 14px 10px;
+}
+
+.mehub-title {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #4a3a2e;
+}
+
+.mehub-topbar-actions {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 6px;
+}
+
+.mehub-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  border: 1px solid #e8dcc8;
+  background: #fffdf8;
+  color: #4a3a2e;
+  font-size: 16px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(120, 95, 70, 0.08);
+  padding: 0;
+}
+
+.mehub-icon-btn:active {
+  transform: scale(0.94);
+}
+
+.mehub-back-btn {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 22px;
+  color: #b07a4e;
+}
+
+.mehub-back-btn:active {
+  transform: translateY(-50%) scale(0.94);
+}
+
+/* 滚动区 */
+.mehub-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px 14px 0;
+  scrollbar-width: none;
+}
+
+.mehub-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.mehub-bottom-space {
+  height: 24px;
+}
+
+/* 通用卡片 */
+.mehub-card,
+.mehub-section {
+  background: #fffdf8;
+  border: 1px solid #e8dcc8;
+  border-radius: 20px;
+  box-shadow: 0 6px 18px rgba(120, 95, 70, 0.1);
+}
+
+.mehub-card {
+  padding: 16px;
+}
+
+/* 个人信息卡 */
+.mehub-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.mehub-avatar {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 3px solid #fff;
+  background: linear-gradient(135deg, #f2dd9e, #d9a7a0);
+  box-shadow: 0 4px 12px rgba(120, 95, 70, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.mehub-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mehub-avatar-mask {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(74, 58, 46, 0.48);
+  color: #fff;
+  font-size: 9px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.mehub-profile-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mehub-profile-name {
+  font-size: 17px;
+  font-weight: 800;
+  color: #4a3a2e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mehub-profile-line {
+  font-size: 11px;
+  color: #8a7864;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mehub-profile-dot {
+  margin: 0 5px;
+  color: #d8c9b0;
+}
+
+.mehub-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.mehub-tag {
+  font-size: 10px;
+  line-height: 1.6;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: #f6eedf;
+  color: #8a7864;
+  border: 1px solid #e8dcc8;
+}
+
+.mehub-tag.accent {
+  background: #f2dd9e;
+  color: #7a5a2e;
+  border-color: #e9cfa0;
+}
+
+/* 分组卡 */
+.mehub-section {
+  padding: 14px;
+  margin-bottom: 14px;
+}
+
+.mehub-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.mehub-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.mehub-section-icon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.mehub-section-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: #4a3a2e;
+}
+
+.mehub-section-badge {
+  margin-left: auto;
+  font-size: 10px;
+  color: #a89982;
+  background: #f6eedf;
+  border: 1px solid #e8dcc8;
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+/* 2 列入口方格 */
+.mehub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mehub-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-height: 94px;
+  padding: 10px;
+  border-radius: 16px;
+  border: 1px solid #efe5d2;
+  background: #fffdf8;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  font-family: inherit;
+  overflow: hidden;
+}
+
+.mehub-tile:active {
+  transform: scale(0.98);
+}
+
+.mehub-tile.is-disabled {
+  cursor: default;
+  opacity: 0.55;
+  filter: grayscale(0.35);
+  box-shadow: none;
+}
+
+.mehub-tile.is-empty {
+  cursor: not-allowed;
+}
+
+.mehub-tile.is-disabled:active {
+  transform: none;
+}
+
+.mehub-tile-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mehub-tile-thumb {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  overflow: hidden;
+}
+
+.mehub-tile-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mehub-tile-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #4a3a2e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mehub-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #c2483d;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mehub-tile-latest-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-top: auto;
+}
+
+.mehub-tile-latest {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: #8a7864;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mehub-tile-time {
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: #b7a78f;
+}
+
+.mehub-tile-empty {
+  margin-top: auto;
+  font-size: 11px;
+  color: #a89982;
+}
+
+.mehub-tile-error {
+  margin-top: auto;
+  font-size: 11px;
+  font-weight: 600;
+  color: #c2483d;
+}
+
+/* 骨架微光 */
+.mehub-skeleton {
+  height: 10px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #efe5d2 25%, #f8f1e3 37%, #efe5d2 63%);
+  background-size: 400% 100%;
+  animation: mehub-shimmer 1.2s ease infinite;
+}
+
+@keyframes mehub-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+/* 底部功能 */
+.mehub-footer {
+  background: #fffdf8;
+  border: 1px solid #e8dcc8;
+  border-radius: 18px;
+  box-shadow: 0 6px 18px rgba(120, 95, 70, 0.1);
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+
+.mehub-footer-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+}
+
+.mehub-footer-row + .mehub-footer-row {
+  border-top: 1px solid #efe5d2;
+}
+
+.mehub-footer-row:active {
+  background: #faf4e8;
+}
+
+.mehub-footer-icon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.mehub-footer-label {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+  color: #4a3a2e;
+}
+
+.mehub-footer-arrow {
+  font-size: 18px;
+  color: #b7a78f;
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mehub-skeleton {
+    animation: none;
+  }
+}
