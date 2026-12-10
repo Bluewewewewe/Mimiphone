@@ -1,5 +1,5 @@
 /**
- * 迷你小作坊 API 服务端共享工具
+ * 米米小作坊 API 服务端共享工具
  * - token 提取（GET 用 header/query，POST/PATCH/DELETE 用 header/body）
  * - 统一错误响应
  * - DB 行(snake_case) → 前端数据(camelCase) 映射

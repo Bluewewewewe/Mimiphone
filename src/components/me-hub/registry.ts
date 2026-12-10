@@ -76,7 +76,7 @@ export function buildMeHubGroups(loginUsername: string): MeAppGroup[] {
     },
     {
       appId: "miniworkshop",
-      name: "迷你小作坊",
+      name: "米米小作坊",
       icon: "🛠️",
       brand: WORKSHOP_BRAND,
       entries: [

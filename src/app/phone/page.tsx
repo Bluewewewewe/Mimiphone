@@ -560,7 +560,7 @@ const FIRST_PAGE_APPS: AppItem[] = [{
 }, {
     id: "miniworkshop",
     emoji: "🛠️",
-    label: "迷你小作坊",
+    label: "米米小作坊",
     color: "#059669"
 }, {
     id: "pickup",
@@ -655,7 +655,7 @@ function getAppLabel(id: string, _unlocked: boolean): string {
         shopping: "啪多多",
         lpmi: "LPMI测试",
         mimicosmo: "米米课程表",
-        miniworkshop: "迷你小作坊",
+        miniworkshop: "米米小作坊",
         forum: "社区论坛",
         profile: "我的",
         "me-hub": "我的",
@@ -8801,7 +8801,7 @@ export default function PhonePage() {
                     <iframe
                         className="external-app-cache-iframe"
                         src={urlWorkshop}
-                        title="迷你小作坊"
+                        title="米米小作坊"
                         onLoad={() => setExternalReady((prev) => ({ ...prev, workshop: true }))}
                         style={{
                             position: "absolute",

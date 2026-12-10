@@ -638,13 +638,13 @@ function wsHasAuth() {
 function wsShowEnterHint() {
     const page = document.getElementById("pageW");
     if (!page) {
-        alert("请从米米宇宙进入迷你小作坊");
+        alert("请从米米宇宙进入米米小作坊");
         return;
     }
     page.innerHTML = `<div style="max-width:320px;margin:80px auto;text-align:center;color:#666;line-height:1.8;padding:24px;">
         <div style="font-size:40px;margin-bottom:12px;">🏠</div>
         <h3 style="color:#333;">请从米米宇宙进入</h3>
-        <p style="font-size:13px;">迷你小作坊已接入米米宇宙账号体系，<br>请在米米宇宙 App 中打开本页面。</p>
+        <p style="font-size:13px;">米米小作坊已接入米米宇宙账号体系，<br>请在米米宇宙 App 中打开本页面。</p>
     </div>`;
 }
 

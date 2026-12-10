@@ -1,5 +1,5 @@
 /**
- * 迷你小作坊（开团平台）业务逻辑层
+ * 米米小作坊（开团平台）业务逻辑层
  *
  * 本文件只包含纯函数与类型定义，不依赖 NextRequest / Supabase，
  * 供 API 路由与单元测试（__tests__/workshop-permissions.test.ts）共用。

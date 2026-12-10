@@ -21,7 +21,7 @@ interface WorkshopStateData {
   reopenWantedIds?: string[];
 }
 
-/** 复用迷你小作坊的 /api/workshop/state，一次取回我的收藏/参与所需的团与时间。 */
+/** 复用米米小作坊的 /api/workshop/state，一次取回我的收藏/参与所需的团与时间。 */
 async function loadWorkshopState(): Promise<WorkshopStateData> {
   const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") || "" : "";
   const res = await fetch("/api/workshop/state", {
@@ -69,7 +69,7 @@ function buildGroupEntry(state: WorkshopStateData, groupIds: Set<string>): MeEnt
   };
 }
 
-/** 迷你小作坊「我的」2 个入口：我收藏的团 / 我参与的团。 */
+/** 米米小作坊「我的」2 个入口：我收藏的团 / 我参与的团。 */
 export async function loadWorkshopEntry(tab: WorkshopTab): Promise<MeEntryData> {
   const state = await loadWorkshopState();
 

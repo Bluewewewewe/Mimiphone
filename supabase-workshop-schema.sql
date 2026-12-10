@@ -1,5 +1,5 @@
 -- =============================================================
--- 迷你小作坊（开团平台）Supabase Schema
+-- 米米小作坊（开团平台）Supabase Schema
 -- 依赖：supabase-schema-v2.sql 中的 public.users 表
 -- 说明：服务端使用 SERVICE ROLE KEY 访问，RLS 对所有表 DENY ALL，
 --       匿名/普通 key 无法读写，所有鉴权在 Next.js API 层完成。

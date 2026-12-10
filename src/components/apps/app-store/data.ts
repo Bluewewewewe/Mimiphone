@@ -25,7 +25,7 @@ export const STORE_APPS: StoreAppItem[] = [
   },
   {
     id: 'miniworkshop',
-    name: '迷你小作坊',
+    name: '米米小作坊',
     icon: '🛠️',
     category: '社区',
     version: '0.9.3',
