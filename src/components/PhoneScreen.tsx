@@ -94,7 +94,7 @@ export default function PhoneScreen() {
       case 'miniworkshop':
         return (
           <EmbeddedApp
-            title="迷你小作坊"
+            title="米米小作坊"
             src="/mimi/mimi_university_new1/index.html?workshopOnly=true"
             onBack={goHome}
           />

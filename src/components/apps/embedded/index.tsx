@@ -2,7 +2,7 @@
 
 import { AppShell } from '../shared'
 
-// 外部静态 App（米米课程表 / 迷你小作坊 / LPMI测试）：入口本身就是一级页面，
+// 外部静态 App（米米课程表 / 米米小作坊 / LPMI测试）：入口本身就是一级页面，
 // 更深层级由 iframe 内部静态页面自行处理。
 export default function EmbeddedApp({
   src,
