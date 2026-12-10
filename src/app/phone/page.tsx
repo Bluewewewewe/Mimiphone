@@ -1510,6 +1510,10 @@ export default function PhonePage() {
     const setCurrentApp = useCallback((app: string | null) => {
         const prev = navRef.current;
         if (app === prev.app) return;
+        // 从业务 App 回到聚合页属于「返回上一层」：交给历史回退，避免再压一层导致来回跳
+        if (app === "me-hub" && prev.app !== null && prev.app !== "me-hub" && goBackLayer()) {
+            return;
+        }
         if (app !== null) {
             // 往下进一层：记下「怎么回到现在这里」
             const snapshot = { ...prev };
