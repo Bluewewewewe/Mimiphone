@@ -36,7 +36,7 @@ import {
 import dynamic from "next/dynamic";
 import { VersionUpdateToast } from "@/components/version-update-toast";
 import { VersionPopup } from "@/components/version-popup";
-import type { ForumTab, PickupTab } from "@/components/me-hub/types";
+import type { ForumTab, PickupTab, WorkshopTab } from "@/components/me-hub/types";
 import HomeScreen from "@/components/HomeScreen";
 import { pushLayer, goBackLayer, resetLayers } from "@/lib/phone-history";
 
@@ -979,6 +979,7 @@ export default function PhonePage() {
     const [forumInitialPostId, setForumInitialPostId] = useState<string | null>(null);
     const [forumInitialTab, setForumInitialTab] = useState<ForumTab | null>(null);
     const [pickupInitialMyPosts, setPickupInitialMyPosts] = useState<PickupTab | null>(null);
+    const [workshopInitialTab, setWorkshopInitialTab] = useState<WorkshopTab | null>(null);
     const [returnToMeHub, setReturnToMeHub] = useState(false);
     const [wallpaper, setWallpaper] = useState<string>("default");
     const [knobStyle, setKnobStyle] = useState<string>("circle");
@@ -1568,10 +1569,13 @@ export default function PhonePage() {
             if (dx > 70 && Math.abs(dy) < 60) {
                 // 层级：App 内 → 关 App；个人中心子页 → 回主页；管理后台 → 退出
                 if (currentApp) {
-                    const backToMeHub = returnToMeHub && (currentApp === "forum" || currentApp === "pickup");
+                    const backToMeHub =
+                        returnToMeHub &&
+                        (currentApp === "forum" || currentApp === "pickup" || currentApp === "miniworkshop");
                     if (backToMeHub) {
                         setForumInitialTab(null);
                         setPickupInitialMyPosts(null);
+                        setWorkshopInitialTab(null);
                     }
                     setCurrentApp(backToMeHub ? "me-hub" : null);
                     setReturnToMeHub(false);
@@ -8725,7 +8729,8 @@ export default function PhonePage() {
         const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") || "" : "";
         const role = isAdmin ? "admin" : "user";
         const urlMimi = `/mimi/mimi_university_new1/index.html?hideWorkshop=true&token=${encodeURIComponent(token)}&username=${encodeURIComponent(loginUsername)}&role=${role}`;
-        const urlWorkshop = `/mimi/mimi_university_new1/index.html?workshopOnly=true&token=${encodeURIComponent(token)}&username=${encodeURIComponent(loginUsername)}&role=${role}`;
+        const workshopTabQs = workshopInitialTab ? `&initialMyTab=${workshopInitialTab}` : "";
+        const urlWorkshop = `/mimi/mimi_university_new1/index.html?workshopOnly=true&token=${encodeURIComponent(token)}&username=${encodeURIComponent(loginUsername)}&role=${role}${workshopTabQs}`;
         return (
             <div style={{
                 position: "absolute",
@@ -8740,7 +8745,12 @@ export default function PhonePage() {
             }}>
 <div style={{ flex: 1, position: "relative" }}>
                     <button
-                        onClick={() => setCurrentApp(null)}
+                        onClick={() => {
+                            const backToMeHub = returnToMeHub;
+                            setWorkshopInitialTab(null);
+                            setCurrentApp(backToMeHub ? "me-hub" : null);
+                            setReturnToMeHub(false);
+                        }}
                         aria-label="返回"
                         style={{
                             position: "absolute",
@@ -10051,6 +10061,12 @@ export default function PhonePage() {
                     setPickupInitialMyPosts(tab);
                     setReturnToMeHub(true);
                     setCurrentApp("pickup");
+                    setAppClosing(false);
+                }}
+                onOpenWorkshop={(tab) => {
+                    setWorkshopInitialTab(tab);
+                    setReturnToMeHub(true);
+                    setCurrentApp("miniworkshop");
                     setAppClosing(false);
                 }}
             />

@@ -10,7 +10,7 @@ async function pickupGet(
   action: "my_posts" | "my_participated"
 ): Promise<MeEntryData> {
   const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") || "" : "";
-  const params = new URLSearchParams({ action, page: "1", pageSize: "1" });
+  const params = new URLSearchParams({ action, page: "1", pageSize: "100" });
   const res = await fetch(`/api/pickup?${params.toString()}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
@@ -25,6 +25,7 @@ async function pickupGet(
   return {
     count: json.total ?? (json.data?.length ?? 0),
     latest: first ? { title: first.title || "无标题", time: first.created_at } : undefined,
+    items: (json.data ?? []).map((row) => row.created_at).filter(Boolean),
   };
 }
 

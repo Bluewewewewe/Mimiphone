@@ -2334,7 +2334,6 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
             {([
                 { key: "home", label: "首页", icon: "🏠" },
                 { key: "messages", label: "消息", icon: "💬", badge: unreadCount },
-                { key: "me", label: "我", icon: "👤" },
             ] as const).map(t => {
                 const active = mainTab === t.key;
                 return (

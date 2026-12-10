@@ -402,9 +402,12 @@
   color: #fff;
   font-size: 10px;
   font-weight: 700;
+  line-height: 1;
   display: flex;
   align-items: center;
   justify-content: center;
+  /* 白描边让未读红点从卡片底色上浮出来 */
+  box-shadow: 0 0 0 2px #fffdf8, 0 1px 4px rgba(194, 72, 61, 0.35);
 }
 
 .mehub-tile-latest-row {

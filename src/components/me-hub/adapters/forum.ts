@@ -6,6 +6,7 @@ interface ProfilePostCard {
   content: string;
   section: string;
   created_at: string;
+  updated_at?: string;
 }
 
 interface PickupPostRow {
@@ -57,8 +58,9 @@ function toEntryData(rows: ProfilePostCard[]): MeEntryData {
   return {
     count: rows.length,
     latest: latest
-      ? { title: latest.title || latest.content || "无标题", time: latest.created_at }
+      ? { title: latest.title || latest.content || "无标题", time: latest.updated_at || latest.created_at }
       : undefined,
+    items: rows.map((row) => row.updated_at || row.created_at).filter(Boolean),
   };
 }
 
@@ -68,7 +70,7 @@ async function loadTumiEntry(username: string): Promise<MeEntryData> {
     action: "my_posts",
     username,
     page: "1",
-    pageSize: "1",
+    pageSize: "100",
   });
   params.set("viewer", username);
   const res = await fetch(`/api/pickup?${params.toString()}`, {
@@ -85,6 +87,7 @@ async function loadTumiEntry(username: string): Promise<MeEntryData> {
   return {
     count: json.total ?? (json.data?.length ?? 0),
     latest: first ? { title: first.title || "无标题", time: first.created_at } : undefined,
+    items: (json.data ?? []).map((row) => row.created_at).filter(Boolean),
   };
 }
 
