@@ -62,7 +62,7 @@ export default function EntryTile({ entry, appIcon, installed, onOpen, showToast
       void load();
       return;
     }
-    if (status === "empty" || status === "loading") return;
+    if (status === "loading") return;
     // 跳转前记录已查看时间：返回聚合页后未读归零、红点消失
     const now = Date.now();
     markEntrySeen(entry.id, now);
@@ -72,11 +72,10 @@ export default function EntryTile({ entry, appIcon, installed, onOpen, showToast
 
   const latest = data?.latest;
   const unread = installed ? computeUnread(data, lastSeen) : 0;
-  const disabled = !installed || status === "empty";
+  const disabled = !installed;
   const className = [
     "mehub-tile",
     disabled ? "is-disabled" : "",
-    status === "empty" ? "is-empty" : "",
   ]
     .filter(Boolean)
     .join(" ");
