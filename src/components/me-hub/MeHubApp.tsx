@@ -7,7 +7,7 @@ import ModuleSection from "./ModuleSection";
 import FooterActions from "./FooterActions";
 import { buildMeHubGroups } from "./registry";
 import { loadForumProfile } from "./adapters/forum";
-import type { ForumTab, MeHubTarget, MeProfile, PickupTab } from "./types";
+import type { ForumTab, MeHubTarget, MeProfile, PickupTab, WorkshopTab } from "./types";
 import "./me-hub.css";
 
 // 模块级变量：跨 App 切换（组件卸载/重新挂载）保留聚合页滚动位置
@@ -26,6 +26,7 @@ interface MeHubAppProps {
   showToast: (msg: string) => void;
   onOpenForum: (tab: ForumTab) => void;
   onOpenPickup: (tab: PickupTab) => void;
+  onOpenWorkshop: (tab: WorkshopTab) => void;
 }
 
 export default function MeHubApp({
@@ -38,6 +39,7 @@ export default function MeHubApp({
   showToast,
   onOpenForum,
   onOpenPickup,
+  onOpenWorkshop,
 }: MeHubAppProps) {
   const { bg } = useMeHubBackground();
   const { headerBg, chooseHeader } = useMeHubHeaderCover();
@@ -73,9 +75,10 @@ export default function MeHubApp({
   const handleOpen = useCallback(
     (target: MeHubTarget) => {
       if (target.app === "forum") onOpenForum(target.tab);
-      else onOpenPickup(target.tab);
+      else if (target.app === "pickup") onOpenPickup(target.tab);
+      else onOpenWorkshop(target.tab);
     },
-    [onOpenForum, onOpenPickup]
+    [onOpenForum, onOpenPickup, onOpenWorkshop]
   );
 
   return (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { formatRelativeTime } from "./types";
+import { computeUnread, formatRelativeTime, markEntrySeen, readEntrySeen } from "./types";
 import type { MeEntryData, MeEntryDef, MeHubTarget } from "./types";
 
 type TileStatus = "loading" | "ready" | "empty" | "error";
@@ -17,6 +17,11 @@ interface EntryTileProps {
 export default function EntryTile({ entry, appIcon, installed, onOpen, showToast }: EntryTileProps) {
   const [status, setStatus] = useState<TileStatus>("loading");
   const [data, setData] = useState<MeEntryData | null>(null);
+  const [lastSeen, setLastSeen] = useState(0);
+
+  useEffect(() => {
+    setLastSeen(readEntrySeen(entry.id));
+  }, [entry.id]);
 
   const load = useCallback(async () => {
     setStatus("loading");
@@ -58,10 +63,15 @@ export default function EntryTile({ entry, appIcon, installed, onOpen, showToast
       return;
     }
     if (status === "empty" || status === "loading") return;
+    // 跳转前记录已查看时间：返回聚合页后未读归零、红点消失
+    const now = Date.now();
+    markEntrySeen(entry.id, now);
+    setLastSeen(now);
     onOpen(entry.target);
   };
 
   const latest = data?.latest;
+  const unread = installed ? computeUnread(data, lastSeen) : 0;
   const disabled = !installed || status === "empty";
   const className = [
     "mehub-tile",
@@ -84,8 +94,8 @@ export default function EntryTile({ entry, appIcon, installed, onOpen, showToast
         }
       }}
     >
-      {installed && status === "ready" && data && data.count > 0 && (
-        <span className="mehub-badge">{data.count > 99 ? "99+" : data.count}</span>
+      {unread > 0 && (
+        <span className="mehub-badge">{unread > 99 ? "99+" : unread}</span>
       )}
       <div className="mehub-tile-top">
         <div className="mehub-tile-thumb" style={{ background: `${entry.brand}1A`, color: entry.brand }}>

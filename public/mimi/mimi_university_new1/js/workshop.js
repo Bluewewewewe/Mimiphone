@@ -719,6 +719,18 @@ function wsToggleMore(force) {
     }
 }
 
+/** 从聚合页直达「我的」子页：仅切换现有原生视图，不改样式/布局 */
+function wsApplyInitialMyTab() {
+    const tab = new URLSearchParams(window.location.search).get("initialMyTab");
+    if (!tab || !wsUser) return;
+    // 「我参与的团」：团长直达团长后台；普通用户回退到「我的想要」里的团列表
+    if (tab === "joined" && wsUser.isLeader) {
+        wsOpenLeaderPanel();
+        return;
+    }
+    wsOpenWantedList();
+}
+
 /** 进入小作坊页面（core.js 在 workshopOnly 模式 / 切到 W 页时调用） */
 function wsEnterPage() {
     wsSyncFromMain();
@@ -736,6 +748,7 @@ function wsEnterPage() {
             .then(() => {
                 wsUpdateToolbar();
                 wsRenderAll();
+                wsApplyInitialMyTab();
             })
             .catch((err) => {
                 console.warn("作坊数据加载失败:", err);

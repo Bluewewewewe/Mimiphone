@@ -104,8 +104,85 @@ export default function UserProfileApp({
   onOpenUser,
   initialTab,
 }: UserProfileAppProps) {
-  // 嵌在论坛「我」页时跟随论坛的暖陶色，独立主页仍沿用原橙色
-  const accent = embedded ? "#c9714a" : "#f97316";
+  // 嵌在论坛「我」页时跟随论坛的米色手账风，独立主页仍沿用原橙色
+  const accent = embedded ? "var(--forum-accent)" : "#f97316";
+  const c = embedded
+    ? {
+        rootBg: "transparent",
+        card: "var(--forum-card)",
+        ink: "var(--forum-ink)",
+        ink2: "var(--forum-ink-2)",
+        muted: "var(--forum-muted)",
+        bio: "var(--forum-ink-2)",
+        placeholder: "var(--forum-muted)",
+        accentSoft: "var(--forum-accent-soft)",
+        cardBorder: "1px solid var(--forum-line)",
+        cardShadow: "var(--forum-shadow)",
+        cardRadius: 18,
+        profileRadius: 18,
+        tabRadius: 999,
+        tabActiveBorder: "1px solid var(--forum-accent)",
+        tabInactiveBg: "var(--forum-card)",
+        tabInactiveBorder: "1px solid var(--forum-line)",
+        tabShadow: "0 4px 10px rgba(178,91,69,0.25)",
+        tagBg: "var(--forum-accent-soft)",
+        tagInk: "var(--forum-accent-deep)",
+        avatarBorder: "3px solid var(--forum-line)",
+        avatarShadow: "0 4px 12px rgba(92,80,63,0.14)",
+        avatarFallback: "linear-gradient(135deg,#EEE3CB 0%,#E2D3B6 100%)",
+        avatarOverlay: "rgba(59,52,42,0.55)",
+        btnSoftBg: "var(--forum-card-soft)",
+        btnSoftBorder: "1px solid var(--forum-line)",
+        emptyBg: "var(--forum-card)",
+        emptyBorder: "1px solid var(--forum-line)",
+        emptyShadow: "var(--forum-shadow)",
+        overlay: "rgba(59,52,42,0.5)",
+        panelBorder: "1px solid var(--forum-line)",
+        modalHeaderBorder: "1px solid var(--forum-line)",
+        followOffBg: "var(--forum-card-soft)",
+        followOffInk: "var(--forum-muted)",
+        followOffBorder: "1px solid var(--forum-line)",
+        errorBg: "var(--forum-accent-soft)",
+        errorInk: "var(--forum-accent-deep)",
+      }
+    : {
+        rootBg: "#f5f5f5",
+        card: "#fff",
+        ink: "#1f2937",
+        ink2: "#6b7280",
+        muted: "#9ca3af",
+        bio: "#4b5563",
+        placeholder: "#c0c0c0",
+        accentSoft: "#fff7ed",
+        cardBorder: "1px solid #f0f0f0",
+        cardShadow: "none",
+        cardRadius: 12,
+        profileRadius: 16,
+        tabRadius: 10,
+        tabActiveBorder: "none",
+        tabInactiveBg: "#fff",
+        tabInactiveBorder: "none",
+        tabShadow: "none",
+        tagBg: "#fff7ed",
+        tagInk: "#ea580c",
+        avatarBorder: "3px solid #fff",
+        avatarShadow: "0 2px 10px rgba(0,0,0,0.12)",
+        avatarFallback: "linear-gradient(135deg,#fde68a,#fca5a5)",
+        avatarOverlay: "rgba(0,0,0,0.45)",
+        btnSoftBg: "#f9fafb",
+        btnSoftBorder: "1px solid #f3f4f6",
+        emptyBg: "#fff",
+        emptyBorder: "none",
+        emptyShadow: "none",
+        overlay: "rgba(0,0,0,0.4)",
+        panelBorder: "none",
+        modalHeaderBorder: "1px solid #f3f4f6",
+        followOffBg: "#f3f4f6",
+        followOffInk: "#6b7280",
+        followOffBorder: "none",
+        errorBg: "#fef2f2",
+        errorInk: "#dc2626",
+      };
   const [profile, setProfile] = useState<UserProfileData | null>(null);
   const [activeTab, setActiveTab] = useState<"posts" | "likes" | "favorites" | "pickup">("posts");
   const [posts, setPosts] = useState<ProfilePostCard[]>([]);
@@ -397,11 +474,12 @@ export default function UserProfileApp({
       key={post.id}
       onClick={() => onOpenPost?.(post.id)}
       style={{
-        background: "#fff",
-        borderRadius: 12,
+        background: c.card,
+        borderRadius: c.cardRadius,
         padding: 12,
         marginBottom: 8,
-        border: "1px solid #f0f0f0",
+        border: c.cardBorder,
+        boxShadow: c.cardShadow,
         cursor: onOpenPost ? "pointer" : "default",
       }}
     >
@@ -411,14 +489,14 @@ export default function UserProfileApp({
             fontSize: 11,
             padding: "2px 8px",
             borderRadius: 10,
-            background: "#fff7ed",
-            color: "#ea580c",
+            background: c.tagBg,
+            color: c.tagInk,
             fontWeight: 500,
           }}
         >
           {SECTION_LABELS[post.section] || post.section}
         </span>
-        <span style={{ fontSize: 11, color: "#9ca3af", marginLeft: "auto" }}>
+        <span style={{ fontSize: 11, color: c.muted, marginLeft: "auto" }}>
           {formatTime(post.created_at)}
         </span>
       </div>
@@ -426,7 +504,7 @@ export default function UserProfileApp({
         style={{
           fontSize: 14,
           fontWeight: 600,
-          color: "#1f2937",
+          color: c.ink,
           marginBottom: 4,
           overflow: "hidden",
           textOverflow: "ellipsis",
@@ -438,7 +516,7 @@ export default function UserProfileApp({
       <p
         style={{
           fontSize: 12,
-          color: "#6b7280",
+          color: c.ink2,
           lineHeight: 1.5,
           marginBottom: 8,
           display: "-webkit-box",
@@ -449,7 +527,7 @@ export default function UserProfileApp({
       >
         {post.content}
       </p>
-      <div style={{ display: "flex", gap: 14, fontSize: 12, color: "#9ca3af" }}>
+      <div style={{ display: "flex", gap: 14, fontSize: 12, color: c.muted }}>
         <span>💬 {post.replyCount}</span>
         <span>❤️ {post.likes}</span>
         <span>⭐ {favoritesLabel(post)}</span>
@@ -469,7 +547,7 @@ export default function UserProfileApp({
   }, [activeTab, isSelf]);
 
   return (
-    <div style={{ height: "100%", display: "flex", flexDirection: "column", background: embedded ? "#f4ecdf" : "#f5f5f5" }}>
+    <div style={{ height: "100%", display: "flex", flexDirection: "column", background: c.rootBg }}>
       {!embedded ? (
         <div
           style={{
@@ -507,21 +585,23 @@ export default function UserProfileApp({
       ) : onBack ? (
         <div
           style={{
-            background: "linear-gradient(135deg, #d98b63 0%, #c9714a 100%)",
+            background: "var(--forum-card)",
             padding: "10px 16px",
-            color: "#fff",
+            color: "var(--forum-ink)",
             display: "flex",
             alignItems: "center",
             gap: 12,
             flexShrink: 0,
+            borderBottom: "1px solid var(--forum-line)",
+            boxShadow: "0 4px 14px rgba(92,80,63,0.06)",
           }}
         >
           <button
             onClick={onBack}
             style={{
-              background: "rgba(255,255,255,0.2)",
-              border: "none",
-              color: "#fff",
+              background: "var(--forum-card-soft)",
+              border: "1px solid var(--forum-line)",
+              color: "var(--forum-ink)",
               width: 32,
               height: 32,
               borderRadius: 8,
@@ -544,10 +624,11 @@ export default function UserProfileApp({
         <div
           style={{
             margin: 12,
-            background: "#fff",
-            borderRadius: 16,
+            background: c.card,
+            borderRadius: c.profileRadius,
             padding: 18,
-            border: "1px solid #f0f0f0",
+            border: c.cardBorder,
+            boxShadow: c.cardShadow,
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
@@ -561,9 +642,9 @@ export default function UserProfileApp({
                 height: 68,
                 borderRadius: "50%",
                 overflow: "hidden",
-                border: "3px solid #fff",
-                boxShadow: "0 2px 10px rgba(0,0,0,0.12)",
-                background: "linear-gradient(135deg,#fde68a,#fca5a5)",
+                border: c.avatarBorder,
+                boxShadow: c.avatarShadow,
+                background: c.avatarFallback,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -588,7 +669,7 @@ export default function UserProfileApp({
                     position: "absolute",
                     insetInline: 0,
                     bottom: 0,
-                    background: "rgba(0,0,0,0.45)",
+                    background: c.avatarOverlay,
                     color: "#fff",
                     fontSize: 9,
                     lineHeight: "1.4",
@@ -606,7 +687,7 @@ export default function UserProfileApp({
                 style={{
                   fontSize: 18,
                   fontWeight: 700,
-                  color: "#1f2937",
+                  color: c.ink,
                   overflow: "hidden",
                   textOverflow: "ellipsis",
                   whiteSpace: "nowrap",
@@ -615,7 +696,7 @@ export default function UserProfileApp({
                 {displayName}
               </h2>
               {profile?.username && profile.username !== displayName && (
-                <p style={{ fontSize: 12, color: "#9ca3af", marginTop: 2 }}>@{profile.username}</p>
+                <p style={{ fontSize: 12, color: c.muted, marginTop: 2 }}>@{profile.username}</p>
               )}
               {(badges.length > 0 || isSelf) && (
                 <div style={{ display: "flex", gap: 5, marginTop: 7, flexWrap: "wrap", alignItems: "center" }}>
@@ -644,14 +725,16 @@ export default function UserProfileApp({
                       onClick={() => setShowBadgePicker(true)}
                       style={{
                         fontSize: 10.5, fontWeight: 600, padding: "2px 8px", borderRadius: 8,
-                        background: "#f9fafb", color: "#9ca3af", border: "1px dashed #e5e7eb", cursor: "pointer",
+                        background: c.btnSoftBg, color: c.muted,
+                        border: embedded ? "1px dashed var(--forum-line-strong)" : "1px dashed #e5e7eb",
+                        cursor: "pointer",
                       }}
                     >＋ 标签</button>
                   )}
                 </div>
               )}
               {profile?.joinedAt && (
-                <p style={{ fontSize: 11, color: "#9ca3af", marginTop: 4 }}>
+                <p style={{ fontSize: 11, color: c.muted, marginTop: 4 }}>
                   📅 {new Date(profile.joinedAt).toLocaleDateString("zh-CN")} 加入
                 </p>
               )}
@@ -670,32 +753,32 @@ export default function UserProfileApp({
               onClick={() => openFollowList("following")}
               style={{
                 flex: 1,
-                background: "#f9fafb",
-                border: "1px solid #f3f4f6",
+                background: c.btnSoftBg,
+                border: c.btnSoftBorder,
                 borderRadius: 10,
                 padding: "8px 0",
                 cursor: "pointer",
                 fontSize: 12,
-                color: "#6b7280",
+                color: c.muted,
               }}
             >
-              <span style={{ fontSize: 15, fontWeight: 700, color: "#1f2937" }}>{followingCount}</span>
+              <span style={{ fontSize: 15, fontWeight: 700, color: c.ink }}>{followingCount}</span>
               <span style={{ marginLeft: 4 }}>关注</span>
             </button>
             <button
               onClick={() => openFollowList("followers")}
               style={{
                 flex: 1,
-                background: "#f9fafb",
-                border: "1px solid #f3f4f6",
+                background: c.btnSoftBg,
+                border: c.btnSoftBorder,
                 borderRadius: 10,
                 padding: "8px 0",
                 cursor: "pointer",
                 fontSize: 12,
-                color: "#6b7280",
+                color: c.muted,
               }}
             >
-              <span style={{ fontSize: 15, fontWeight: 700, color: "#1f2937" }}>{followerCount}</span>
+              <span style={{ fontSize: 15, fontWeight: 700, color: c.ink }}>{followerCount}</span>
               <span style={{ marginLeft: 4 }}>粉丝</span>
             </button>
             {!isSelf && (
@@ -704,14 +787,14 @@ export default function UserProfileApp({
                 disabled={followBusy}
                 style={{
                   flex: 1,
-                  border: "none",
+                  border: isFollowing ? c.followOffBorder : "none",
                   borderRadius: 10,
                   padding: "8px 0",
                   fontSize: 13,
                   fontWeight: 600,
                   cursor: "pointer",
-                  background: isFollowing ? "#f3f4f6" : accent,
-                  color: isFollowing ? "#6b7280" : "#fff",
+                  background: isFollowing ? c.followOffBg : accent,
+                  color: isFollowing ? c.followOffInk : "#fff",
                 }}
               >
                 {followBusy ? "..." : isFollowing ? "已关注" : "+ 关注"}
@@ -723,15 +806,15 @@ export default function UserProfileApp({
             style={{
               marginTop: 14,
               paddingTop: 12,
-              borderTop: "1px solid #f3f4f6",
+              borderTop: c.btnSoftBorder,
               fontSize: 13,
-              color: "#4b5563",
+              color: c.bio,
               lineHeight: 1.7,
               whiteSpace: "pre-wrap",
               wordBreak: "break-word",
             }}
           >
-            {profile?.bio ? profile.bio : <span style={{ color: "#c0c0c0", fontStyle: "italic" }}>暂无个人简介</span>}
+            {profile?.bio ? profile.bio : <span style={{ color: c.placeholder, fontStyle: "italic" }}>暂无个人简介</span>}
           </div>
         </div>
 
@@ -756,10 +839,11 @@ export default function UserProfileApp({
                 padding: "9px 0",
                 fontSize: 13,
                 fontWeight: 500,
-                borderRadius: 10,
-                border: "none",
-                background: activeTab === tab.key ? accent : "#fff",
-                color: activeTab === tab.key ? "#fff" : "#6b7280",
+                borderRadius: c.tabRadius,
+                border: activeTab === tab.key ? c.tabActiveBorder : c.tabInactiveBorder,
+                background: activeTab === tab.key ? accent : c.tabInactiveBg,
+                color: activeTab === tab.key ? "#fff" : c.ink2,
+                boxShadow: activeTab === tab.key ? c.tabShadow : "none",
                 cursor: "pointer",
               }}
             >
@@ -771,13 +855,13 @@ export default function UserProfileApp({
         <div style={{ padding: "0 12px 16px" }}>
           {activeTab === "pickup" ? (
             pickupLoading && pickupPosts.length === 0 ? (
-              <div style={{ textAlign: "center", fontSize: 13, color: "#9ca3af", padding: "30px 0" }}>加载中...</div>
+              <div style={{ textAlign: "center", fontSize: 13, color: c.muted, padding: "30px 0" }}>加载中...</div>
             ) : pickupError ? (
-              <div style={{ padding: "12px", background: "#fef2f2", borderRadius: 12, color: "#dc2626", fontSize: 12, marginBottom: 10 }}>
+              <div style={{ padding: "12px", background: c.errorBg, borderRadius: 12, color: c.errorInk, fontSize: 12, marginBottom: 10 }}>
                 {pickupError}
               </div>
             ) : pickupPosts.length === 0 ? (
-              <div style={{ textAlign: "center", fontSize: 13, color: "#9ca3af", padding: "30px 0", background: "#fff", borderRadius: 12 }}>
+              <div style={{ textAlign: "center", fontSize: 13, color: c.muted, padding: "30px 0", background: c.emptyBg, borderRadius: c.cardRadius, border: c.emptyBorder, boxShadow: c.emptyShadow }}>
                 <div style={{ fontSize: 36, marginBottom: 8 }}>🎭</div>
                 暂无演绎帖子
               </div>
@@ -788,11 +872,12 @@ export default function UserProfileApp({
                     key={post.id}
                     onClick={() => onOpenPost?.(post.id)}
                     style={{
-                      background: "#fff",
-                      borderRadius: 12,
+                      background: c.card,
+                      borderRadius: c.cardRadius,
                       padding: 12,
                       marginBottom: 8,
-                      border: "1px solid #f0f0f0",
+                      border: c.cardBorder,
+                      boxShadow: c.cardShadow,
                       cursor: onOpenPost ? "pointer" : "default",
                     }}
                   >
@@ -800,16 +885,16 @@ export default function UserProfileApp({
                       {post.is_pinned && <span style={{ fontSize: 12 }}>📌</span>}
                       {post.is_locked && <span style={{ fontSize: 12 }}>🔒</span>}
                       {post.status === "pending" && (
-                        <span style={{ fontSize: 10, padding: "2px 8px", borderRadius: 8, background: "#fff7ed", color: "#c2410c", border: "1px solid #fed7aa", fontWeight: 600 }}>
+                        <span style={{ fontSize: 10, padding: "2px 8px", borderRadius: 8, background: c.accentSoft, color: embedded ? "var(--forum-accent-deep)" : "#c2410c", border: embedded ? "1px solid var(--forum-line)" : "1px solid #fed7aa", fontWeight: 600 }}>
                           ⏳ 审核中
                         </span>
                       )}
                       {post.tags && post.tags.length > 0 && (
-                        <span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 10, background: "#fff7ed", color: "#ea580c", fontWeight: 500 }}>
+                        <span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 10, background: c.tagBg, color: c.tagInk, fontWeight: 500 }}>
                           {post.tags.join(", ")}
                         </span>
                       )}
-                      <span style={{ fontSize: 11, color: "#9ca3af", marginLeft: "auto" }}>
+                      <span style={{ fontSize: 11, color: c.muted, marginLeft: "auto" }}>
                         {formatTime(post.created_at)}
                       </span>
                     </div>
@@ -817,7 +902,7 @@ export default function UserProfileApp({
                       style={{
                         fontSize: 14,
                         fontWeight: 600,
-                        color: "#1f2937",
+                        color: c.ink,
                         marginBottom: 8,
                         overflow: "hidden",
                         textOverflow: "ellipsis",
@@ -826,7 +911,7 @@ export default function UserProfileApp({
                     >
                       {post.title}
                     </h3>
-                    <div style={{ display: "flex", gap: 14, fontSize: 12, color: "#9ca3af" }}>
+                    <div style={{ display: "flex", gap: 14, fontSize: 12, color: c.muted }}>
                       <span>💬 {post.replies_count}</span>
                       <span>❤️ {post.likes_count}</span>
                       <span>👀 {post.views_count}</span>
@@ -842,8 +927,8 @@ export default function UserProfileApp({
                       padding: "10px 0",
                       fontSize: 13,
                       color: accent,
-                      background: "#fff",
-                      border: "1px solid #fed7aa",
+                      background: c.card,
+                      border: embedded ? "1px solid var(--forum-line)" : "1px solid #fed7aa",
                       borderRadius: 10,
                       cursor: pickupLoading ? "not-allowed" : "pointer",
                       marginTop: 4,
@@ -855,13 +940,13 @@ export default function UserProfileApp({
               </>
             )
           ) : loadError ? (
-            <div style={{ textAlign: "center", fontSize: 13, color: "#9ca3af", padding: "30px 0", background: "#fff", borderRadius: 12 }}>
+            <div style={{ textAlign: "center", fontSize: 13, color: c.muted, padding: "30px 0", background: c.emptyBg, borderRadius: c.cardRadius, border: c.emptyBorder, boxShadow: c.emptyShadow }}>
               {loadError}
             </div>
           ) : loading ? (
-            <div style={{ textAlign: "center", fontSize: 13, color: "#9ca3af", padding: "30px 0" }}>加载中...</div>
+            <div style={{ textAlign: "center", fontSize: 13, color: c.muted, padding: "30px 0" }}>加载中...</div>
           ) : posts.length === 0 ? (
-            <div style={{ textAlign: "center", fontSize: 13, color: "#9ca3af", padding: "30px 0", background: "#fff", borderRadius: 12 }}>
+            <div style={{ textAlign: "center", fontSize: 13, color: c.muted, padding: "30px 0", background: c.emptyBg, borderRadius: c.cardRadius, border: c.emptyBorder, boxShadow: c.emptyShadow }}>
               {emptyText}
             </div>
           ) : (
@@ -877,7 +962,7 @@ export default function UserProfileApp({
           style={{
             position: "fixed",
             inset: 0,
-            background: "rgba(0,0,0,0.4)",
+            background: c.overlay,
             zIndex: 1000,
             display: "flex",
             alignItems: "flex-end",
@@ -888,7 +973,8 @@ export default function UserProfileApp({
             style={{
               width: "100%",
               maxHeight: "70%",
-              background: "#fff",
+              background: c.card,
+              borderTop: c.panelBorder,
               borderRadius: "20px 20px 0 0",
               display: "flex",
               flexDirection: "column",
@@ -897,7 +983,8 @@ export default function UserProfileApp({
             <div
               style={{
                 padding: "14px 20px",
-                borderBottom: "1px solid #f3f4f6",
+                borderBottom: c.modalHeaderBorder,
+                color: embedded ? "var(--forum-ink)" : undefined,
                 display: "flex",
                 alignItems: "center",
                 gap: 10,
@@ -905,16 +992,16 @@ export default function UserProfileApp({
                 fontWeight: 600,
               }}
             >
-              <button onClick={() => setListModal(null)} style={{ border: "none", background: "none", fontSize: 18, cursor: "pointer", color: "#6b7280" }}>
+              <button onClick={() => setListModal(null)} style={{ border: "none", background: "none", fontSize: 18, cursor: "pointer", color: c.ink2 }}>
                 ←
               </button>
               {listModal === "following" ? "我的关注" : "我的粉丝"}
             </div>
             <div style={{ flex: 1, overflowY: "auto", padding: 12 }}>
               {listLoading ? (
-                <div style={{ textAlign: "center", color: "#9ca3af", fontSize: 13, padding: 20 }}>加载中...</div>
+                <div style={{ textAlign: "center", color: c.muted, fontSize: 13, padding: 20 }}>加载中...</div>
               ) : listUsers.length === 0 ? (
-                <div style={{ textAlign: "center", color: "#9ca3af", fontSize: 13, padding: 30 }}>
+                <div style={{ textAlign: "center", color: c.muted, fontSize: 13, padding: 30 }}>
                   {listModal === "following" ? "还没有关注任何人" : "还没有粉丝"}
                 </div>
               ) : (
@@ -934,7 +1021,7 @@ export default function UserProfileApp({
                         borderRadius: "50%",
                         overflow: "hidden",
                         border: "none",
-                        background: "linear-gradient(135deg,#fde68a,#fca5a5)",
+                        background: c.avatarFallback,
                         fontSize: 20,
                         cursor: "pointer",
                         flexShrink: 0,
@@ -954,11 +1041,11 @@ export default function UserProfileApp({
                         onOpenUser?.(u.username);
                       }}
                     >
-                      <div style={{ fontSize: 14, fontWeight: 600, color: "#1f2937" }}>{u.displayName}</div>
+                      <div style={{ fontSize: 14, fontWeight: 600, color: c.ink }}>{u.displayName}</div>
                       <div
                         style={{
                           fontSize: 12,
-                          color: "#9ca3af",
+                          color: c.muted,
                           overflow: "hidden",
                           textOverflow: "ellipsis",
                           whiteSpace: "nowrap",
@@ -979,14 +1066,14 @@ export default function UserProfileApp({
       {showBadgePicker && (
         <div
           onClick={() => setShowBadgePicker(false)}
-          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.35)", zIndex: 200, display: "flex", alignItems: "flex-end" }}
+          style={{ position: "fixed", inset: 0, background: embedded ? c.overlay : "rgba(0,0,0,.35)", zIndex: 200, display: "flex", alignItems: "flex-end" }}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            style={{ width: "100%", background: "#fff", borderRadius: "16px 16px 0 0", padding: 18, maxHeight: "70%", overflowY: "auto" }}
+            style={{ width: "100%", background: c.card, borderTop: c.panelBorder, borderRadius: "16px 16px 0 0", padding: 18, maxHeight: "70%", overflowY: "auto" }}
           >
-            <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>挂个身份标签</div>
-            <div style={{ fontSize: 11.5, color: "#9ca3af", marginBottom: 14, lineHeight: 1.6 }}>
+            <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4, color: embedded ? "var(--forum-ink)" : undefined }}>挂个身份标签</div>
+            <div style={{ fontSize: 11.5, color: c.muted, marginBottom: 14, lineHeight: 1.6 }}>
               别人点进你的主页就能看到。最多挂 5 个；「团长」是系统自动给的，不用手动加。
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
@@ -999,9 +1086,9 @@ export default function UserProfileApp({
                     onClick={() => addBadge(p.label)}
                     style={{
                       fontSize: 12.5, fontWeight: 600, padding: "8px 14px", borderRadius: 10,
-                      background: taken ? "#f3f4f6" : `${p.color}1a`,
-                      color: taken ? "#c0c4cc" : p.color,
-                      border: `1px solid ${taken ? "#f3f4f6" : p.color + "33"}`,
+                      background: taken ? c.followOffBg : `${p.color}1a`,
+                      color: taken ? (embedded ? "var(--forum-muted)" : "#c0c4cc") : p.color,
+                      border: `1px solid ${taken ? (embedded ? "var(--forum-line)" : "#f3f4f6") : p.color + "33"}`,
                       cursor: taken ? "default" : "pointer",
                     }}
                   >{p.emoji} {p.label}{taken ? " · 已挂" : ""}</button>
@@ -1010,7 +1097,7 @@ export default function UserProfileApp({
             </div>
             <button
               onClick={() => setShowBadgePicker(false)}
-              style={{ width: "100%", marginTop: 16, padding: 12, borderRadius: 20, border: "1px solid #f3f4f6", background: "#fff", fontSize: 13.5, color: "#6b7280", cursor: "pointer" }}
+              style={{ width: "100%", marginTop: 16, padding: 12, borderRadius: 20, border: c.btnSoftBorder, background: c.card, fontSize: 13.5, color: c.ink2, cursor: "pointer" }}
             >关闭</button>
           </div>
         </div>
