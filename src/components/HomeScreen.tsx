@@ -132,6 +132,25 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
           </div>
         </div>
 
+        <a
+          href="/recruitment"
+          className="mimi-recruitment-notice"
+          aria-label="米米宇宙招新啦，点击查看招募页面"
+        >
+          <span className="mimi-recruitment-avatar">
+            <img src="/recruitment/notice-left.png" alt="" width={32} height={32} />
+          </span>
+          <span className="mimi-recruitment-marquee">
+            <span className="mimi-recruitment-track">
+              <span className="mimi-recruitment-message">米米宇宙招新啦，快点击加入我们吧。</span>
+              <span className="mimi-recruitment-message" aria-hidden="true">米米宇宙招新啦，快点击加入我们吧。</span>
+            </span>
+          </span>
+          <span className="mimi-recruitment-avatar">
+            <img src="/recruitment/notice-right.png" alt="" width={32} height={32} />
+          </span>
+        </a>
+
         {/* 横向滑动分页容器 */}
         <div id="page-scroll-wrap" className="mimi-grid-section" onScroll={handleScroll}>
             {/* 第1页：白色大图仅保留原占位并隐藏，绿色双人卡片下移，APP 固定网格不变 */}
@@ -418,6 +437,85 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
           color: #55524c;
           font-size: 14px;
           font-weight: 400;
+        }
+
+        .mimi-recruitment-notice {
+          position: relative;
+          z-index: 31; /* 高于雪人制作区（30），保证整条可点击 */
+          flex: 0 0 auto;
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          width: calc(100% - 32px);
+          max-width: 440px;
+          height: 40px;
+          margin: -4px auto 12px;
+          padding: 0 8px;
+          box-sizing: border-box;
+          overflow: hidden;
+          border: 1px solid rgba(206, 165, 45, 0.38);
+          border-radius: 14px;
+          background: linear-gradient(90deg, #fff9dc 0%, #fff1ad 50%, #fff9dc 100%);
+          box-shadow: 0 4px 14px rgba(86, 72, 30, 0.09);
+          color: #174f87;
+          text-decoration: none;
+          touch-action: manipulation;
+          -webkit-tap-highlight-color: transparent;
+        }
+        .mimi-recruitment-notice:active {
+          transform: scale(0.99);
+        }
+        .mimi-recruitment-notice:focus-visible {
+          outline: 2px solid #2772b8;
+          outline-offset: 2px;
+        }
+        .mimi-recruitment-avatar {
+          flex: 0 0 28px;
+          width: 28px;
+          height: 32px;
+        }
+        .mimi-recruitment-avatar img {
+          display: block;
+          width: 100%;
+          height: 100%;
+          object-fit: contain;
+        }
+        .mimi-recruitment-marquee {
+          flex: 1 1 auto;
+          min-width: 0;
+          height: 100%;
+          overflow: hidden;
+          mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+        }
+        .mimi-recruitment-track {
+          display: flex;
+          width: 200%;
+          height: 100%;
+          animation: mimi-recruitment-scroll 10s linear infinite;
+          will-change: transform;
+        }
+        .mimi-recruitment-message {
+          flex: 0 0 50%;
+          display: flex;
+          align-items: center;
+          box-sizing: border-box;
+          white-space: nowrap;
+          font-size: 12px;
+          font-weight: 600;
+          letter-spacing: 0.01em;
+        }
+        .mimi-recruitment-notice:hover .mimi-recruitment-track,
+        .mimi-recruitment-notice:focus-visible .mimi-recruitment-track {
+          animation-play-state: paused;
+        }
+        @keyframes mimi-recruitment-scroll {
+          from { transform: translateX(0); }
+          to { transform: translateX(-50%); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .mimi-recruitment-track {
+            animation: none;
+          }
         }
 
         /* ===== 横向分页滑动 ===== */
@@ -734,6 +832,9 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
           }
           .mimi-clock-time {
             font-size: 56px;
+          }
+          .mimi-recruitment-message {
+            font-size: 11px;
           }
           .mimi-app-icon-shell {
             width: 52px;
