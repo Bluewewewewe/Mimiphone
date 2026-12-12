@@ -1,11 +1,9 @@
 name: Deploy to Fly.io
 
-# 推到 main 或 master 都自动部署。
-# 仓库里两条线并存过（PR 默认合到 master，CI 原来只认 main），
-# 结果就是合了 PR 线上没动静。两个都认，谁推都能上线。
+# 只有 master 是发布分支，避免旧开发分支再次部署并覆盖线上版本。
 on:
   push:
-    branches: [main, master]
+    branches: [master]
   workflow_dispatch:
 
 concurrency:
@@ -14,6 +12,8 @@ concurrency:
 
 jobs:
   deploy:
+    # 手动运行时也只能选择 master；其他分支即使保留旧工作流也不允许发布。
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
