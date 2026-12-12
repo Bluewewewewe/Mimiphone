@@ -526,11 +526,18 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "请填写微博昵称" }, { status: 400 });
       }
 
-      // 超话等级是硬门槛（注册须知里写的 8 级），不填就没法核，直接卡住
+      // 超话等级是硬门槛（注册须知里写的 8 级），不填就没法核，直接卡住。
+      // 前端已经拦过一次，这里再拦一次是防有人绕开页面直接调接口。
       const weiboLevelNum = parseInt(String(body.weiboLevel ?? "").trim(), 10);
       if (!Number.isFinite(weiboLevelNum) || weiboLevelNum < 1 || weiboLevelNum > 18) {
         return NextResponse.json(
           { error: "请填写栩你渝生超话等级（1-18 的数字）" },
+          { status: 400 }
+        );
+      }
+      if (weiboLevelNum < 8) {
+        return NextResponse.json(
+          { error: "栩你渝生超话要 8 级及以上才能申请，先去超话签到涨涨级" },
           { status: 400 }
         );
       }
