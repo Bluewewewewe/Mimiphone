@@ -526,6 +526,15 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "请填写微博昵称" }, { status: 400 });
       }
 
+      // 超话等级是硬门槛（注册须知里写的 8 级），不填就没法核，直接卡住
+      const weiboLevelNum = parseInt(String(body.weiboLevel ?? "").trim(), 10);
+      if (!Number.isFinite(weiboLevelNum) || weiboLevelNum < 1 || weiboLevelNum > 18) {
+        return NextResponse.json(
+          { error: "请填写栩你渝生超话等级（1-18 的数字）" },
+          { status: 400 }
+        );
+      }
+
       const { data: existing } = await supabase
         .from("users")
         .select("id")
@@ -678,6 +687,7 @@ export async function POST(request: NextRequest) {
         display_name: displayName || username,
         weibo_name: weiboName,
         weibo_link: finalWeiboLink,
+        weibo_level: weiboLevelNum,
         email: regEmail,
         role,
         status: "pending",
@@ -704,6 +714,7 @@ export async function POST(request: NextRequest) {
         delete insertPayload.signup_channel;
         delete insertPayload.email_verified;
         delete insertPayload.invite_quota;
+        delete insertPayload.weibo_level;
         const r = await supabase.from("users").insert(insertPayload).select().single();
         inserted = r.data as Record<string, unknown> | null;
         insertError = r.error;

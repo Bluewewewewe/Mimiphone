@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useStore } from '@/store/useStore'
+import RegisterGuide from '@/components/register-guide'
 import styles from './login.module.css'
 
 /**
@@ -36,6 +37,8 @@ export default function LoginPage() {
 
   // 登录口 / 注册口，两个入口并列，默认停在登录
   const [mode, setMode] = useState<'login' | 'register'>('login')
+  // 点「注册」先弹须知，看完勾了才进注册表。登录完全不受影响
+  const [showGuide, setShowGuide] = useState(false)
   // 注册两条路：有邀请码 / 没邀请码用邮箱
   const [registerMode, setRegisterMode] = useState<'invite' | 'email'>('invite')
   const [regPasswordConfirm, setRegPasswordConfirm] = useState('')
@@ -43,6 +46,8 @@ export default function LoginPage() {
   const [regEmail, setRegEmail] = useState('')
   const [regWeiboName, setRegWeiboName] = useState('')
   const [regWeiboLink, setRegWeiboLink] = useState('')
+  // 栩你渝生超话等级，注册须知里写的硬门槛，审核中心直接看这个数
+  const [regWeiboLevel, setRegWeiboLevel] = useState('')
   const [regError, setRegError] = useState('')
   const [pendingMsg, setPendingMsg] = useState('')
   // 当天邮箱额度用完了就把「用邮箱注册」这条路关掉
@@ -180,6 +185,20 @@ export default function LoginPage() {
       setRegError('微博主页链接要带 https://，或者直接填 weibo.com/xxx')
       return
     }
+    // 超话等级是注册须知里写死的第一道门槛，低于 8 级不用提交，省得两边来回
+    const levelNum = parseInt(regWeiboLevel.trim(), 10)
+    if (!regWeiboLevel.trim() || Number.isNaN(levelNum)) {
+      setRegError('请填写栩你渝生超话等级')
+      return
+    }
+    if (levelNum < 8) {
+      setRegError('超话等级要 8 级及以上才能提交，先去超话签到涨涨级')
+      return
+    }
+    if (levelNum > 18) {
+      setRegError('超话等级填错了，微博最高 18 级')
+      return
+    }
 
     setRegError('')
     setBusy(true)
@@ -193,6 +212,7 @@ export default function LoginPage() {
           password,
           weiboName: regWeiboName.trim(),
           weiboLink: regWeiboLink.trim(),
+          weiboLevel: levelNum,
           invitationCode: registerMode === 'invite' ? inviteCode.trim() : undefined,
           email: regEmail.trim(),
         }),
@@ -265,9 +285,7 @@ export default function LoginPage() {
                   href="#"
                   onClick={(event) => {
                     event.preventDefault()
-                    setRegError('')
-                    setPendingMsg('')
-                    setMode('register')
+                    setShowGuide(true)
                   }}
                 >
                   注册 ▶
@@ -425,6 +443,18 @@ export default function LoginPage() {
                     />
                   </div>
 
+                  <div className={styles.regField}>
+                    <div className={styles.regLabel}>栩你渝生超话等级 *</div>
+                    <input
+                      className={styles.regInput}
+                      value={regWeiboLevel}
+                      onChange={(event) => setRegWeiboLevel(event.target.value.replace(/[^\d]/g, ''))}
+                      placeholder="填数字，8 级及以上才能过审"
+                      inputMode="numeric"
+                      maxLength={2}
+                    />
+                  </div>
+
                   {regError && <p className={styles.regError}>{regError}</p>}
 
                   <button className={styles.regSubmit} onClick={handleRegister} disabled={busy}>
@@ -438,6 +468,18 @@ export default function LoginPage() {
       </div>
 
       {showForgot && <ForgotPasswordModal onClose={() => setShowForgot(false)} />}
+
+      {showGuide && (
+        <RegisterGuide
+          onClose={() => setShowGuide(false)}
+          onConfirm={() => {
+            setShowGuide(false)
+            setRegError('')
+            setPendingMsg('')
+            setMode('register')
+          }}
+        />
+      )}
 
     </main>
   )
