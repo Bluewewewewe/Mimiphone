@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function RecruitmentPage() {
   return (
-    <main className="min-h-screen bg-[#eee9d5] px-4 py-5 text-[#29242d] sm:py-8">
+    <main className="h-[100dvh] overflow-y-auto overscroll-y-contain bg-[#eee9d5] px-4 py-5 text-[#29242d] [-webkit-overflow-scrolling:touch] sm:py-8">
       <div className="mx-auto w-full max-w-[430px]">
         <header className="mb-4 grid grid-cols-[40px_1fr_40px] items-center">
           <Link
@@ -27,7 +27,24 @@ export default function RecruitmentPage() {
           <span aria-hidden="true" />
         </header>
 
+        <p className="mb-3 text-center text-xs text-[#6d674f]">
+          招聘海报较长，可在页面内上下滑动查看完整内容。
+        </p>
+
         <section className="overflow-hidden rounded-[24px] border border-white/70 bg-white shadow-[0_14px_40px_rgba(62,54,27,0.12)]">
+          <div className="border-b border-[#e7dfc3] bg-[#fff9dc] p-4">
+            <p className="mb-2 text-xs font-semibold text-[#6d5b20]">
+              招聘附件（你提供的原始 Word 文档）
+            </p>
+            <a
+              href="/recruitment/mimi-recruitment.doc"
+              download="米米宇宙招聘.doc"
+              className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#174f87] px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#103e6b]"
+            >
+              <Download size={18} />
+              <span>下载米米宇宙招聘.doc</span>
+            </a>
+          </div>
           <Image
             src="/recruitment/recruitment-poster.jpg"
             alt="米米宇宙招聘海报：招聘管理运营、推广运营、法务、财务、美工、审核和研发等岗位"
@@ -37,20 +54,6 @@ export default function RecruitmentPage() {
             sizes="(max-width: 462px) calc(100vw - 32px), 430px"
             className="h-auto w-full"
           />
-          <div className="p-4">
-            <a
-              href="/recruitment/mimi-recruitment.doc"
-              download="米米宇宙招聘.doc"
-              className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#174f87] px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#103e6b]"
-            >
-              <Download size={18} />
-              <span>下载《米米宇宙招聘》文档</span>
-              <span className="rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-medium">DOC</span>
-            </a>
-            <p className="mt-3 text-center text-xs leading-5 text-[#77705d]">
-              附件为原始米米宇宙招聘.doc，可与上方招聘海报一并查看。
-            </p>
-          </div>
         </section>
       </div>
     </main>

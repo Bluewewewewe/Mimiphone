@@ -137,17 +137,19 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
           className="mimi-recruitment-notice"
           aria-label="米米宇宙招新啦，点击查看招募页面"
         >
-          <span className="mimi-recruitment-avatar">
-            <img src="/recruitment/notice-left.png" alt="" width={32} height={32} />
-          </span>
-          <span className="mimi-recruitment-marquee">
-            <span className="mimi-recruitment-track">
-              <span className="mimi-recruitment-message">米米宇宙招新啦，快点击加入我们吧。</span>
-              <span className="mimi-recruitment-message" aria-hidden="true">米米宇宙招新啦，快点击加入我们吧。</span>
+          <span className="mimi-recruitment-bar">
+            <span className="mimi-recruitment-marquee">
+              <span className="mimi-recruitment-track">
+                <span className="mimi-recruitment-message">米米宇宙招新啦，快点击加入我们吧。</span>
+                <span className="mimi-recruitment-message" aria-hidden="true">米米宇宙招新啦，快点击加入我们吧。</span>
+              </span>
             </span>
           </span>
-          <span className="mimi-recruitment-avatar">
-            <img src="/recruitment/notice-right.png" alt="" width={32} height={32} />
+          <span className="mimi-recruitment-avatar mimi-recruitment-avatar-left">
+            <img src="/recruitment/notice-left.png" alt="" width={44} height={44} />
+          </span>
+          <span className="mimi-recruitment-avatar mimi-recruitment-avatar-right">
+            <img src="/recruitment/notice-right.png" alt="" width={44} height={44} />
           </span>
         </a>
 
@@ -443,36 +445,54 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
           position: relative;
           z-index: 31; /* 高于雪人制作区（30），保证整条可点击 */
           flex: 0 0 auto;
+          display: block;
+          width: calc(100% - 64px);
+          max-width: 400px;
+          height: 52px;
+          margin: -8px auto 10px;
+          box-sizing: border-box;
+          color: #174f87;
+          text-decoration: none;
+          touch-action: manipulation;
+          -webkit-tap-highlight-color: transparent;
+        }
+        .mimi-recruitment-bar {
           display: flex;
           align-items: center;
-          gap: 6px;
-          width: calc(100% - 32px);
-          max-width: 440px;
-          height: 40px;
-          margin: -4px auto 12px;
-          padding: 0 8px;
+          width: 100%;
+          height: 38px;
+          padding: 0 18px;
           box-sizing: border-box;
           overflow: hidden;
           border: 1px solid rgba(206, 165, 45, 0.38);
           border-radius: 14px;
           background: linear-gradient(90deg, #fff9dc 0%, #fff1ad 50%, #fff9dc 100%);
           box-shadow: 0 4px 14px rgba(86, 72, 30, 0.09);
-          color: #174f87;
-          text-decoration: none;
-          touch-action: manipulation;
-          -webkit-tap-highlight-color: transparent;
         }
         .mimi-recruitment-notice:active {
           transform: scale(0.99);
         }
         .mimi-recruitment-notice:focus-visible {
+          outline: none;
+        }
+        .mimi-recruitment-notice:focus-visible .mimi-recruitment-bar {
           outline: 2px solid #2772b8;
           outline-offset: 2px;
         }
         .mimi-recruitment-avatar {
-          flex: 0 0 28px;
-          width: 28px;
-          height: 32px;
+          position: absolute;
+          top: 50%;
+          z-index: 2;
+          width: 44px;
+          height: 44px;
+          transform: translateY(-50%);
+          filter: drop-shadow(0 2px 2px rgba(86, 72, 30, 0.16));
+        }
+        .mimi-recruitment-avatar-left {
+          left: -26px;
+        }
+        .mimi-recruitment-avatar-right {
+          right: -26px;
         }
         .mimi-recruitment-avatar img {
           display: block;
