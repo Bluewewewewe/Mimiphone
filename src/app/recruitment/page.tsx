@@ -31,10 +31,19 @@ export default function RecruitmentPage() {
           招聘海报较长，可在页面内上下滑动查看完整内容。
         </p>
 
-        <section className="overflow-hidden rounded-[24px] border border-white/70 bg-white shadow-[0_14px_40px_rgba(62,54,27,0.12)]">
-          <div className="border-b border-[#e7dfc3] bg-[#fff9dc] p-4">
+                <section className="overflow-hidden rounded-[24px] border border-white/70 bg-white shadow-[0_14px_40px_rgba(62,54,27,0.12)]">
+          <Image
+            src="/recruitment/recruitment-poster.jpg"
+            alt="米米宇宙招聘海报：招聘管理运营、推广运营、法务、财务、美工、审核和研发等岗位"
+            width={512}
+            height={1024}
+            priority
+            sizes="(max-width: 462px) calc(100vw - 32px), 430px"
+            className="h-auto w-full"
+          />
+          <div className="border-t border-[#e7dfc3] bg-[#fff9dc] p-4">
             <p className="mb-2 text-xs font-semibold text-[#6d5b20]">
-              招聘附件
+              招聘附件（你提供的原始 Word 文档）
             </p>
             <a
               href="/recruitment/mimi-recruitment.doc"
@@ -45,15 +54,6 @@ export default function RecruitmentPage() {
               <span>下载米米宇宙招聘.doc</span>
             </a>
           </div>
-          <Image
-            src="/recruitment/recruitment-poster.jpg"
-            alt="米米宇宙招聘海报：招聘管理运营、推广运营、法务、财务、美工、审核和研发等岗位"
-            width={512}
-            height={1024}
-            priority
-            sizes="(max-width: 462px) calc(100vw - 32px), 430px"
-            className="h-auto w-full"
-          />
         </section>
       </div>
     </main>
