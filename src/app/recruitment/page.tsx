@@ -34,7 +34,7 @@ export default function RecruitmentPage() {
         <section className="overflow-hidden rounded-[24px] border border-white/70 bg-white shadow-[0_14px_40px_rgba(62,54,27,0.12)]">
           <div className="border-b border-[#e7dfc3] bg-[#fff9dc] p-4">
             <p className="mb-2 text-xs font-semibold text-[#6d5b20]">
-              招聘附件（你提供的原始 Word 文档）
+              招聘附件
             </p>
             <a
               href="/recruitment/mimi-recruitment.doc"
