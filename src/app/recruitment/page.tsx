@@ -27,9 +27,6 @@ export default function RecruitmentPage() {
           <span aria-hidden="true" />
         </header>
 
-        <p className="mb-3 text-center text-xs text-[#6d674f]">
-          招聘海报较长，可在页面内上下滑动查看完整内容。
-        </p>
 
                 <section className="overflow-hidden rounded-[24px] border border-white/70 bg-white shadow-[0_14px_40px_rgba(62,54,27,0.12)]">
           <Image
