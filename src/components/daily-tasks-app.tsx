@@ -1,0 +1,541 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import { ArrowLeft, ChevronRight, Plus, Trash2 } from 'lucide-react'
+import { WEIBO_NIGHT_ID, type DailyTask, type TaskPhotoMap } from '@/lib/daily-tasks'
+import TaskPoster from '@/components/task-poster'
+
+interface DailyTasksAppProps {
+  onClose: () => void
+  isSuperAdmin: boolean
+  authToken?: string | null
+}
+
+export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: DailyTasksAppProps) {
+  const [tasks, setTasks] = useState<DailyTask[]>([])
+  const [photos, setPhotos] = useState<TaskPhotoMap>({})
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null)
+
+  const [formOpen, setFormOpen] = useState(false)
+  const [formIcon, setFormIcon] = useState('✨')
+  const [formTitle, setFormTitle] = useState('')
+  const [formSubtitle, setFormSubtitle] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const loadTasks = useCallback(async () => {
+    try {
+      const res = await fetch('/api/daily-tasks', { cache: 'no-store' })
+      const data = await res.json()
+      if (data?.success) {
+        setTasks(data.tasks || [])
+        setPhotos(data.photos || {})
+        setError('')
+      } else {
+        setError(data?.error || '任务加载失败')
+      }
+    } catch {
+      setError('任务加载失败，稍后再试')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadTasks()
+  }, [loadTasks])
+
+  async function submitTask() {
+    const title = formTitle.trim()
+    if (!title || saving) return
+    setSaving(true)
+    setError('')
+    try {
+      const token = authToken || (typeof window !== 'undefined' ? localStorage.getItem('auth_token') : '') || ''
+      const res = await fetch('/api/daily-tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token,
+          action: 'add-task',
+          icon: formIcon.trim() || '✨',
+          title,
+          subtitle: formSubtitle.trim(),
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data?.success) throw new Error(data?.error || '新建失败')
+      setTasks(data.tasks || [])
+      setPhotos(data.photos || {})
+      setFormOpen(false)
+      setFormIcon('✨')
+      setFormTitle('')
+      setFormSubtitle('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '新建失败，请重试')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function deleteTask(taskId: string) {
+    if (!isSuperAdmin || taskId === WEIBO_NIGHT_ID) return
+    setError('')
+    try {
+      const token = authToken || (typeof window !== 'undefined' ? localStorage.getItem('auth_token') : '') || ''
+      const res = await fetch('/api/daily-tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, action: 'delete-task', taskId }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data?.success) throw new Error(data?.error || '删除失败')
+      setTasks(data.tasks || [])
+      setPhotos(data.photos || {})
+      if (activeTaskId === taskId) setActiveTaskId(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '删除失败，请重试')
+    }
+  }
+
+  const activeTask = tasks.find((t) => t.id === activeTaskId) || null
+
+  if (activeTask) {
+    return (
+      <TaskPoster
+        task={activeTask}
+        photos={photos[activeTask.id] || {}}
+        isSuperAdmin={isSuperAdmin}
+        authToken={authToken}
+        onBack={() => setActiveTaskId(null)}
+        onPhotosChange={(next) => setPhotos(next)}
+      />
+    )
+  }
+
+  return (
+    <div className="dt-root">
+      <header className="dt-header">
+        <button type="button" className="dt-back" onClick={onClose} aria-label="返回手机主页">
+          <ArrowLeft size={20} />
+        </button>
+        <span className="dt-header-title">每日任务</span>
+        <span className="dt-header-spacer" aria-hidden="true" />
+      </header>
+
+      <div className="dt-scroll">
+        <div className="dt-body">
+          <section className="dt-hero">
+            <p className="dt-kicker">MIMI UNIVERSE · 每日任务</p>
+            <h1 className="dt-title">今天做点啥</h1>
+            <p className="dt-subtitle">挑一个任务点进去，按图操作就行</p>
+          </section>
+
+          {error ? (
+            <p className="dt-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+
+          {loading ? (
+            <p className="dt-loading">任务加载中…</p>
+          ) : (
+            <div className="dt-list">
+              {tasks.map((task) => (
+                <div
+                  key={task.id}
+                  className="dt-card"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveTaskId(task.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      setActiveTaskId(task.id)
+                    }
+                  }}
+                >
+                  <span className="dt-card-icon" aria-hidden="true">
+                    {task.icon}
+                  </span>
+                  <span className="dt-card-text">
+                    <span className="dt-card-title">{task.title}</span>
+                    {task.subtitle ? <span className="dt-card-subtitle">{task.subtitle}</span> : null}
+                  </span>
+                  {isSuperAdmin && task.id !== WEIBO_NIGHT_ID ? (
+                    <button
+                      type="button"
+                      className="dt-delete"
+                      aria-label={`删除${task.title}`}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        deleteTask(task.id)
+                      }}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  ) : null}
+                  <ChevronRight size={17} className="dt-chevron" aria-hidden="true" />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* 只有超级管理员可以新增板块 */}
+          {isSuperAdmin ? (
+            formOpen ? (
+              <section className="dt-form" aria-label="新建任务板块">
+                <h2 className="dt-form-title">新建任务板块</h2>
+                <div className="dt-form-row">
+                  <label className="dt-label" htmlFor="dt-icon">
+                    图标
+                  </label>
+                  <input
+                    id="dt-icon"
+                    className="dt-input dt-input-icon"
+                    value={formIcon}
+                    maxLength={4}
+                    onChange={(e) => setFormIcon(e.target.value)}
+                    placeholder="✨"
+                  />
+                </div>
+                <div className="dt-form-row">
+                  <label className="dt-label" htmlFor="dt-title">
+                    名称
+                  </label>
+                  <input
+                    id="dt-title"
+                    className="dt-input"
+                    value={formTitle}
+                    maxLength={20}
+                    onChange={(e) => setFormTitle(e.target.value)}
+                    placeholder="例如：超话签到任务"
+                  />
+                </div>
+                <div className="dt-form-row">
+                  <label className="dt-label" htmlFor="dt-subtitle">
+                    简介
+                  </label>
+                  <input
+                    id="dt-subtitle"
+                    className="dt-input"
+                    value={formSubtitle}
+                    maxLength={40}
+                    onChange={(e) => setFormSubtitle(e.target.value)}
+                    placeholder="一句话说明，可留空"
+                  />
+                </div>
+                <div className="dt-form-actions">
+                  <button type="button" className="dt-btn dt-btn-ghost" onClick={() => setFormOpen(false)}>
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className="dt-btn dt-btn-primary"
+                    onClick={submitTask}
+                    disabled={!formTitle.trim() || saving}
+                  >
+                    {saving ? '保存中…' : '保存板块'}
+                  </button>
+                </div>
+              </section>
+            ) : (
+              <button type="button" className="dt-add" onClick={() => setFormOpen(true)}>
+                <Plus size={18} />
+                <span>新建任务板块</span>
+              </button>
+            )
+          ) : null}
+
+          {isSuperAdmin ? (
+            <p className="dt-tip">新板块点进去后，可以在这里上传任务照片。</p>
+          ) : null}
+        </div>
+      </div>
+
+      <style jsx>{`
+        .dt-root {
+          display: flex;
+          flex-direction: column;
+          height: 100%;
+          min-height: 0;
+          background: #f4f1dd;
+          color: #2b2617;
+        }
+        .dt-header {
+          flex: 0 0 auto;
+          display: grid;
+          grid-template-columns: 40px 1fr 40px;
+          align-items: center;
+          padding: 14px 14px 10px;
+          background: rgba(244, 241, 221, 0.94);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          border-bottom: 1px solid rgba(92, 88, 45, 0.1);
+          z-index: 2;
+        }
+        .dt-back {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 36px;
+          height: 36px;
+          border: 0;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.72);
+          color: #3f4a1d;
+          box-shadow: 0 2px 8px rgba(80, 76, 40, 0.12);
+          cursor: pointer;
+        }
+        .dt-back:active {
+          transform: scale(0.94);
+        }
+        .dt-header-title {
+          text-align: center;
+          font-size: 15px;
+          font-weight: 700;
+          letter-spacing: 0.06em;
+          color: #4b5120;
+        }
+        .dt-header-spacer {
+          width: 36px;
+        }
+
+        .dt-scroll {
+          flex: 1 1 auto;
+          min-height: 0;
+          overflow-y: auto;
+          overscroll-behavior-y: contain;
+          -webkit-overflow-scrolling: touch;
+          padding: 14px 14px calc(28px + env(safe-area-inset-bottom, 0px));
+        }
+        .dt-body {
+          max-width: 460px;
+          margin: 0 auto;
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+        }
+
+        .dt-hero {
+          padding: 20px 18px;
+          border-radius: 26px;
+          background: linear-gradient(150deg, #dce665 0%, #d3e05c 55%, #c7d447 100%);
+          box-shadow: 0 10px 26px rgba(88, 91, 33, 0.2);
+        }
+        .dt-kicker {
+          margin: 0 0 6px;
+          font-size: 9px;
+          font-weight: 700;
+          letter-spacing: 0.24em;
+          color: #5d6224;
+          text-transform: uppercase;
+        }
+        .dt-title {
+          margin: 0;
+          font-size: 24px;
+          font-weight: 900;
+          color: #22200e;
+          letter-spacing: -0.01em;
+        }
+        .dt-subtitle {
+          margin: 8px 0 0;
+          font-size: 12px;
+          font-weight: 600;
+          color: #4f5420;
+        }
+
+        .dt-list {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .dt-card {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 14px;
+          border-radius: 20px;
+          background: #fffdf6;
+          border: 1px solid rgba(99, 96, 46, 0.1);
+          box-shadow: 0 8px 18px rgba(110, 100, 52, 0.08);
+          cursor: pointer;
+          transition: transform 150ms ease, box-shadow 150ms ease;
+        }
+        .dt-card:active {
+          transform: scale(0.985);
+        }
+        .dt-card-icon {
+          flex: 0 0 auto;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 46px;
+          height: 46px;
+          border-radius: 14px;
+          background: #eef3c4;
+          font-size: 22px;
+          line-height: 1;
+        }
+        .dt-card-text {
+          flex: 1 1 auto;
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          gap: 3px;
+        }
+        .dt-card-title {
+          font-size: 15px;
+          font-weight: 800;
+          color: #26220f;
+        }
+        .dt-card-subtitle {
+          font-size: 11.5px;
+          color: #7a7448;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .dt-chevron {
+          flex: 0 0 auto;
+          color: #a8a273;
+        }
+        .dt-delete {
+          flex: 0 0 auto;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 28px;
+          height: 28px;
+          border: 0;
+          border-radius: 999px;
+          background: rgba(192, 57, 43, 0.08);
+          color: #b53227;
+          cursor: pointer;
+        }
+        .dt-delete:active {
+          background: rgba(192, 57, 43, 0.16);
+        }
+
+        .dt-add {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          width: 100%;
+          padding: 14px;
+          border: 1.5px dashed rgba(92, 93, 45, 0.3);
+          border-radius: 20px;
+          background: rgba(255, 253, 246, 0.5);
+          color: #5c5a2a;
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .dt-add:active {
+          background: rgba(255, 253, 246, 0.85);
+        }
+
+        .dt-form {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          padding: 16px;
+          border-radius: 20px;
+          background: #fffdf6;
+          border: 1px solid rgba(99, 96, 46, 0.12);
+          box-shadow: 0 8px 18px rgba(110, 100, 52, 0.08);
+        }
+        .dt-form-title {
+          margin: 0;
+          font-size: 14px;
+          font-weight: 800;
+          color: #33340f;
+        }
+        .dt-form-row {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+        .dt-label {
+          flex: 0 0 34px;
+          font-size: 12px;
+          color: #7a7448;
+        }
+        .dt-input {
+          flex: 1 1 auto;
+          min-width: 0;
+          padding: 9px 11px;
+          border: 1px solid rgba(120, 115, 60, 0.22);
+          border-radius: 12px;
+          background: #fff;
+          color: #2b2617;
+          font-size: 13px;
+          outline: none;
+        }
+        .dt-input:focus {
+          border-color: #b9c33c;
+        }
+        .dt-input-icon {
+          flex: 0 0 60px;
+          text-align: center;
+          font-size: 18px;
+        }
+        .dt-form-actions {
+          display: flex;
+          gap: 10px;
+          margin-top: 4px;
+        }
+        .dt-btn {
+          flex: 1 1 auto;
+          padding: 10px 0;
+          border: 0;
+          border-radius: 12px;
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .dt-btn:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
+        }
+        .dt-btn-ghost {
+          background: #efecd9;
+          color: #5c5a2a;
+        }
+        .dt-btn-primary {
+          background: #c7d447;
+          color: #23250c;
+        }
+
+        .dt-error {
+          margin: 0;
+          padding: 10px 12px;
+          border-radius: 12px;
+          background: #fdecea;
+          color: #a12b20;
+          font-size: 12px;
+          font-weight: 600;
+        }
+        .dt-loading {
+          margin: 0;
+          padding: 16px;
+          text-align: center;
+          font-size: 12px;
+          color: #8a8557;
+        }
+        .dt-tip {
+          margin: 0;
+          text-align: center;
+          font-size: 10.5px;
+          line-height: 1.6;
+          color: #9a9464;
+        }
+        .dt-tip:empty {
+          display: none;
+        }
+      `}</style>
+    </div>
+  )
+}
