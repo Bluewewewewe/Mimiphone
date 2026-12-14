@@ -15,7 +15,7 @@ const ALLOWED: Record<string, string> = {
   "image/gif": "gif",
 };
 // kind -> 存储目录
-const KINDS = ["avatar", "product", "contact", "post"];
+const KINDS = ["avatar", "product", "contact", "post", "poster"];
 
 /**
  * 上传前统一压一遍。
@@ -32,6 +32,8 @@ const PRESETS: Record<string, { width: number; height?: number; quality: number 
   product: { width: 1600, quality: 80 },
   contact: { width: 1600, quality: 80 },
   post: { width: 1600, quality: 80 },
+  // 任务海报里的照片会全宽展示，按 1600 收也够清晰
+  poster: { width: 1600, quality: 82 },
 };
 
 async function compress(

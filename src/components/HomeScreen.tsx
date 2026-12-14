@@ -158,9 +158,17 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
             {/* 第1页：白色大图仅保留原占位并隐藏，绿色双人卡片下移，APP 固定网格不变 */}
             <div className="mimi-page">
               <SnowmanEffect active={isActive} canCreate={isActive && currentPage === 0} />
-              <button
+              <div
                 className="mimi-family-card"
+                role="button"
+                tabIndex={0}
                 onClick={() => onOpenApp('family')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    onOpenApp('family')
+                  }
+                }}
               >
                 <div className="mimi-family-header">
                   <span className="mimi-family-title">家里现在</span>
@@ -199,17 +207,21 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
                   </div>
                 </div>
 
-                {/* 双人卡片小人占位：上传 couple.png 到 public/images/home/ 后会自动铺满。
-                    文字在上，图片在下，不会挡住标题和姓名；文件缺失时占位框保持可见。 */}
-                <div className="mimi-family-couple">
-                  <img
-                    src="/images/home/couple.png"
-                    alt=""
-                    className="mimi-family-couple-img"
-                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
-                  />
-                </div>
-              </button>
+                {/* 只有这块虚线区域是「每日任务」跳转热区；
+                    上方两个状态卡与绿色大框其他区域的原有交互保持不变。 */}
+                <button
+                  type="button"
+                  className="mimi-daily-task"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onOpenApp('weibo-night')
+                  }}
+                  onKeyDown={(e) => e.stopPropagation()}
+                >
+                  <span className="mimi-daily-task-title">每日任务</span>
+                  <span className="mimi-daily-task-hint">点击查看</span>
+                </button>
+              </div>
 
               <div className="mimi-banner">
                 {/* 大图占位：上传 home-banner.png 到 public/images/home/ 后会自动铺满。
@@ -698,22 +710,37 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
           line-height: 1.4;
         }
 
-        /* 【双人卡片小人占位】文字下方预留的图片区域，替换时放入 couple.png */
-        .mimi-family-couple {
+        /* 「每日任务」入口：唯一的跳转热区，保持虚线框与卡片风格一致 */
+        .mimi-daily-task {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 4px;
           width: 100%;
           height: clamp(72px, 19vw, 92px);
           margin-top: 12px;
+          padding: 0;
+          border: 1.5px dashed rgba(92, 93, 45, 0.34);
           border-radius: 18px;
-          background: rgba(255, 253, 247, 0.28);
-          border: 1px dashed rgba(92, 93, 45, 0.16);
-          overflow: hidden;
+          background: rgba(255, 253, 247, 0.24);
+          color: #4d4f22;
+          font: inherit;
+          cursor: pointer;
+          transition: background 150ms ease, transform 150ms ease;
         }
-        .mimi-family-couple-img {
-          display: block;
-          width: 100%;
-          height: 100%;
-          object-fit: contain;
-          object-position: bottom center;
+        .mimi-daily-task:active {
+          transform: scale(0.98);
+          background: rgba(255, 253, 247, 0.46);
+        }
+        .mimi-daily-task-title {
+          font-size: 13px;
+          font-weight: 700;
+          letter-spacing: 0.12em;
+        }
+        .mimi-daily-task-hint {
+          font-size: 10px;
+          color: #6f7040;
         }
 
         /* APP 图标：白色圆角外壳，内部保留 imgSrc 图片位 */
