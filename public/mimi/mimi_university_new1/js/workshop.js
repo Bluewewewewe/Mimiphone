@@ -2452,8 +2452,14 @@ async function wsLeaderEditPrice(pid) {
 async function wsLeaderEditDates(gid) {
     const g = wsData.groups.find((x) => x.id === gid);
     if (!g) return;
-    const curStart = g.startAt ? new Date(g.startAt).toISOString().slice(0, 10) : "";
-    const curEnd = g.endAt ? new Date(g.endAt).toISOString().slice(0, 10) : "";
+    // 用本地时区取日期：toISOString 是 UTC，东八区会差一天
+    const ymd = (ms) => {
+        if (!ms) return "";
+        const d = new Date(ms);
+        return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    };
+    const curStart = ymd(g.startAt);
+    const curEnd = ymd(g.endAt);
     const start = prompt("开始日期（YYYY-MM-DD）", curStart);
     if (start === null) return;
     const end = prompt("结束日期（YYYY-MM-DD）", curEnd);
