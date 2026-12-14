@@ -1,0 +1,603 @@
+'use client'
+
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { ArrowLeft, Plus } from 'lucide-react'
+import {
+  WEIBO_NIGHT_MODULES,
+  normalizePhotos,
+  type WeiboNightPhotos,
+} from '@/lib/weibo-night'
+
+interface WeiboNightAppProps {
+  onClose: () => void
+  /** 只有超级管理员才渲染「+」与替换入口 */
+  isSuperAdmin: boolean
+  authToken?: string | null
+}
+
+const THRESHOLDS: Array<{ strong: string; rest?: string }> = [
+  { strong: '阳光信用 400–600' },
+  { strong: '新号或者没做过微博之夜的', rest: '先助力到 600 以上的号再做任务' },
+  { strong: '阳光信用 600 以上', rest: '助力 + 集卡送卡' },
+  { strong: '一个号一天最多 20 张', rest: '尽量送满' },
+  { strong: '一个号一天五次', rest: '全部助力' },
+]
+
+const NOTICES: string[] = [
+  '在榜有乐园、唉嘿、林克、猫球，每天任务不一样，注意微博林克猫球发布的目标',
+  '凌晨只集卡不送卡，避免吞数量',
+  '不要合成红包，一个红包就减少六张卡',
+  '推荐电竞、电视剧、电影，避免给对家送人头，前二十都不投，往下找票数量少的投',
+]
+
+const MODULE_HINTS: Record<string, string> = {
+  vote: '有雷朋的号优先做，按图里步骤投',
+  assist: '信用分够 600 再上车，助力 + 集卡一起做',
+  anyone: '新号也能做，先把号养起来',
+}
+
+export default function WeiboNightApp({ onClose, isSuperAdmin, authToken }: WeiboNightAppProps) {
+  const [photos, setPhotos] = useState<WeiboNightPhotos>(() => normalizePhotos(null))
+  const [loading, setLoading] = useState(true)
+  const [uploading, setUploading] = useState<string | null>(null)
+  const [error, setError] = useState('')
+
+  const fileRef = useRef<HTMLInputElement>(null)
+  const pendingRef = useRef<{ moduleId: string; slot: number } | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/weibo-night', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return
+        if (data?.success) setPhotos(normalizePhotos(data.photos))
+      })
+      .catch(() => {
+        if (!cancelled) setError('照片加载失败，稍后再试')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  function pickPhoto(moduleId: string, slot: number) {
+    if (!isSuperAdmin) return
+    pendingRef.current = { moduleId, slot }
+    fileRef.current?.click()
+  }
+
+  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    const target = pendingRef.current
+    pendingRef.current = null
+    if (!file || !target) return
+
+    const key = `${target.moduleId}-${target.slot}`
+    setUploading(key)
+    setError('')
+    try {
+      const token = authToken || (typeof window !== 'undefined' ? localStorage.getItem('auth_token') : '') || ''
+      const form = new FormData()
+      form.append('file', file)
+      form.append('kind', 'poster')
+      if (token) form.append('token', token)
+
+      const uploadRes = await fetch('/api/upload', { method: 'POST', body: form })
+      const uploadData = await uploadRes.json()
+      if (!uploadRes.ok || !uploadData?.success) {
+        throw new Error(uploadData?.error || '图片上传失败')
+      }
+
+      const saveRes = await fetch('/api/weibo-night', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token,
+          moduleId: target.moduleId,
+          slot: target.slot,
+          url: uploadData.url,
+        }),
+      })
+      const saveData = await saveRes.json()
+      if (!saveRes.ok || !saveData?.success) {
+        throw new Error(saveData?.error || '保存失败')
+      }
+      setPhotos(normalizePhotos(saveData.photos))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '上传失败，请重试')
+    } finally {
+      setUploading(null)
+    }
+  }
+
+  return (
+    <div className="wn-root">
+      <header className="wn-header">
+        <button type="button" className="wn-back" onClick={onClose} aria-label="返回手机主页">
+          <ArrowLeft size={20} />
+        </button>
+        <span className="wn-header-title">微博之夜任务</span>
+        <span className="wn-header-spacer" aria-hidden="true" />
+      </header>
+
+      <div className="wn-scroll">
+        <div className="wn-poster">
+          <section className="wn-hero">
+            <p className="wn-kicker">MIMI UNIVERSE · 应援任务</p>
+            <h1 className="wn-title">
+              微博之夜任务
+              <span className="wn-title-plus">+</span>
+              注意事项
+            </h1>
+            <p className="wn-subtitle">先看门槛，再挑任务，别白干</p>
+          </section>
+
+          <section className="wn-threshold" aria-label="参与门槛">
+            <div className="wn-threshold-badge">先看这里</div>
+            <ul className="wn-threshold-list">
+              {THRESHOLDS.map((item) => (
+                <li key={item.strong}>
+                  <strong>{item.strong}</strong>
+                  {item.rest ? <span>{item.rest}</span> : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          {error ? (
+            <p className="wn-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          {loading ? <p className="wn-loading">照片加载中…</p> : null}
+
+          {WEIBO_NIGHT_MODULES.map((mod, modIndex) => (
+            <section key={mod.id} className="wn-module" aria-label={mod.title}>
+              <div className="wn-module-head">
+                <span className="wn-module-index">{String(modIndex + 1).padStart(2, '0')}</span>
+                <div>
+                  <h2 className="wn-module-title">{mod.title}</h2>
+                  {MODULE_HINTS[mod.id] ? <p className="wn-module-hint">{MODULE_HINTS[mod.id]}</p> : null}
+                </div>
+              </div>
+
+              <div className="wn-photo-grid">
+                {Array.from({ length: mod.slots }).map((_, slot) => {
+                  const url = photos[mod.id]?.[slot] ?? null
+                  const key = `${mod.id}-${slot}`
+                  const busy = uploading === key
+                  return (
+                    <div key={key} className={`wn-photo ${url ? 'is-filled' : ''} ${isSuperAdmin ? '' : 'is-viewer'}`}>
+                      {url ? (
+                        <>
+                          <img src={url} alt={`${mod.title} 示意图 ${slot + 1}`} loading="lazy" />
+                          {isSuperAdmin ? (
+                            <button
+                              type="button"
+                              className="wn-photo-replace"
+                              onClick={() => pickPhoto(mod.id, slot)}
+                              disabled={busy}
+                            >
+                              更换
+                            </button>
+                          ) : null}
+                        </>
+                      ) : isSuperAdmin ? (
+                        <button
+                          type="button"
+                          className="wn-photo-add"
+                          onClick={() => pickPhoto(mod.id, slot)}
+                          aria-label={`上传${mod.title}第 ${slot + 1} 张照片`}
+                          disabled={busy}
+                        >
+                          <Plus size={22} />
+                        </button>
+                      ) : (
+                        <span className="wn-photo-blank" aria-hidden="true" />
+                      )}
+                      {busy ? <span className="wn-photo-busy">上传中…</span> : null}
+                    </div>
+                  )
+                })}
+              </div>
+
+            </section>
+          ))}
+
+          <section className="wn-notice" aria-label="注意事项">
+            <h2 className="wn-notice-title">注意！</h2>
+            <ol className="wn-notice-list">
+              {NOTICES.map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+            </ol>
+          </section>
+
+          <footer className="wn-footer">
+            <p>麻烦看到的米米转转，多摇人来做，</p>
+            <p>让别人看到我们的声量以及能力！</p>
+          </footer>
+        </div>
+      </div>
+
+      {/* 上传入口：只有超级管理员渲染，普通用户页面里不存在这个 input */}
+      {isSuperAdmin ? (
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/gif"
+          onChange={handleFile}
+          className="wn-file-input"
+          aria-hidden="true"
+          tabIndex={-1}
+        />
+      ) : null}
+
+      <style jsx>{`
+        .wn-root {
+          position: relative;
+          display: flex;
+          flex-direction: column;
+          height: 100%;
+          min-height: 0;
+          background: #f4f1dd;
+          color: #2b2617;
+        }
+        .wn-header {
+          flex: 0 0 auto;
+          display: grid;
+          grid-template-columns: 40px 1fr 40px;
+          align-items: center;
+          padding: 14px 14px 10px;
+          background: rgba(244, 241, 221, 0.94);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          border-bottom: 1px solid rgba(92, 88, 45, 0.1);
+          z-index: 2;
+        }
+        .wn-back {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 36px;
+          height: 36px;
+          border: 0;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.72);
+          color: #3f4a1d;
+          box-shadow: 0 2px 8px rgba(80, 76, 40, 0.12);
+          cursor: pointer;
+        }
+        .wn-back:active {
+          transform: scale(0.94);
+        }
+        .wn-header-title {
+          text-align: center;
+          font-size: 15px;
+          font-weight: 700;
+          letter-spacing: 0.06em;
+          color: #4b5120;
+        }
+        .wn-header-spacer {
+          width: 36px;
+        }
+
+        .wn-scroll {
+          flex: 1 1 auto;
+          min-height: 0;
+          overflow-y: auto;
+          overscroll-behavior-y: contain;
+          -webkit-overflow-scrolling: touch;
+          padding: 14px 14px calc(28px + env(safe-area-inset-bottom, 0px));
+        }
+        .wn-poster {
+          max-width: 460px;
+          margin: 0 auto;
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+        }
+
+        /* 海报头图区 */
+        .wn-hero {
+          position: relative;
+          padding: 22px 18px 20px;
+          border-radius: 26px;
+          background: linear-gradient(150deg, #dce665 0%, #d3e05c 55%, #c7d447 100%);
+          box-shadow: 0 10px 26px rgba(88, 91, 33, 0.2);
+          overflow: hidden;
+        }
+        .wn-hero::after {
+          content: '';
+          position: absolute;
+          right: -26px;
+          top: -30px;
+          width: 120px;
+          height: 120px;
+          border-radius: 50%;
+          background: rgba(255, 253, 240, 0.35);
+        }
+        .wn-kicker {
+          position: relative;
+          margin: 0 0 8px;
+          font-size: 9px;
+          font-weight: 700;
+          letter-spacing: 0.24em;
+          color: #5d6224;
+          text-transform: uppercase;
+        }
+        .wn-title {
+          position: relative;
+          margin: 0;
+          font-size: 26px;
+          line-height: 1.18;
+          font-weight: 900;
+          letter-spacing: -0.01em;
+          color: #22200e;
+        }
+        .wn-title-plus {
+          display: inline-block;
+          margin: 0 4px;
+          color: #c0392b;
+          font-weight: 900;
+        }
+        .wn-subtitle {
+          position: relative;
+          margin: 10px 0 0;
+          font-size: 12px;
+          font-weight: 600;
+          color: #4f5420;
+        }
+
+        /* 门槛区：高对比红色重点 */
+        .wn-threshold {
+          position: relative;
+          padding: 18px 16px 16px;
+          border-radius: 22px;
+          background: #fffdf4;
+          border: 1px solid rgba(192, 57, 43, 0.16);
+          box-shadow: 0 8px 20px rgba(120, 96, 40, 0.1);
+        }
+        .wn-threshold-badge {
+          position: absolute;
+          top: -10px;
+          left: 16px;
+          padding: 3px 10px;
+          border-radius: 999px;
+          background: #c0392b;
+          color: #fff;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 0.12em;
+        }
+        .wn-threshold-list {
+          margin: 0;
+          padding: 0;
+          list-style: none;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .wn-threshold-list li {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: baseline;
+          gap: 6px;
+          font-size: 13px;
+          line-height: 1.55;
+          color: #4a4227;
+        }
+        .wn-threshold-list strong {
+          font-size: 15px;
+          font-weight: 800;
+          color: #b53227;
+          letter-spacing: -0.01em;
+        }
+        .wn-threshold-list span {
+          font-size: 12.5px;
+          color: #5c5433;
+        }
+
+        /* 模块卡片 */
+        .wn-module {
+          padding: 16px 16px 18px;
+          border-radius: 24px;
+          background: #fffdf6;
+          border: 1px solid rgba(99, 96, 46, 0.1);
+          box-shadow: 0 8px 20px rgba(110, 100, 52, 0.08);
+        }
+        .wn-module-head {
+          display: flex;
+          align-items: flex-start;
+          gap: 10px;
+          margin-bottom: 12px;
+        }
+        .wn-module-index {
+          flex: 0 0 auto;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 30px;
+          height: 30px;
+          border-radius: 10px;
+          background: #dce665;
+          color: #3f4416;
+          font-size: 12px;
+          font-weight: 900;
+          font-variant-numeric: tabular-nums;
+        }
+        .wn-module-title {
+          margin: 2px 0 0;
+          font-size: 16px;
+          font-weight: 800;
+          color: #26220f;
+        }
+        .wn-module-hint {
+          margin: 3px 0 0;
+          font-size: 11.5px;
+          color: #7a7448;
+        }
+
+        .wn-photo-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 10px;
+        }
+        .wn-photo {
+          position: relative;
+          aspect-ratio: 3 / 4;
+          border-radius: 16px;
+          overflow: hidden;
+          background: #f3f0dd;
+          border: 1.5px dashed rgba(126, 121, 62, 0.28);
+        }
+        .wn-photo.is-filled {
+          border-style: solid;
+          border-color: rgba(99, 96, 46, 0.12);
+          background: #ece9d2;
+        }
+        /* 普通用户看不到上传入口，空位保持干净的浅色块，不出现虚线与提示 */
+        .wn-photo.is-viewer:not(.is-filled) {
+          border-color: transparent;
+          background: #f1eeda;
+        }
+        .wn-photo img {
+          display: block;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+        /* 普通用户看到的干净占位：没有 +，没有提示 */
+        .wn-photo-blank {
+          display: block;
+          width: 100%;
+          height: 100%;
+          background: #f3f0dd;
+        }
+        /* 仅超级管理员可见的上传入口 */
+        .wn-photo-add {
+          position: absolute;
+          inset: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 100%;
+          height: 100%;
+          border: 0;
+          background: transparent;
+          color: #8b8748;
+          cursor: pointer;
+        }
+        .wn-photo-add:active {
+          background: rgba(220, 230, 101, 0.28);
+        }
+        .wn-photo-replace {
+          position: absolute;
+          right: 8px;
+          bottom: 8px;
+          padding: 4px 10px;
+          border: 0;
+          border-radius: 999px;
+          background: rgba(34, 32, 14, 0.72);
+          color: #fff;
+          font-size: 11px;
+          font-weight: 600;
+          cursor: pointer;
+        }
+        .wn-photo-busy {
+          position: absolute;
+          inset: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background: rgba(255, 253, 246, 0.82);
+          color: #5c5433;
+          font-size: 12px;
+          font-weight: 600;
+        }
+        .wn-loading {
+          margin: 10px 0 0;
+          font-size: 11px;
+          color: #8a8557;
+          text-align: center;
+        }
+
+        /* 注意事项：警示风 */
+        .wn-notice {
+          padding: 16px;
+          border-radius: 22px;
+          background: #fff6e3;
+          border: 1.5px solid rgba(192, 57, 43, 0.22);
+          box-shadow: 0 8px 20px rgba(150, 90, 30, 0.1);
+        }
+        .wn-notice-title {
+          margin: 0 0 10px;
+          font-size: 17px;
+          font-weight: 900;
+          color: #c0392b;
+          letter-spacing: 0.04em;
+        }
+        .wn-notice-list {
+          margin: 0;
+          padding-left: 18px;
+          display: flex;
+          flex-direction: column;
+          gap: 9px;
+          font-size: 12.5px;
+          line-height: 1.65;
+          color: #4a3a26;
+        }
+        .wn-notice-list li::marker {
+          color: #c0392b;
+          font-weight: 900;
+        }
+
+        /* 海报收尾 */
+        .wn-footer {
+          padding: 18px 16px 22px;
+          border-radius: 22px;
+          background: linear-gradient(145deg, #dce665, #c9d648);
+          box-shadow: 0 10px 24px rgba(88, 91, 33, 0.18);
+          text-align: center;
+          color: #33340f;
+          font-size: 13px;
+          font-weight: 800;
+          line-height: 1.7;
+          letter-spacing: 0.02em;
+        }
+        .wn-footer p {
+          margin: 0;
+        }
+
+        .wn-error {
+          margin: 0;
+          padding: 10px 12px;
+          border-radius: 12px;
+          background: #fdecea;
+          color: #a12b20;
+          font-size: 12px;
+          font-weight: 600;
+        }
+
+        .wn-file-input {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          opacity: 0;
+          pointer-events: none;
+        }
+
+        @media (max-width: 340px) {
+          .wn-title {
+            font-size: 22px;
+          }
+        }
+      `}</style>
+    </div>
+  )
+}

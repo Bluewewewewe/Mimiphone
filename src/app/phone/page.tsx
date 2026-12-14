@@ -56,6 +56,7 @@ const ForumApp = dynamic(() => import("@/components/forum-app").then((m) => m.Fo
 const PickupApp = dynamic(() => import("@/components/pickup-app").then((m) => m.PickupApp), { ssr: false, loading: appLoading });
 const SupportApp = dynamic(() => import("@/components/support-app").then((m) => m.SupportApp), { ssr: false, loading: appLoading });
 const GalleryApp = dynamic(() => import("@/components/gallery-app").then((m) => m.GalleryApp), { ssr: false, loading: appLoading });
+const WeiboNightApp = dynamic(() => import("@/components/weibo-night-app"), { ssr: false, loading: appLoading });
 const GalleryAdmin = dynamic(() => import("@/components/gallery-admin").then((m) => m.GalleryAdmin), { ssr: false, loading: appLoading });
 const InviteApp = dynamic(() => import("@/components/invite-app").then((m) => m.InviteApp), { ssr: false, loading: appLoading });
 const AdminReviewApp = dynamic(() => import("@/components/admin-review-app").then((m) => m.AdminReviewApp), { ssr: false, loading: appLoading });
@@ -1101,6 +1102,14 @@ export default function PhonePage() {
     const [, setMyInviteCodes] = useState<Array<{ code: string; use_count: number; max_uses: number; is_active: boolean; used_by?: string }>>([]);
     const [isLoggedIn, setIsLoggedIn] = useState(false);
     const [isAdmin, setIsAdmin] = useState(false);
+    // 当前账号角色：只有 super_admin 才在任务海报页看到照片上传入口
+    const [userRole, setUserRole] = useState<string>(() => {
+        try {
+            return localStorage.getItem("role") || "";
+        } catch {
+            return "";
+        }
+    });
     const [adminViewMode, setAdminViewMode] = useState<"admin" | "user">("admin");
     const [authToken, setAuthToken] = useState<string | null>(null);
     const [kickedMessage, setKickedMessage] = useState<string | null>(null);
@@ -1335,6 +1344,7 @@ export default function PhonePage() {
             if (process.env.NODE_ENV !== "production" && savedToken.startsWith("mock_admin_")) {
                 const mockUser = localStorage.getItem("mock_admin_user") || "admin";
                 setIsAdmin(true);
+                setUserRole("super_admin");
                 setIsLoggedIn(true);
                 setAuthToken(savedToken);
                 setAdminViewMode("admin");
@@ -1376,6 +1386,7 @@ export default function PhonePage() {
                     if (userData.role) {
                         localStorage.setItem("role", userData.role);
                     }
+                    setUserRole(userData.role || "");
                     // 获取用户的邀请码
                     fetch("/api/auth", {
                         method: "POST",
@@ -2404,6 +2415,7 @@ export default function PhonePage() {
             if (result.data?.role) {
                 localStorage.setItem("role", result.data.role);
             }
+            setUserRole(result.data?.role || "");
 
             if (result.data?.isDefaultPassword) {
                 setDefaultPasswordTip(true);
@@ -9985,6 +9997,14 @@ export default function PhonePage() {
             return <AppAdminApp loginUsername={loginUsername} onClose={() => setCurrentApp(null)} />;
         case "app-store":
             return renderAppStore();
+        case "weibo-night":
+            return (
+                <WeiboNightApp
+                    onClose={() => setCurrentApp(null)}
+                    isSuperAdmin={isAdmin && userRole === "super_admin"}
+                    authToken={authToken}
+                />
+            );
         default:
             if (currentApp && installedStoreApps.some(a => a.id === currentApp)) {
                 return renderStoreApp(currentApp);
