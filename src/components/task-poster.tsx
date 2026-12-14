@@ -1,18 +1,17 @@
 'use client'
 
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useRef, useState, type ChangeEvent } from 'react'
 import { ArrowLeft, Plus } from 'lucide-react'
-import {
-  WEIBO_NIGHT_MODULES,
-  normalizePhotos,
-  type WeiboNightPhotos,
-} from '@/lib/weibo-night'
+import type { DailyTask, TaskPhotoMap } from '@/lib/daily-tasks'
 
-interface WeiboNightAppProps {
-  onClose: () => void
-  /** 只有超级管理员才渲染「+」与替换入口 */
+interface TaskPosterProps {
+  task: DailyTask
+  /** 当前任务的照片：moduleId -> 每个位置 */
+  photos: Record<string, (string | null)[]>
   isSuperAdmin: boolean
   authToken?: string | null
+  onBack: () => void
+  onPhotosChange: (photos: TaskPhotoMap) => void
 }
 
 const THRESHOLDS: Array<{ strong: string; rest?: string }> = [
@@ -30,39 +29,27 @@ const NOTICES: string[] = [
   '推荐电竞、电视剧、电影，避免给对家送人头，前二十都不投，往下找票数量少的投',
 ]
 
-const MODULE_HINTS: Record<string, string> = {
+const WEIBO_MODULE_HINTS: Record<string, string> = {
   vote: '有雷朋的号优先做，按图里步骤投',
   assist: '信用分够 600 再上车，助力 + 集卡一起做',
   anyone: '新号也能做，先把号养起来',
 }
 
-export default function WeiboNightApp({ onClose, isSuperAdmin, authToken }: WeiboNightAppProps) {
-  const [photos, setPhotos] = useState<WeiboNightPhotos>(() => normalizePhotos(null))
-  const [loading, setLoading] = useState(true)
+export default function TaskPoster({
+  task,
+  photos,
+  isSuperAdmin,
+  authToken,
+  onBack,
+  onPhotosChange,
+}: TaskPosterProps) {
   const [uploading, setUploading] = useState<string | null>(null)
   const [error, setError] = useState('')
 
   const fileRef = useRef<HTMLInputElement>(null)
   const pendingRef = useRef<{ moduleId: string; slot: number } | null>(null)
 
-  useEffect(() => {
-    let cancelled = false
-    fetch('/api/weibo-night', { cache: 'no-store' })
-      .then((res) => res.json())
-      .then((data) => {
-        if (cancelled) return
-        if (data?.success) setPhotos(normalizePhotos(data.photos))
-      })
-      .catch(() => {
-        if (!cancelled) setError('照片加载失败，稍后再试')
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const isWeiboNight = task.kind === 'weibo-night'
 
   function pickPhoto(moduleId: string, slot: number) {
     if (!isSuperAdmin) return
@@ -93,11 +80,13 @@ export default function WeiboNightApp({ onClose, isSuperAdmin, authToken }: Weib
         throw new Error(uploadData?.error || '图片上传失败')
       }
 
-      const saveRes = await fetch('/api/weibo-night', {
+      const saveRes = await fetch('/api/daily-tasks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           token,
+          action: 'set-photo',
+          taskId: task.id,
           moduleId: target.moduleId,
           slot: target.slot,
           url: uploadData.url,
@@ -107,7 +96,7 @@ export default function WeiboNightApp({ onClose, isSuperAdmin, authToken }: Weib
       if (!saveRes.ok || !saveData?.success) {
         throw new Error(saveData?.error || '保存失败')
       }
-      setPhotos(normalizePhotos(saveData.photos))
+      if (saveData.photos) onPhotosChange(saveData.photos as TaskPhotoMap)
     } catch (err) {
       setError(err instanceof Error ? err.message : '上传失败，请重试')
     } finally {
@@ -118,51 +107,68 @@ export default function WeiboNightApp({ onClose, isSuperAdmin, authToken }: Weib
   return (
     <div className="wn-root">
       <header className="wn-header">
-        <button type="button" className="wn-back" onClick={onClose} aria-label="返回手机主页">
+        <button type="button" className="wn-back" onClick={onBack} aria-label="返回每日任务">
           <ArrowLeft size={20} />
         </button>
-        <span className="wn-header-title">微博之夜任务</span>
+        <span className="wn-header-title">{task.title}</span>
         <span className="wn-header-spacer" aria-hidden="true" />
       </header>
 
       <div className="wn-scroll">
         <div className="wn-poster">
           <section className="wn-hero">
-            <p className="wn-kicker">MIMI UNIVERSE · 应援任务</p>
-            <h1 className="wn-title">
-              微博之夜任务
-              <span className="wn-title-plus">+</span>
-              注意事项
-            </h1>
-            <p className="wn-subtitle">先看门槛，再挑任务，别白干</p>
+            <p className="wn-kicker">
+              {isWeiboNight ? 'MIMI UNIVERSE · 应援任务' : 'MIMI UNIVERSE · 每日任务'}
+            </p>
+            {isWeiboNight ? (
+              <>
+                <h1 className="wn-title">
+                  微博之夜任务
+                  <span className="wn-title-plus">+</span>
+                  注意事项
+                </h1>
+                <p className="wn-subtitle">先看门槛，再挑任务，别白干</p>
+              </>
+            ) : (
+              <>
+                <h1 className="wn-title">
+                  <span className="wn-title-emoji">{task.icon}</span>
+                  {task.title}
+                </h1>
+                {task.subtitle ? <p className="wn-subtitle">{task.subtitle}</p> : null}
+              </>
+            )}
           </section>
 
-          <section className="wn-threshold" aria-label="参与门槛">
-            <div className="wn-threshold-badge">先看这里</div>
-            <ul className="wn-threshold-list">
-              {THRESHOLDS.map((item) => (
-                <li key={item.strong}>
-                  <strong>{item.strong}</strong>
-                  {item.rest ? <span>{item.rest}</span> : null}
-                </li>
-              ))}
-            </ul>
-          </section>
+          {isWeiboNight ? (
+            <section className="wn-threshold" aria-label="参与门槛">
+              <div className="wn-threshold-badge">先看这里</div>
+              <ul className="wn-threshold-list">
+                {THRESHOLDS.map((item) => (
+                  <li key={item.strong}>
+                    <strong>{item.strong}</strong>
+                    {item.rest ? <span>{item.rest}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           {error ? (
             <p className="wn-error" role="alert">
               {error}
             </p>
           ) : null}
-          {loading ? <p className="wn-loading">照片加载中…</p> : null}
 
-          {WEIBO_NIGHT_MODULES.map((mod, modIndex) => (
+          {task.modules.map((mod, modIndex) => (
             <section key={mod.id} className="wn-module" aria-label={mod.title}>
               <div className="wn-module-head">
                 <span className="wn-module-index">{String(modIndex + 1).padStart(2, '0')}</span>
                 <div>
                   <h2 className="wn-module-title">{mod.title}</h2>
-                  {MODULE_HINTS[mod.id] ? <p className="wn-module-hint">{MODULE_HINTS[mod.id]}</p> : null}
+                  {isWeiboNight && WEIBO_MODULE_HINTS[mod.id] ? (
+                    <p className="wn-module-hint">{WEIBO_MODULE_HINTS[mod.id]}</p>
+                  ) : null}
                 </div>
               </div>
 
@@ -205,27 +211,37 @@ export default function WeiboNightApp({ onClose, isSuperAdmin, authToken }: Weib
                   )
                 })}
               </div>
-
             </section>
           ))}
 
-          <section className="wn-notice" aria-label="注意事项">
-            <h2 className="wn-notice-title">注意！</h2>
-            <ol className="wn-notice-list">
-              {NOTICES.map((text) => (
-                <li key={text}>{text}</li>
-              ))}
-            </ol>
-          </section>
+          {isWeiboNight ? (
+            <section className="wn-notice" aria-label="注意事项">
+              <h2 className="wn-notice-title">注意！</h2>
+              <ol className="wn-notice-list">
+                {NOTICES.map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
 
-          <footer className="wn-footer">
-            <p>麻烦看到的米米转转，多摇人来做，</p>
-            <p>让别人看到我们的声量以及能力！</p>
+          <footer className={isWeiboNight ? 'wn-footer' : 'wn-footer wn-footer-generic'}>
+            {isWeiboNight ? (
+              <>
+                <p>麻烦看到的米米转转，多摇人来做，</p>
+                <p>让别人看到我们的声量以及能力！</p>
+              </>
+            ) : (
+              <>
+                <p>任务有更新会在这里同步，</p>
+                <p>做完记得回来看看有没有新板块～</p>
+              </>
+            )}
           </footer>
         </div>
       </div>
 
-      {/* 上传入口：只有超级管理员渲染，普通用户页面里不存在这个 input */}
+      {/* 上传入口：只有超级管理员渲染 */}
       {isSuperAdmin ? (
         <input
           ref={fileRef}
@@ -282,6 +298,9 @@ export default function WeiboNightApp({ onClose, isSuperAdmin, authToken }: Weib
           font-weight: 700;
           letter-spacing: 0.06em;
           color: #4b5120;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
         }
         .wn-header-spacer {
           width: 36px;
@@ -303,7 +322,6 @@ export default function WeiboNightApp({ onClose, isSuperAdmin, authToken }: Weib
           gap: 14px;
         }
 
-        /* 海报头图区 */
         .wn-hero {
           position: relative;
           padding: 22px 18px 20px;
@@ -346,6 +364,10 @@ export default function WeiboNightApp({ onClose, isSuperAdmin, authToken }: Weib
           color: #c0392b;
           font-weight: 900;
         }
+        .wn-title-emoji {
+          display: inline-block;
+          margin-right: 8px;
+        }
         .wn-subtitle {
           position: relative;
           margin: 10px 0 0;
@@ -354,7 +376,6 @@ export default function WeiboNightApp({ onClose, isSuperAdmin, authToken }: Weib
           color: #4f5420;
         }
 
-        /* 门槛区：高对比红色重点 */
         .wn-threshold {
           position: relative;
           padding: 18px 16px 16px;
@@ -403,7 +424,6 @@ export default function WeiboNightApp({ onClose, isSuperAdmin, authToken }: Weib
           color: #5c5433;
         }
 
-        /* 模块卡片 */
         .wn-module {
           padding: 16px 16px 18px;
           border-radius: 24px;
@@ -461,7 +481,6 @@ export default function WeiboNightApp({ onClose, isSuperAdmin, authToken }: Weib
           border-color: rgba(99, 96, 46, 0.12);
           background: #ece9d2;
         }
-        /* 普通用户看不到上传入口，空位保持干净的浅色块，不出现虚线与提示 */
         .wn-photo.is-viewer:not(.is-filled) {
           border-color: transparent;
           background: #f1eeda;
@@ -472,14 +491,12 @@ export default function WeiboNightApp({ onClose, isSuperAdmin, authToken }: Weib
           height: 100%;
           object-fit: cover;
         }
-        /* 普通用户看到的干净占位：没有 +，没有提示 */
         .wn-photo-blank {
           display: block;
           width: 100%;
           height: 100%;
           background: #f3f0dd;
         }
-        /* 仅超级管理员可见的上传入口 */
         .wn-photo-add {
           position: absolute;
           inset: 0;
@@ -520,14 +537,7 @@ export default function WeiboNightApp({ onClose, isSuperAdmin, authToken }: Weib
           font-size: 12px;
           font-weight: 600;
         }
-        .wn-loading {
-          margin: 10px 0 0;
-          font-size: 11px;
-          color: #8a8557;
-          text-align: center;
-        }
 
-        /* 注意事项：警示风 */
         .wn-notice {
           padding: 16px;
           border-radius: 22px;
@@ -557,7 +567,6 @@ export default function WeiboNightApp({ onClose, isSuperAdmin, authToken }: Weib
           font-weight: 900;
         }
 
-        /* 海报收尾 */
         .wn-footer {
           padding: 18px 16px 22px;
           border-radius: 22px;
@@ -572,6 +581,13 @@ export default function WeiboNightApp({ onClose, isSuperAdmin, authToken }: Weib
         }
         .wn-footer p {
           margin: 0;
+        }
+        .wn-footer-generic {
+          background: #fffdf6;
+          border: 1px solid rgba(99, 96, 46, 0.1);
+          box-shadow: 0 8px 20px rgba(110, 100, 52, 0.08);
+          color: #6d6748;
+          font-weight: 700;
         }
 
         .wn-error {

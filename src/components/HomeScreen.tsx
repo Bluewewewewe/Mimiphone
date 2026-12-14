@@ -214,7 +214,7 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
                   className="mimi-daily-task"
                   onClick={(e) => {
                     e.stopPropagation()
-                    onOpenApp('weibo-night')
+                    onOpenApp('daily-tasks')
                   }}
                   onKeyDown={(e) => e.stopPropagation()}
                 >

@@ -56,7 +56,7 @@ const ForumApp = dynamic(() => import("@/components/forum-app").then((m) => m.Fo
 const PickupApp = dynamic(() => import("@/components/pickup-app").then((m) => m.PickupApp), { ssr: false, loading: appLoading });
 const SupportApp = dynamic(() => import("@/components/support-app").then((m) => m.SupportApp), { ssr: false, loading: appLoading });
 const GalleryApp = dynamic(() => import("@/components/gallery-app").then((m) => m.GalleryApp), { ssr: false, loading: appLoading });
-const WeiboNightApp = dynamic(() => import("@/components/weibo-night-app"), { ssr: false, loading: appLoading });
+const DailyTasksApp = dynamic(() => import("@/components/daily-tasks-app"), { ssr: false, loading: appLoading });
 const GalleryAdmin = dynamic(() => import("@/components/gallery-admin").then((m) => m.GalleryAdmin), { ssr: false, loading: appLoading });
 const InviteApp = dynamic(() => import("@/components/invite-app").then((m) => m.InviteApp), { ssr: false, loading: appLoading });
 const AdminReviewApp = dynamic(() => import("@/components/admin-review-app").then((m) => m.AdminReviewApp), { ssr: false, loading: appLoading });
@@ -9997,9 +9997,9 @@ export default function PhonePage() {
             return <AppAdminApp loginUsername={loginUsername} onClose={() => setCurrentApp(null)} />;
         case "app-store":
             return renderAppStore();
-        case "weibo-night":
+        case "daily-tasks":
             return (
-                <WeiboNightApp
+                <DailyTasksApp
                     onClose={() => setCurrentApp(null)}
                     isSuperAdmin={isAdmin && userRole === "super_admin"}
                     authToken={authToken}
