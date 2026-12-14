@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, ChevronRight, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react'
 import { WEIBO_NIGHT_ID, type DailyTask, type TaskPhotoMap } from '@/lib/daily-tasks'
 import TaskPoster from '@/components/task-poster'
 
@@ -18,6 +18,8 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
   const [error, setError] = useState('')
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null)
 
+  const [formMode, setFormMode] = useState<'create' | 'edit'>('create')
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [formIcon, setFormIcon] = useState('✨')
   const [formTitle, setFormTitle] = useState('')
@@ -46,48 +48,75 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
     loadTasks()
   }, [loadTasks])
 
-  async function submitTask() {
+  function token(): string {
+    return authToken || (typeof window !== 'undefined' ? localStorage.getItem('auth_token') : '') || ''
+  }
+
+  function openCreate() {
+    setFormMode('create')
+    setEditingId(null)
+    setFormIcon('✨')
+    setFormTitle('')
+    setFormSubtitle('')
+    setFormOpen(true)
+    setError('')
+  }
+
+  function openEdit(task: DailyTask) {
+    setFormMode('edit')
+    setEditingId(task.id)
+    setFormIcon(task.icon)
+    setFormTitle(task.title)
+    setFormSubtitle(task.subtitle)
+    setFormOpen(true)
+    setError('')
+  }
+
+  function closeForm() {
+    setFormOpen(false)
+    setEditingId(null)
+    setFormTitle('')
+    setFormSubtitle('')
+  }
+
+  async function submitForm() {
     const title = formTitle.trim()
     if (!title || saving) return
     setSaving(true)
     setError('')
     try {
-      const token = authToken || (typeof window !== 'undefined' ? localStorage.getItem('auth_token') : '') || ''
       const res = await fetch('/api/daily-tasks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          token,
-          action: 'add-task',
+          token: token(),
+          action: formMode === 'edit' ? 'update-task' : 'add-task',
+          taskId: formMode === 'edit' ? editingId : undefined,
           icon: formIcon.trim() || '✨',
           title,
           subtitle: formSubtitle.trim(),
         }),
       })
       const data = await res.json()
-      if (!res.ok || !data?.success) throw new Error(data?.error || '新建失败')
+      if (!res.ok || !data?.success) throw new Error(data?.error || '保存失败')
       setTasks(data.tasks || [])
       setPhotos(data.photos || {})
-      setFormOpen(false)
-      setFormIcon('✨')
-      setFormTitle('')
-      setFormSubtitle('')
+      closeForm()
     } catch (err) {
-      setError(err instanceof Error ? err.message : '新建失败，请重试')
+      setError(err instanceof Error ? err.message : '保存失败，请重试')
     } finally {
       setSaving(false)
     }
   }
 
   async function deleteTask(taskId: string) {
-    if (!isSuperAdmin || taskId === WEIBO_NIGHT_ID) return
+    if (!isSuperAdmin) return
     setError('')
     try {
-      const token = authToken || (typeof window !== 'undefined' ? localStorage.getItem('auth_token') : '') || ''
       const res = await fetch('/api/daily-tasks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, action: 'delete-task', taskId }),
+        body: JSON.stringify({ token: token(), action: 'delete-task', taskId }),
       })
       const data = await res.json()
       if (!res.ok || !data?.success) throw new Error(data?.error || '删除失败')
@@ -109,7 +138,10 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
         isSuperAdmin={isSuperAdmin}
         authToken={authToken}
         onBack={() => setActiveTaskId(null)}
-        onPhotosChange={(next) => setPhotos(next)}
+        onDataChange={(nextTasks, nextPhotos) => {
+          setTasks(nextTasks)
+          setPhotos(nextPhotos)
+        }}
       />
     )
   }
@@ -140,6 +172,8 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
 
           {loading ? (
             <p className="dt-loading">任务加载中…</p>
+          ) : tasks.length === 0 ? (
+            <p className="dt-loading">还没有任务{isSuperAdmin ? '，在下面新建一个吧' : ''}</p>
           ) : (
             <div className="dt-list">
               {tasks.map((task) => (
@@ -160,33 +194,50 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
                     {task.icon}
                   </span>
                   <span className="dt-card-text">
-                    <span className="dt-card-title">{task.title}</span>
+                    <span className="dt-card-title">
+                      {task.title}
+                      {task.id === WEIBO_NIGHT_ID ? <span className="dt-card-tag">内置</span> : null}
+                    </span>
                     {task.subtitle ? <span className="dt-card-subtitle">{task.subtitle}</span> : null}
                   </span>
-                  {isSuperAdmin && task.id !== WEIBO_NIGHT_ID ? (
-                    <button
-                      type="button"
-                      className="dt-delete"
-                      aria-label={`删除${task.title}`}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        deleteTask(task.id)
-                      }}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  ) : null}
-                  <ChevronRight size={17} className="dt-chevron" aria-hidden="true" />
+
+                  {isSuperAdmin ? (
+                    <span className="dt-card-actions">
+                      <button
+                        type="button"
+                        className="dt-icon-btn"
+                        aria-label={`编辑${task.title}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          openEdit(task)
+                        }}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="dt-icon-btn dt-icon-btn-danger"
+                        aria-label={`删除${task.title}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          deleteTask(task.id)
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </span>
+                  ) : (
+                    <ChevronRight size={17} className="dt-chevron" aria-hidden="true" />
+                  )}
                 </div>
               ))}
             </div>
           )}
 
-          {/* 只有超级管理员可以新增板块 */}
           {isSuperAdmin ? (
             formOpen ? (
-              <section className="dt-form" aria-label="新建任务板块">
-                <h2 className="dt-form-title">新建任务板块</h2>
+              <section className="dt-form" aria-label={formMode === 'edit' ? '编辑任务' : '新建任务板块'}>
+                <h2 className="dt-form-title">{formMode === 'edit' ? '编辑任务' : '新建任务板块'}</h2>
                 <div className="dt-form-row">
                   <label className="dt-label" htmlFor="dt-icon">
                     图标
@@ -227,29 +278,29 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
                   />
                 </div>
                 <div className="dt-form-actions">
-                  <button type="button" className="dt-btn dt-btn-ghost" onClick={() => setFormOpen(false)}>
+                  <button type="button" className="dt-btn dt-btn-ghost" onClick={closeForm}>
                     取消
                   </button>
                   <button
                     type="button"
                     className="dt-btn dt-btn-primary"
-                    onClick={submitTask}
+                    onClick={submitForm}
                     disabled={!formTitle.trim() || saving}
                   >
-                    {saving ? '保存中…' : '保存板块'}
+                    {saving ? '保存中…' : formMode === 'edit' ? '保存修改' : '保存板块'}
                   </button>
                 </div>
               </section>
             ) : (
-              <button type="button" className="dt-add" onClick={() => setFormOpen(true)}>
+              <button type="button" className="dt-add" onClick={openCreate}>
                 <Plus size={18} />
                 <span>新建任务板块</span>
               </button>
             )
           ) : null}
 
-          {isSuperAdmin ? (
-            <p className="dt-tip">新板块点进去后，可以在这里上传任务照片。</p>
+          {isSuperAdmin && !formOpen ? (
+            <p className="dt-tip">点卡片右上角的按钮可以编辑或删除；进入任务后可以加板块、写说明、传照片。</p>
           ) : null}
         </div>
       </div>
@@ -386,9 +437,20 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
           gap: 3px;
         }
         .dt-card-title {
+          display: flex;
+          align-items: center;
+          gap: 6px;
           font-size: 15px;
           font-weight: 800;
           color: #26220f;
+        }
+        .dt-card-tag {
+          padding: 1px 6px;
+          border-radius: 999px;
+          background: rgba(185, 195, 60, 0.28);
+          color: #5c5a2a;
+          font-size: 9px;
+          font-weight: 700;
         }
         .dt-card-subtitle {
           font-size: 11.5px;
@@ -401,8 +463,12 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
           flex: 0 0 auto;
           color: #a8a273;
         }
-        .dt-delete {
+        .dt-card-actions {
           flex: 0 0 auto;
+          display: flex;
+          gap: 6px;
+        }
+        .dt-icon-btn {
           display: flex;
           align-items: center;
           justify-content: center;
@@ -410,12 +476,16 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
           height: 28px;
           border: 0;
           border-radius: 999px;
-          background: rgba(192, 57, 43, 0.08);
-          color: #b53227;
+          background: rgba(185, 195, 60, 0.2);
+          color: #5c5a2a;
           cursor: pointer;
         }
-        .dt-delete:active {
-          background: rgba(192, 57, 43, 0.16);
+        .dt-icon-btn:active {
+          transform: scale(0.94);
+        }
+        .dt-icon-btn-danger {
+          background: rgba(192, 57, 43, 0.1);
+          color: #b53227;
         }
 
         .dt-add {
@@ -531,9 +601,6 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
           font-size: 10.5px;
           line-height: 1.6;
           color: #9a9464;
-        }
-        .dt-tip:empty {
-          display: none;
         }
       `}</style>
     </div>

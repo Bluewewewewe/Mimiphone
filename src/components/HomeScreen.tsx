@@ -3,7 +3,7 @@
 import { useStore } from '@/store/useStore'
 import { getParentStatus } from '@/lib/parent-status'
 import { getAppIconSrc } from '@/lib/app-icons'
-import { Heart } from 'lucide-react'
+import { CalendarCheck, ChevronRight, Heart } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import SnowmanEffect from '@/components/snowman-effect'
 
@@ -218,8 +218,14 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
                   }}
                   onKeyDown={(e) => e.stopPropagation()}
                 >
-                  <span className="mimi-daily-task-title">每日任务</span>
-                  <span className="mimi-daily-task-hint">点击查看</span>
+                  <span className="mimi-daily-task-icon" aria-hidden="true">
+                    <CalendarCheck size={17} />
+                  </span>
+                  <span className="mimi-daily-task-text">
+                    <span className="mimi-daily-task-title">每日任务</span>
+                    <span className="mimi-daily-task-hint">点击查看今日任务</span>
+                  </span>
+                  <ChevronRight size={16} className="mimi-daily-task-arrow" aria-hidden="true" />
                 </button>
               </div>
 
@@ -713,19 +719,19 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
         /* 「每日任务」入口：唯一的跳转热区，保持虚线框与卡片风格一致 */
         .mimi-daily-task {
           display: flex;
-          flex-direction: column;
           align-items: center;
-          justify-content: center;
-          gap: 4px;
+          gap: 10px;
           width: 100%;
-          height: clamp(72px, 19vw, 92px);
+          height: clamp(64px, 17vw, 76px);
           margin-top: 12px;
-          padding: 0;
+          padding: 0 14px;
+          box-sizing: border-box;
           border: 1.5px dashed rgba(92, 93, 45, 0.34);
           border-radius: 18px;
           background: rgba(255, 253, 247, 0.24);
           color: #4d4f22;
           font: inherit;
+          text-align: left;
           cursor: pointer;
           transition: background 150ms ease, transform 150ms ease;
         }
@@ -733,14 +739,37 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
           transform: scale(0.98);
           background: rgba(255, 253, 247, 0.46);
         }
+        .mimi-daily-task-icon {
+          flex: 0 0 auto;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 34px;
+          height: 34px;
+          border-radius: 12px;
+          background: rgba(255, 253, 247, 0.7);
+          color: #5c5d2d;
+          box-shadow: 0 2px 6px rgba(92, 93, 45, 0.1);
+        }
+        .mimi-daily-task-text {
+          flex: 1 1 auto;
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+        }
         .mimi-daily-task-title {
           font-size: 13px;
           font-weight: 700;
-          letter-spacing: 0.12em;
+          letter-spacing: 0.1em;
         }
         .mimi-daily-task-hint {
           font-size: 10px;
           color: #6f7040;
+        }
+        .mimi-daily-task-arrow {
+          flex: 0 0 auto;
+          color: #7d7f46;
         }
 
         /* APP 图标：白色圆角外壳，内部保留 imgSrc 图片位 */

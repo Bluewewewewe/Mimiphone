@@ -1,17 +1,21 @@
 'use client'
 
-import { useRef, useState, type ChangeEvent } from 'react'
-import { ArrowLeft, Plus } from 'lucide-react'
-import type { DailyTask, TaskPhotoMap } from '@/lib/daily-tasks'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { ArrowLeft, Check, Pencil, Plus, Trash2 } from 'lucide-react'
+import {
+  MAX_PHOTOS_PER_MODULE,
+  type DailyTask,
+  type TaskPhotoMap,
+} from '@/lib/daily-tasks'
 
 interface TaskPosterProps {
   task: DailyTask
-  /** 当前任务的照片：moduleId -> 每个位置 */
-  photos: Record<string, (string | null)[]>
+  /** 当前任务的照片：moduleId -> 已上传图片 */
+  photos: Record<string, string[]>
   isSuperAdmin: boolean
   authToken?: string | null
   onBack: () => void
-  onPhotosChange: (photos: TaskPhotoMap) => void
+  onDataChange: (tasks: DailyTask[], photos: TaskPhotoMap) => void
 }
 
 const THRESHOLDS: Array<{ strong: string; rest?: string }> = [
@@ -41,15 +45,54 @@ export default function TaskPoster({
   isSuperAdmin,
   authToken,
   onBack,
-  onPhotosChange,
+  onDataChange,
 }: TaskPosterProps) {
   const [uploading, setUploading] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [descEditing, setDescEditing] = useState(false)
+  const [descDraft, setDescDraft] = useState(task.description)
+  const [addingModule, setAddingModule] = useState(false)
+  const [newModuleTitle, setNewModuleTitle] = useState('')
+  const [editingModuleId, setEditingModuleId] = useState<string | null>(null)
+  const [moduleTitleDraft, setModuleTitleDraft] = useState('')
+  const [busy, setBusy] = useState(false)
 
   const fileRef = useRef<HTMLInputElement>(null)
   const pendingRef = useRef<{ moduleId: string; slot: number } | null>(null)
 
   const isWeiboNight = task.kind === 'weibo-night'
+  const canEditContent = isSuperAdmin && !isWeiboNight
+
+  useEffect(() => {
+    setDescDraft(task.description)
+  }, [task.description])
+
+  function token(): string {
+    return authToken || (typeof window !== 'undefined' ? localStorage.getItem('auth_token') : '') || ''
+  }
+
+  async function postAction(payload: Record<string, unknown>): Promise<boolean> {
+    setBusy(true)
+    setError('')
+    try {
+      const res = await fetch('/api/daily-tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: token(), ...payload }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data?.success) throw new Error(data?.error || '保存失败')
+      if (Array.isArray(data.tasks) && data.photos) {
+        onDataChange(data.tasks as DailyTask[], data.photos as TaskPhotoMap)
+      }
+      return true
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '保存失败，请重试')
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
 
   function pickPhoto(moduleId: string, slot: number) {
     if (!isSuperAdmin) return
@@ -68,11 +111,11 @@ export default function TaskPoster({
     setUploading(key)
     setError('')
     try {
-      const token = authToken || (typeof window !== 'undefined' ? localStorage.getItem('auth_token') : '') || ''
       const form = new FormData()
       form.append('file', file)
       form.append('kind', 'poster')
-      if (token) form.append('token', token)
+      const t = token()
+      if (t) form.append('token', t)
 
       const uploadRes = await fetch('/api/upload', { method: 'POST', body: form })
       const uploadData = await uploadRes.json()
@@ -84,7 +127,7 @@ export default function TaskPoster({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          token,
+          token: t,
           action: 'set-photo',
           taskId: task.id,
           moduleId: target.moduleId,
@@ -96,12 +139,39 @@ export default function TaskPoster({
       if (!saveRes.ok || !saveData?.success) {
         throw new Error(saveData?.error || '保存失败')
       }
-      if (saveData.photos) onPhotosChange(saveData.photos as TaskPhotoMap)
+      if (saveData.photos) onDataChange(saveData.tasks as DailyTask[], saveData.photos as TaskPhotoMap)
     } catch (err) {
       setError(err instanceof Error ? err.message : '上传失败，请重试')
     } finally {
       setUploading(null)
     }
+  }
+
+  async function saveDescription() {
+    const success = await postAction({ action: 'set-description', taskId: task.id, description: descDraft })
+    if (success) setDescEditing(false)
+  }
+
+  async function addModule() {
+    const title = newModuleTitle.trim()
+    if (!title) return
+    const success = await postAction({ action: 'add-module', taskId: task.id, title })
+    if (success) {
+      setAddingModule(false)
+      setNewModuleTitle('')
+    }
+  }
+
+  async function saveModuleTitle(moduleId: string) {
+    const title = moduleTitleDraft.trim()
+    if (!title) return
+    const success = await postAction({ action: 'update-module', taskId: task.id, moduleId, title })
+    if (success) setEditingModuleId(null)
+  }
+
+  async function removeModule(moduleId: string) {
+    const success = await postAction({ action: 'delete-module', taskId: task.id, moduleId })
+    if (success) setEditingModuleId(null)
   }
 
   return (
@@ -160,59 +230,202 @@ export default function TaskPoster({
             </p>
           ) : null}
 
-          {task.modules.map((mod, modIndex) => (
-            <section key={mod.id} className="wn-module" aria-label={mod.title}>
-              <div className="wn-module-head">
-                <span className="wn-module-index">{String(modIndex + 1).padStart(2, '0')}</span>
-                <div>
-                  <h2 className="wn-module-title">{mod.title}</h2>
-                  {isWeiboNight && WEIBO_MODULE_HINTS[mod.id] ? (
-                    <p className="wn-module-hint">{WEIBO_MODULE_HINTS[mod.id]}</p>
-                  ) : null}
-                </div>
+          {/* 文字说明：所有人可见；超级管理员可编辑 */}
+          {!isWeiboNight && (task.description || canEditContent) ? (
+            <section className="wn-desc" aria-label="任务说明">
+              <div className="wn-desc-head">
+                <h2 className="wn-desc-title">任务说明</h2>
+                {canEditContent && !descEditing ? (
+                  <button type="button" className="wn-icon-btn" onClick={() => setDescEditing(true)} aria-label="编辑任务说明">
+                    <Pencil size={14} />
+                  </button>
+                ) : null}
               </div>
+              {descEditing ? (
+                <>
+                  <textarea
+                    className="wn-textarea"
+                    value={descDraft}
+                    maxLength={1000}
+                    rows={4}
+                    onChange={(e) => setDescDraft(e.target.value)}
+                    placeholder="写下这个任务怎么做、注意什么"
+                  />
+                  <div className="wn-desc-actions">
+                    <button
+                      type="button"
+                      className="wn-btn wn-btn-ghost"
+                      onClick={() => {
+                        setDescDraft(task.description)
+                        setDescEditing(false)
+                      }}
+                    >
+                      取消
+                    </button>
+                    <button type="button" className="wn-btn wn-btn-primary" onClick={saveDescription} disabled={busy}>
+                      {busy ? '保存中…' : '保存说明'}
+                    </button>
+                  </div>
+                </>
+              ) : task.description ? (
+                <p className="wn-desc-text">{task.description}</p>
+              ) : (
+                <p className="wn-desc-empty">还没有文字说明</p>
+              )}
+            </section>
+          ) : null}
 
-              <div className="wn-photo-grid">
-                {Array.from({ length: mod.slots }).map((_, slot) => {
-                  const url = photos[mod.id]?.[slot] ?? null
-                  const key = `${mod.id}-${slot}`
-                  const busy = uploading === key
-                  return (
-                    <div key={key} className={`wn-photo ${url ? 'is-filled' : ''} ${isSuperAdmin ? '' : 'is-viewer'}`}>
-                      {url ? (
-                        <>
-                          <img src={url} alt={`${mod.title} 示意图 ${slot + 1}`} loading="lazy" />
-                          {isSuperAdmin ? (
-                            <button
-                              type="button"
-                              className="wn-photo-replace"
-                              onClick={() => pickPhoto(mod.id, slot)}
-                              disabled={busy}
-                            >
-                              更换
-                            </button>
-                          ) : null}
-                        </>
-                      ) : isSuperAdmin ? (
+          {task.modules.map((mod, modIndex) => {
+            const filled = photos[mod.id] || []
+            const editingThis = editingModuleId === mod.id
+            const showAdd = isSuperAdmin && filled.length < MAX_PHOTOS_PER_MODULE
+            return (
+              <section key={mod.id} className="wn-module" aria-label={mod.title}>
+                <div className="wn-module-head">
+                  <span className="wn-module-index">{String(modIndex + 1).padStart(2, '0')}</span>
+                  <div className="wn-module-head-text">
+                    {editingThis ? (
+                      <div className="wn-module-edit">
+                        <input
+                          className="wn-input"
+                          value={moduleTitleDraft}
+                          maxLength={20}
+                          onChange={(e) => setModuleTitleDraft(e.target.value)}
+                          placeholder="板块名称"
+                        />
                         <button
                           type="button"
-                          className="wn-photo-add"
-                          onClick={() => pickPhoto(mod.id, slot)}
-                          aria-label={`上传${mod.title}第 ${slot + 1} 张照片`}
-                          disabled={busy}
+                          className="wn-icon-btn wn-icon-btn-ok"
+                          onClick={() => saveModuleTitle(mod.id)}
+                          disabled={busy || !moduleTitleDraft.trim()}
+                          aria-label="保存板块名称"
                         >
-                          <Plus size={22} />
+                          <Check size={14} />
                         </button>
-                      ) : (
-                        <span className="wn-photo-blank" aria-hidden="true" />
-                      )}
-                      {busy ? <span className="wn-photo-busy">上传中…</span> : null}
+                      </div>
+                    ) : (
+                      <>
+                        <h2 className="wn-module-title">{mod.title}</h2>
+                        {isWeiboNight && WEIBO_MODULE_HINTS[mod.id] ? (
+                          <p className="wn-module-hint">{WEIBO_MODULE_HINTS[mod.id]}</p>
+                        ) : null}
+                      </>
+                    )}
+                  </div>
+                  {canEditContent && !editingThis ? (
+                    <div className="wn-module-actions">
+                      <button
+                        type="button"
+                        className="wn-icon-btn"
+                        onClick={() => {
+                          setEditingModuleId(mod.id)
+                          setModuleTitleDraft(mod.title)
+                        }}
+                        aria-label={`编辑${mod.title}`}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="wn-icon-btn wn-icon-btn-danger"
+                        onClick={() => removeModule(mod.id)}
+                        disabled={busy}
+                        aria-label={`删除${mod.title}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
                     </div>
-                  )
-                })}
-              </div>
-            </section>
-          ))}
+                  ) : null}
+                </div>
+
+                <div className="wn-photo-grid">
+                  {filled.map((url, index) => {
+                    const key = `${mod.id}-${index}`
+                    const isBusy = uploading === key
+                    return (
+                      <div key={key} className="wn-photo is-filled">
+                        <img src={url} alt={`${mod.title} 示意图 ${index + 1}`} loading="lazy" />
+                        {isSuperAdmin ? (
+                          <button
+                            type="button"
+                            className="wn-photo-replace"
+                            onClick={() => pickPhoto(mod.id, index)}
+                            disabled={isBusy}
+                          >
+                            更换
+                          </button>
+                        ) : null}
+                        {isBusy ? <span className="wn-photo-busy">上传中…</span> : null}
+                      </div>
+                    )
+                  })}
+
+                  {showAdd ? (
+                    <div className={`wn-photo ${filled.length === 0 ? '' : 'is-new'}`}>
+                      <button
+                        type="button"
+                        className="wn-photo-add"
+                        onClick={() => pickPhoto(mod.id, filled.length)}
+                        aria-label={`为${mod.title}上传照片`}
+                        disabled={uploading === `${mod.id}-${filled.length}`}
+                      >
+                        <Plus size={22} />
+                      </button>
+                      {uploading === `${mod.id}-${filled.length}` ? (
+                        <span className="wn-photo-busy">上传中…</span>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {!isSuperAdmin && filled.length === 0 ? (
+                    <div className="wn-photo is-viewer">
+                      <span className="wn-photo-blank" aria-hidden="true" />
+                    </div>
+                  ) : null}
+                </div>
+              </section>
+            )
+          })}
+
+          {/* 超级管理员：给自定义任务添加板块 */}
+          {canEditContent ? (
+            addingModule ? (
+              <section className="wn-module wn-module-new" aria-label="新增板块">
+                <input
+                  className="wn-input"
+                  value={newModuleTitle}
+                  maxLength={20}
+                  onChange={(e) => setNewModuleTitle(e.target.value)}
+                  placeholder="板块名称，例如：签到步骤"
+                />
+                <div className="wn-desc-actions">
+                  <button
+                    type="button"
+                    className="wn-btn wn-btn-ghost"
+                    onClick={() => {
+                      setAddingModule(false)
+                      setNewModuleTitle('')
+                    }}
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className="wn-btn wn-btn-primary"
+                    onClick={addModule}
+                    disabled={busy || !newModuleTitle.trim()}
+                  >
+                    {busy ? '保存中…' : '添加板块'}
+                  </button>
+                </div>
+              </section>
+            ) : (
+              <button type="button" className="wn-add-module" onClick={() => setAddingModule(true)}>
+                <Plus size={16} />
+                <span>添加板块</span>
+              </button>
+            )
+          ) : null}
 
           {isWeiboNight ? (
             <section className="wn-notice" aria-label="注意事项">
@@ -241,7 +454,6 @@ export default function TaskPoster({
         </div>
       </div>
 
-      {/* 上传入口：只有超级管理员渲染 */}
       {isSuperAdmin ? (
         <input
           ref={fileRef}
@@ -424,6 +636,75 @@ export default function TaskPoster({
           color: #5c5433;
         }
 
+        .wn-desc {
+          padding: 16px;
+          border-radius: 22px;
+          background: #fffdf6;
+          border: 1px solid rgba(99, 96, 46, 0.1);
+          box-shadow: 0 8px 20px rgba(110, 100, 52, 0.08);
+        }
+        .wn-desc-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          margin-bottom: 8px;
+        }
+        .wn-desc-title {
+          margin: 0;
+          font-size: 14px;
+          font-weight: 800;
+          color: #33340f;
+        }
+        .wn-desc-text {
+          margin: 0;
+          white-space: pre-wrap;
+          font-size: 13px;
+          line-height: 1.75;
+          color: #4a4227;
+        }
+        .wn-desc-empty {
+          margin: 0;
+          font-size: 12px;
+          color: #a09a6c;
+        }
+        .wn-desc-actions {
+          display: flex;
+          gap: 10px;
+          margin-top: 10px;
+        }
+
+        .wn-textarea {
+          width: 100%;
+          box-sizing: border-box;
+          padding: 10px 12px;
+          border: 1px solid rgba(120, 115, 60, 0.22);
+          border-radius: 14px;
+          background: #fff;
+          color: #2b2617;
+          font: inherit;
+          font-size: 13px;
+          line-height: 1.6;
+          resize: vertical;
+          outline: none;
+        }
+        .wn-textarea:focus {
+          border-color: #b9c33c;
+        }
+        .wn-input {
+          flex: 1 1 auto;
+          min-width: 0;
+          padding: 9px 11px;
+          border: 1px solid rgba(120, 115, 60, 0.22);
+          border-radius: 12px;
+          background: #fff;
+          color: #2b2617;
+          font-size: 13px;
+          outline: none;
+        }
+        .wn-input:focus {
+          border-color: #b9c33c;
+        }
+
         .wn-module {
           padding: 16px 16px 18px;
           border-radius: 24px;
@@ -431,11 +712,20 @@ export default function TaskPoster({
           border: 1px solid rgba(99, 96, 46, 0.1);
           box-shadow: 0 8px 20px rgba(110, 100, 52, 0.08);
         }
+        .wn-module-new {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
         .wn-module-head {
           display: flex;
           align-items: flex-start;
           gap: 10px;
           margin-bottom: 12px;
+        }
+        .wn-module-head-text {
+          flex: 1 1 auto;
+          min-width: 0;
         }
         .wn-module-index {
           flex: 0 0 auto;
@@ -462,6 +752,40 @@ export default function TaskPoster({
           font-size: 11.5px;
           color: #7a7448;
         }
+        .wn-module-edit {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          margin-top: 2px;
+        }
+        .wn-module-actions {
+          flex: 0 0 auto;
+          display: flex;
+          gap: 6px;
+        }
+        .wn-icon-btn {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 28px;
+          height: 28px;
+          border: 0;
+          border-radius: 999px;
+          background: rgba(185, 195, 60, 0.18);
+          color: #5c5a2a;
+          cursor: pointer;
+        }
+        .wn-icon-btn:disabled {
+          opacity: 0.5;
+        }
+        .wn-icon-btn-ok {
+          background: #dce665;
+          color: #33340f;
+        }
+        .wn-icon-btn-danger {
+          background: rgba(192, 57, 43, 0.1);
+          color: #b53227;
+        }
 
         .wn-photo-grid {
           display: grid;
@@ -476,12 +800,16 @@ export default function TaskPoster({
           background: #f3f0dd;
           border: 1.5px dashed rgba(126, 121, 62, 0.28);
         }
+        /* 新追加的空位用实线淡边，和已上传的照片区分开 */
+        .wn-photo.is-new {
+          border-color: rgba(126, 121, 62, 0.16);
+        }
         .wn-photo.is-filled {
           border-style: solid;
           border-color: rgba(99, 96, 46, 0.12);
           background: #ece9d2;
         }
-        .wn-photo.is-viewer:not(.is-filled) {
+        .wn-photo.is-viewer {
           border-color: transparent;
           background: #f1eeda;
         }
@@ -536,6 +864,47 @@ export default function TaskPoster({
           color: #5c5433;
           font-size: 12px;
           font-weight: 600;
+        }
+
+        .wn-add-module {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          width: 100%;
+          padding: 13px;
+          border: 1.5px dashed rgba(92, 93, 45, 0.28);
+          border-radius: 20px;
+          background: rgba(255, 253, 246, 0.5);
+          color: #5c5a2a;
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .wn-add-module:active {
+          background: rgba(255, 253, 246, 0.85);
+        }
+
+        .wn-btn {
+          flex: 1 1 auto;
+          padding: 10px 0;
+          border: 0;
+          border-radius: 12px;
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .wn-btn:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
+        }
+        .wn-btn-ghost {
+          background: #efecd9;
+          color: #5c5a2a;
+        }
+        .wn-btn-primary {
+          background: #c7d447;
+          color: #23250c;
         }
 
         .wn-notice {
