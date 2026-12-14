@@ -1499,10 +1499,10 @@ function wsRenderLeaderApplyStatus() {
         return;
     }
     if (approved) {
-        box.innerHTML = `<div class="ws-apply-status ws-apply-status--ok">✅ 申请已通过。若仍看不到「我要上架」，请刷新页面或联系管理员为您创建团。</div>`;
+        box.innerHTML = `<div class="ws-apply-status ws-apply-status--ok">✅ 申请已通过。去「团长后台」点「+ 开新团」建个团，就能上架了。</div>`;
         return;
     }
-    box.innerHTML = `<div class="ws-apply-status">填写说明后提交 → 管理员审核 → 开通团长 → 管理员为您「创建团」→ 即可「我要上架」。</div>`;
+    box.innerHTML = `<div class="ws-apply-status">填写说明后提交 → 管理员审核 → 开通团长 → 自己点「+ 开新团」→ 即可「我要上架」。</div>`;
 }
 
 /** 团长申请投递邮箱。拆成两段拼，免得被爬虫从 js 里直接扫出完整地址 */
@@ -1562,7 +1562,11 @@ async function wsSubmitLeaderApply() {
 function wsOpenListModal(presetGroupId) {
     if (!wsIsLeader()) return alert("您还不是团长");
     const groups = wsLeaderGroups().filter((g) => g.active !== false);
-    if (!groups.length) return alert("您暂无可用团，请联系管理员创建");
+    if (!groups.length) {
+        // 团长本来就能自己建团，这里再让人去找管理员就绕远了
+        if (confirm("你还没有团。现在建一个？建好就能上架商品了。")) wsLeaderNewGroup();
+        return;
+    }
     wsListDraft = { step: 1, image: "", contactImage: "", qaConfirmed: false };
     const tagInputEl = document.getElementById("wsListGroupTag");
     if (tagInputEl) tagInputEl.value = "";
@@ -2340,7 +2344,7 @@ function wsRenderLeaderPanel() {
 
     const g = all.find((x) => x.id === wsLeaderSelectedId);
     if (!g) {
-        detailEl.innerHTML = '<div class="ws-leader-group-meta">还没有团。等管理员给你开团。</div>';
+        detailEl.innerHTML = '<div class="ws-leader-group-meta">还没有团。点上面「+ 开新团」建一个，建好就能上架商品。</div>';
         return;
     }
 
@@ -2769,7 +2773,7 @@ async function wsDemoMakeCurrentUserLeader() {
     try {
         await apiWsGrantLeader(wsUser.uid, 30);
         await wsRefresh();
-        alert(`已为「${wsUser.name}」开通团长资格（30天）。\n请让管理员在后台「创建团」后，即可使用「我要上架」。\n或点击「加载演示数据」自动创建演示团与商品。`);
+        alert(`已为「${wsUser.name}」开通团长资格（30天）。\n让 TA 去「团长后台」点「+ 开新团」就能上架了。\n或点击「加载演示数据」自动创建演示团与商品。`);
     } catch (err) {
         alert(err.message || "操作失败");
     }
