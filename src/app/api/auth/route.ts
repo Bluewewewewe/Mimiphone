@@ -542,13 +542,15 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      // 被驳回的账号不占位：本人改完资料回来能重新提交。
+      // 下面三处查重都只看「非 rejected」的记录，命中 rejected 的留到后面复用。
       const { data: existing } = await supabase
         .from("users")
-        .select("id")
+        .select("id, status")
         .eq("username", username)
         .single();
 
-      if (existing) {
+      if (existing && existing.status !== "rejected") {
         return NextResponse.json(
           { error: "用户名已存在，请换一个" },
           { status: 409 }
@@ -564,11 +566,11 @@ export async function POST(request: NextRequest) {
 
       const { data: emailTaken } = await supabase
         .from("users")
-        .select("id, username")
+        .select("id, username, status")
         .ilike("email", regEmail)
         .maybeSingle();
 
-      if (emailTaken) {
+      if (emailTaken && emailTaken.status !== "rejected") {
         return NextResponse.json(
           { error: `这个邮箱已经注册过了（账号 ${emailTaken.username}）` },
           { status: 409 }
@@ -667,16 +669,17 @@ export async function POST(request: NextRequest) {
           .replace(/\/+$/, "");
 
       const myWeiboNorm = normWeiboLink(finalWeiboLink);
+      let weiboHit: { id: string; username: string; status: string } | null = null;
       if (myWeiboNorm) {
         const { data: linkRows } = await supabase
           .from("users")
-          .select("username, weibo_link")
+          .select("id, username, status, weibo_link")
           .not("weibo_link", "is", null);
 
         const boundTo = (linkRows || []).find(
           (r) => normWeiboLink(r.weibo_link as string) === myWeiboNorm
         );
-        if (boundTo) {
+        if (boundTo && boundTo.status !== "rejected") {
           return NextResponse.json(
             {
               error: `这个微博已经绑定过账号了（账号 ${boundTo.username}），一个微博只能绑一个号`,
@@ -684,6 +687,31 @@ export async function POST(request: NextRequest) {
             { status: 409 }
           );
         }
+        if (boundTo) {
+          weiboHit = {
+            id: boundTo.id as string,
+            username: boundTo.username as string,
+            status: boundTo.status as string,
+          };
+        }
+      }
+
+      // 三处查重里只要有被驳回的那一条，就是本人回来重提。
+      // 邮箱最可靠，其次微博，最后用户名。
+      const rejectedHit =
+        (emailTaken && emailTaken.status === "rejected" ? (emailTaken.id as string) : null) ||
+        (weiboHit ? weiboHit.id : null) ||
+        (existing && existing.status === "rejected" ? (existing.id as string) : null);
+      if (
+        rejectedHit &&
+        existing &&
+        existing.status === "rejected" &&
+        (existing.id as string) !== rejectedHit
+      ) {
+        return NextResponse.json(
+          { error: "这个用户名被另一个待处理账号占着，换一个用户名再试" },
+          { status: 409 }
+        );
       }
 
       const passwordHash = await bcrypt.hash(password, 10);
@@ -710,14 +738,38 @@ export async function POST(request: NextRequest) {
 
       let inserted: Record<string, unknown> | null = null;
       let insertError: { message?: string } | null = null;
-      {
+
+      if (rejectedHit) {
+        // 复用原来那条被驳回的记录：id 不变，邀请树和审核记录都还挂在上面。
+        // role 和邀请码配额不跟着改，免得一次重提把权限或配额重置掉。
+        const retryPayload: Record<string, unknown> = { ...insertPayload };
+        delete retryPayload.role;
+        delete retryPayload.invite_quota;
+        // 这次没带邀请码就把原来的邀请人留着，别把邀请树弄断
+        if (!inviterId) delete retryPayload.referrer_id;
+        if (!normalizedCode) delete retryPayload.invite_code_used;
+        retryPayload.status = "pending";
+        retryPayload.verify_status = "pending";
+        retryPayload.reviewed_by = null;
+        retryPayload.reviewed_at = null;
+        retryPayload.review_result = null;
+        retryPayload.review_reason = null;
+        const r = await supabase
+          .from("users")
+          .update(retryPayload)
+          .eq("id", rejectedHit)
+          .select()
+          .single();
+        inserted = r.data as Record<string, unknown> | null;
+        insertError = r.error;
+      } else {
         const r = await supabase.from("users").insert(insertPayload).select().single();
         inserted = r.data as Record<string, unknown> | null;
         insertError = r.error;
       }
 
       // 表里还没加 signup_channel / email_verified 这两列的时候，退回老字段也要能注册
-      if (insertError && /column|does not exist/i.test(insertError.message || "")) {
+      if (!rejectedHit && insertError && /column|does not exist/i.test(insertError.message || "")) {
         delete insertPayload.signup_channel;
         delete insertPayload.email_verified;
         delete insertPayload.invite_quota;
@@ -744,9 +796,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         success: true,
         pending: true,
-        message: byEmail
-          ? "注册成功，正在审核中。通过后会发邮件到你填的邮箱，点一下激活就能进"
-          : "注册成功，请等待管理员审核",
+        resubmit: !!rejectedHit,
+        message: rejectedHit
+          ? "重新提交成功，又进审核队列了。通过后会通知你"
+          : byEmail
+            ? "注册成功，正在审核中。通过后会发邮件到你填的邮箱，点一下激活就能进"
+            : "注册成功，请等待管理员审核",
         data: {
           id: inserted.id,
           username: inserted.username,
