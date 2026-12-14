@@ -117,7 +117,12 @@ function effectivePerms(admin: AdminUser): string[] {
 function moduleNamesOf(admin: AdminUser): string[] {
     if (admin.role === "super_admin") return PERMISSION_MODULES.map((m) => m.label);
     const perms = effectivePerms(admin);
-    return PERMISSION_MODULES.filter((m) => hasModule(perms, m)).map((m) => m.label);
+    // 只覆盖了模块里一部分权限的，标「部分」，不然容易误判成这个模块完全没权限
+    return PERMISSION_MODULES.flatMap((m) => {
+        const hit = m.perms.filter((p) => perms.includes(p)).length;
+        if (hit === 0) return [];
+        return hit === m.perms.length ? [m.label] : [`${m.label}（部分）`];
+    });
 }
 
 interface AdminUser {
@@ -241,14 +246,20 @@ export function AdminPermissions({
         );
     }, [admins, query]);
 
-    /** 每个模块底下都有谁 */
+    /** 每个模块底下都有谁；full=false 表示只拿到这个模块的一部分权限 */
     const byModule = useMemo(
         () =>
             PERMISSION_MODULES.map((mod) => ({
                 mod,
-                owners: admins.filter((a) =>
-                    a.role === "super_admin" ? true : hasModule(effectivePerms(a), mod)
-                ),
+                owners: admins
+                    .map((a) => {
+                        if (a.role === "super_admin") return { admin: a, full: true };
+                        const perms = effectivePerms(a);
+                        const hit = mod.perms.filter((p) => perms.includes(p)).length;
+                        if (hit === 0) return null;
+                        return { admin: a, full: hit === mod.perms.length };
+                    })
+                    .filter((x): x is { admin: AdminUser; full: boolean } => x !== null),
             })),
         [admins]
     );
@@ -404,13 +415,17 @@ export function AdminPermissions({
                                 </div>
                                 {!empty && (
                                     <div className="mt-2 flex flex-wrap gap-1.5">
-                                        {owners.map((a) => (
+                                        {owners.map((o) => (
                                             <span
-                                                key={a.id}
+                                                key={o.admin.id}
                                                 className="rounded-md bg-purple-500/20 px-2 py-0.5 text-xs text-purple-100"
                                             >
-                                                {a.nickname || a.username}
-                                                {a.role === "super_admin" ? "（超管）" : ""}
+                                                {o.admin.nickname || o.admin.username}
+                                                {o.admin.role === "super_admin"
+                                                    ? "（超管）"
+                                                    : o.full
+                                                      ? ""
+                                                      : "（部分）"}
                                             </span>
                                         ))}
                                     </div>
