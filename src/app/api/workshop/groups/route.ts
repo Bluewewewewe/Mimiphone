@@ -83,6 +83,10 @@ export async function POST(request: NextRequest) {
         if (!name || !leaderName || !startAt) {
             return wsError("请填写团名、团长、开始日期");
         }
+        // 结束日期早于开始日期，建出来就是个永远开不了的死团
+        if (endAt && new Date(endAt).getTime() <= new Date(startAt).getTime()) {
+            return wsError("结束日期要晚于开始日期，检查一下是不是填反了", 400);
+        }
 
         // 团长必须已建档：自己建团按 user_id 查（改名不影响），管理员指定别人按用户名查
         let leaderQuery = supabase.from("workshop_leaders").select("*");

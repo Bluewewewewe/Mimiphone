@@ -1512,10 +1512,10 @@ function wsRenderLeaderApplyStatus() {
         return;
     }
     if (approved) {
-        box.innerHTML = `<div class="ws-apply-status ws-apply-status--ok">✅ 申请已通过。若仍看不到「我要上架」，请刷新页面或联系管理员为您创建团。</div>`;
+        box.innerHTML = `<div class="ws-apply-status ws-apply-status--ok">✅ 申请已通过。去「团长后台」点「+ 开新团」建个团，就能上架了。</div>`;
         return;
     }
-    box.innerHTML = `<div class="ws-apply-status">填写说明后提交 → 管理员审核 → 开通团长 → 管理员为您「创建团」→ 即可「我要上架」。</div>`;
+    box.innerHTML = `<div class="ws-apply-status">填写说明后提交 → 管理员审核 → 开通团长 → 自己点「+ 开新团」→ 即可「我要上架」。</div>`;
 }
 
 /** 团长申请投递邮箱。拆成两段拼，免得被爬虫从 js 里直接扫出完整地址 */
@@ -1575,7 +1575,21 @@ async function wsSubmitLeaderApply() {
 function wsOpenListModal(presetGroupId) {
     if (!wsIsLeader()) return alert("您还不是团长");
     const groups = wsLeaderGroups().filter((g) => g.active !== false);
-    if (!groups.length) return alert("您暂无可用团，请联系管理员创建");
+    if (!groups.length) {
+        // 团长本来就能自己建团，这里再让人去找管理员就绕远了
+        if (confirm("你还没有团。现在建一个？建好就能上架商品了。")) wsLeaderNewGroup();
+        return;
+    }
+    // 日期填错的团（结束早于今天 / 还没到开始）后端会直接拒，提前拦住并告诉他去哪改
+    const wsNow = Date.now();
+    const usable = groups.filter((g) => (!g.startAt || wsNow >= g.startAt) && (!g.endAt || wsNow <= g.endAt));
+    if (!usable.length) {
+        const bad = groups[0];
+        return alert(
+            "「" + bad.name + "」现在不在开团期间\n\n开始：" + wsFormatDate(bad.startAt) + "\n截止：" + wsFormatDate(bad.endAt) +
+            "\n\n去「团长后台」点「改日期」调一下，或者开个新团。"
+        );
+    }
     wsListDraft = { step: 1, image: "", contactImage: "", qaConfirmed: false };
     const tagInputEl = document.getElementById("wsListGroupTag");
     if (tagInputEl) tagInputEl.value = "";
@@ -1585,8 +1599,8 @@ function wsOpenListModal(presetGroupId) {
     document.querySelectorAll(".ws-error-msg").forEach((el) => (el.textContent = ""));
 
     const gSel = document.getElementById("wsListGroup");
-    gSel.innerHTML = groups.map((g) => `<option value="${g.id}">${wsEscape(g.name)}</option>`).join("");
-    if (presetGroupId && groups.some((g) => g.id === presetGroupId)) gSel.value = presetGroupId;
+    gSel.innerHTML = usable.map((g) => `<option value="${g.id}">${wsEscape(g.name)}</option>`).join("");
+    if (presetGroupId && usable.some((g) => g.id === presetGroupId)) gSel.value = presetGroupId;
     wsOnListGroupChange();
 
     const majorSel = document.getElementById("wsListMajor");
@@ -2353,7 +2367,7 @@ function wsRenderLeaderPanel() {
 
     const g = all.find((x) => x.id === wsLeaderSelectedId);
     if (!g) {
-        detailEl.innerHTML = '<div class="ws-leader-group-meta">还没有团。等管理员给你开团。</div>';
+        detailEl.innerHTML = '<div class="ws-leader-group-meta">还没有团。点上面「+ 开新团」建一个，建好就能上架商品。</div>';
         return;
     }
 
@@ -2406,6 +2420,7 @@ function wsRenderLeaderPanel() {
         '<div class="ws-leader-actions">' +
         '<button class="btn-ui-secondary ws-mini-btn" onclick="wsLeaderChangeStatus(\'' + g.id + '\')">改状态</button>' +
         '<button class="btn-ui-secondary ws-mini-btn" onclick="wsLeaderChangeCycle(\'' + g.id + '\')">改周期</button>' +
+        '<button class="btn-ui-secondary ws-mini-btn" onclick="wsLeaderEditDates(\'' + g.id + '\')">改日期</button>' +
         '<button class="btn-ui-primary ws-mini-btn" onclick="wsAdminNextRound(\'' + g.id + '\')">开下一轮</button>' +
         '<button class="btn-ui-tag-del ws-mini-btn" onclick="wsAdminCancelGroup(\'' + g.id + '\')">标记流团</button>' +
         '<button class="btn-ui-secondary ws-mini-btn" onclick="wsLeaderShowReopen(\'' + g.id + '\')">看重开意愿</button>' +
@@ -2428,6 +2443,32 @@ async function wsLeaderEditPrice(pid) {
     try {
         await apiUpdateProduct(pid, { price: v });
         await wsRefresh();
+    } catch (err) {
+        alert(err.message || "保存失败");
+    }
+}
+
+/** 建团时日期填错（结束早于开始、或者已经过了截止）只能靠这个救 */
+async function wsLeaderEditDates(gid) {
+    const g = wsData.groups.find((x) => x.id === gid);
+    if (!g) return;
+    const curStart = g.startAt ? new Date(g.startAt).toISOString().slice(0, 10) : "";
+    const curEnd = g.endAt ? new Date(g.endAt).toISOString().slice(0, 10) : "";
+    const start = prompt("开始日期（YYYY-MM-DD）", curStart);
+    if (start === null) return;
+    const end = prompt("结束日期（YYYY-MM-DD）", curEnd);
+    if (end === null) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) {
+        return alert("日期格式要对，比如 2026-12-20");
+    }
+    const sMs = new Date(start + "T00:00:00").getTime();
+    const eMs = new Date(end + "T23:59:59").getTime();
+    if (eMs <= sMs) return alert("结束日期要晚于开始日期");
+    try {
+        await apiWsUpdateGroup(gid, { startAt: sMs, endAt: eMs });
+        await wsRefresh();
+        wsRenderLeaderPanel();
+        alert("日期改好了，现在可以上架");
     } catch (err) {
         alert(err.message || "保存失败");
     }
@@ -2460,15 +2501,28 @@ function wsOnNewGroupCycleChange() {
 }
 
 async function wsSubmitNewGroup() {
+    const btn = document.getElementById("wsNewGroupSubmit");
+    // 手机上点一下没反馈容易连点，一建就是两个一模一样的团
+    if (btn && btn.disabled) return;
     const name = document.getElementById("wsNewGroupName").value.trim();
     if (!name) return alert("请填写团名");
     const start = document.getElementById("wsNewGroupStart").value;
     if (!start) return alert("请选择开始日期");
     const cycle = document.getElementById("wsNewGroupCycle").value;
     const end = document.getElementById("wsNewGroupEnd").value;
+    // 结束日期填成过去、或者比开始还早，建出来就是个死团，上架接口会一直拒
+    if (end) {
+        const sMs = new Date(start + "T00:00:00").getTime();
+        const eMs = new Date(end + "T23:59:59").getTime();
+        if (eMs <= sMs) return alert("结束日期要晚于开始日期，检查一下是不是填反了\n开始：" + start + "\n结束：" + end);
+    }
     // 建团就带标签：有的团一开团就是现货，直接能发
     const tagEl = document.getElementById("wsNewGroupTag");
     const tag = tagEl ? tagEl.value : "";
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = "创建中…";
+    }
     try {
         await apiWsCreateGroup({
             name,
@@ -2483,6 +2537,11 @@ async function wsSubmitNewGroup() {
         alert("开团成功");
     } catch (err) {
         alert(err.message || "开团失败");
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = "开团";
+        }
     }
 }
 
