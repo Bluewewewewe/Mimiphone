@@ -1976,3 +1976,17 @@
         justify-content: center;
     }
 }
+
+/* 分类筛选后没有制品时的空态：一句话 + 一句小字引导 */
+.ws-grid-empty {
+    text-align: center;
+    color: #8a94a6;
+    padding: 56px 20px;
+    font-size: 14px;
+    line-height: 1.9;
+}
+.ws-grid-empty span {
+    display: block;
+    font-size: 12px;
+    color: #b0b8c4;
+}

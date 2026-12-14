@@ -930,6 +930,12 @@ function wsSetGroupFilter(id) {
     wsRenderProductGrid();
 }
 
+/** 分类文案：两个字段任一为空时不要漏出「 · 」这种半截符号 */
+function wsCatText(p) {
+    const t = [p && p.majorCat, p && p.minorCat].filter(Boolean).join(" · ");
+    return t || "未分类";
+}
+
 function wsRenderProductGrid() {
     const grid = document.getElementById("wsProductGrid");
     let list = wsVisibleProducts({ includeExpired: true });
@@ -948,7 +954,12 @@ function wsRenderProductGrid() {
     list = liveList.concat(expiredList);
 
     if (!list.length) {
-        grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#999;padding:40px;">暂无制品展示</div>`;
+        const tip = wsFilterMinor
+            ? `「${wsFilterMinor}」还没有制品`
+            : wsFilterMajor
+                ? `「${wsFilterMajor}」这个分类还没有制品`
+                : "暂无制品展示";
+        grid.innerHTML = `<div class="ws-grid-empty" style="grid-column:1/-1;">${wsEscape(tip)}<span>团长上架后就会出现在这里</span></div>`;
         return;
     }
     grid.innerHTML = list.map((p) => {
@@ -970,7 +981,7 @@ function wsRenderProductGrid() {
             <div class="ws-product-body">
                 ${wsPriceHtml(p.price)}
                 <div class="ws-product-name">${wsEscape(p.name)}</div>
-                <div class="ws-product-meta">${wsEscape(p.majorCat)} · ${wsEscape(p.minorCat)}</div>
+                <div class="ws-product-meta">${wsEscape(wsCatText(p))}</div>
                 ${statusChip}
             </div>
         </div>`;
@@ -1034,7 +1045,7 @@ function wsRankRow(p, i) {
         <img class="ws-rank-thumb" src="${p.image || ""}" alt="">
         <div class="ws-rank-info">
             <div class="ws-rank-name">${wsEscape(p.name)}</div>
-            <div class="ws-rank-meta">${g ? wsEscape(g.name) : ""} · ${wsEscape(p.majorCat)} <span class="ws-card-status" style="color:${st.color};background:${st.bg};">${wsEscape(st.label)}</span></div>
+            <div class="ws-rank-meta">${g ? wsEscape(g.name) : ""} · ${wsEscape(wsCatText(p))} <span class="ws-card-status" style="color:${st.color};background:${st.bg};">${wsEscape(st.label)}</span></div>
         </div>
         <span class="ws-rank-want">${wsProductWantCount(p)}</span>
     </div>`;
@@ -1872,7 +1883,7 @@ function wsRenderAdmin() {
                         <div class="ws-pending-details">
                             <b>${wsEscape(p.name)}</b>
                             ${wsPriceText(p.price) ? `<span class="ws-price-cell" style="margin-left:8px;">¥${wsEscape(wsPriceText(p.price))}</span>` : `<span style="margin-left:8px;color:#c98a00;font-size:12px;">价格未填</span>`}
-                            <div>分类：${wsEscape(p.majorCat)} · ${wsEscape(p.minorCat)}</div>
+                            <div>分类：${wsEscape(wsCatText(p))}</div>
                             <div>团长：${wsEscape(p.leaderUser || "—")} · 团：${wsEscape(g?.name || "—")}</div>
                             <div class="ws-pending-desc">${wsEscape(p.desc || "暂无描述")}</div>
                         </div>
