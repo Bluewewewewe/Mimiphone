@@ -100,8 +100,15 @@ function wsDefaultData() {
         applyDocUrl: "",
         applyEmail: "",
         categories: [
-            { id: "cat_doll", name: "娃娃", subs: ["10cm娃", "15cm娃", "20cm娃"] },
-            { id: "cat_acc", name: "饰品", subs: ["发饰", "挂件", "其他"] }
+            { id: "cat_doll", name: "娃娃", subs: ["10cm娃", "15cm娃", "20cm娃", "娃衣", "娃用配件"] },
+            { id: "cat_hang", name: "挂件饰品", subs: ["亚克力挂件", "玩偶挂件", "钥匙扣", "发饰", "其他饰品"] },
+            { id: "cat_badge", name: "徽章吧唧", subs: ["圆形吧唧", "异形吧唧", "镭射吧唧", "冰箱贴", "徽章展示框"] },
+            { id: "cat_figure", name: "摆件收藏", subs: ["亚克力立牌", "CD砖", "亚克力摆件", "相框", "其他摆件"] },
+            { id: "cat_paper", name: "纸制品", subs: ["卡册", "明信片", "纸袋", "海报", "贴纸", "手幅"] },
+            { id: "cat_bag", name: "包袋", subs: ["杜邦袋", "托特包", "帆布袋", "痛包", "收纳包"] },
+            { id: "cat_phone", name: "手机配件", subs: ["手机壳", "平板壳", "气囊支架", "卡套", "耳机壳"] },
+            { id: "cat_cheer", name: "应援物", subs: ["打卡棒", "手拉旗", "大扇", "小王扇", "灯牌"] },
+            { id: "cat_daily", name: "实用周边", subs: ["杯垫", "文具", "雨伞", "毛毯", "其他"] }
         ],
         groups: [],
         leaders: [],
@@ -2811,8 +2818,8 @@ async function wsDemoSeedWorkshop() {
 
         // 3. 补 3 件演示商品
         const demos = [
-            { name: "手工玉米挂件", desc: "演示商品 A", majorCat: "饰品", minorCat: "挂件", price: "39" },
-            { name: "校园文创徽章", desc: "演示商品 B", majorCat: "饰品", minorCat: "其他", price: "25" },
+            { name: "手工玉米挂件", desc: "演示商品 A", majorCat: "挂件饰品", minorCat: "亚克力挂件", price: "39" },
+            { name: "校园文创徽章", desc: "演示商品 B", majorCat: "徽章吧唧", minorCat: "圆形吧唧", price: "25" },
             { name: "10cm 棉花娃娃", desc: "演示商品 C", majorCat: "娃娃", minorCat: "10cm娃", price: "128" }
         ];
         const added = [];

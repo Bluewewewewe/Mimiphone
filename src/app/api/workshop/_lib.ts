@@ -178,8 +178,15 @@ export async function wsUpdateLeaderRow(
 
 /** 分类表初始为空时先铺两个默认大类，否则前端拿到的是本地兜底假 id，改不动 */
 const WS_DEFAULT_CATEGORIES = [
-    { name: "娃娃", subs: ["10cm娃", "15cm娃", "20cm娃"], sort_order: 0 },
-    { name: "饰品", subs: ["发饰", "挂件", "其他"], sort_order: 1 },
+    { name: "娃娃", subs: ["10cm娃", "15cm娃", "20cm娃", "娃衣", "娃用配件"], sort_order: 1 },
+    { name: "挂件饰品", subs: ["亚克力挂件", "玩偶挂件", "钥匙扣", "发饰", "其他饰品"], sort_order: 2 },
+    { name: "徽章吧唧", subs: ["圆形吧唧", "异形吧唧", "镭射吧唧", "冰箱贴", "徽章展示框"], sort_order: 3 },
+    { name: "摆件收藏", subs: ["亚克力立牌", "CD砖", "亚克力摆件", "相框", "其他摆件"], sort_order: 4 },
+    { name: "纸制品", subs: ["卡册", "明信片", "纸袋", "海报", "贴纸", "手幅"], sort_order: 5 },
+    { name: "包袋", subs: ["杜邦袋", "托特包", "帆布袋", "痛包", "收纳包"], sort_order: 6 },
+    { name: "手机配件", subs: ["手机壳", "平板壳", "气囊支架", "卡套", "耳机壳"], sort_order: 7 },
+    { name: "应援物", subs: ["打卡棒", "手拉旗", "大扇", "小王扇", "灯牌"], sort_order: 8 },
+    { name: "实用周边", subs: ["杯垫", "文具", "雨伞", "毛毯", "其他"], sort_order: 9 },
 ];
 
 export async function wsEnsureDefaultCategories(
