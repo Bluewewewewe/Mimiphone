@@ -187,7 +187,7 @@ export default function AdminDashboard({ token, onClose, initialTab }: AdminDash
     { id: "announce", label: "官方公告", icon: "📢", permission: "forum_manage" },
     { id: "changelog", label: "更新日志", icon: "📋", permission: "forum_manage" },
     { id: "bugs", label: "Bug反馈", icon: "🐛", permission: "forum_manage" },
-    { id: "permissions", label: "权限管理", icon: "🔐", permission: "permissions" },
+    { id: "permissions", label: "管理员设置", icon: "🔐", permission: "permissions" },
     { id: "audit_log", label: "操作日志", icon: "📜", permission: "audit_log" },
     { id: "settings", label: "系统设置", icon: "⚙️", permission: "system_setting" },
     { id: "workshop_leaders", label: "团长管理", icon: "🧵", permission: "workshop_leader_review" },
