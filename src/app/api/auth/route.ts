@@ -22,10 +22,21 @@ import {
  * 关掉之后注册页那条「没邀请码，用邮箱」会置灰并自动退回邀请码模式，
  * 后端也会直接拒掉没带邀请码的注册请求。
  * 邮箱本身还能用：找回密码、审核通过后的激活邮件都照常。
+ *
+ * 平时保持 true：额度满了不用手动关，注册那一步会自己按剩余额度拦，
+ * 第二天 0 点额度恢复又自动放行。手动关只在要长期停掉这条路时才用。
  */
-const EMAIL_SIGNUP_OPEN = false;
+const EMAIL_SIGNUP_OPEN = true;
 const EMAIL_SIGNUP_CLOSED_HINT =
   "邮箱注册暂时关闭，现在只能凭邀请码注册。没有邀请码的话，找已经进来的朋友要一个";
+
+/**
+ * 2026-12-15 这天邮件额度提前烧完了，一批人审核通过了却收不到激活邮件，
+ * 全卡在门外进不来。当天临时改成「邮件发不出去就直接放行」。
+ * 只对这一天生效，过了 16 号 0 点自动恢复成必须点邮件里的激活链接。
+ * 以后不会再走到这一步：额度不够的话注册那一步就拦住了，人根本进不来队列。
+ */
+const AUTO_ACTIVATE_UNTIL = new Date("2026-12-16T00:00:00+08:00").getTime();
 
 /**
  * 这些状态的账号还没真正进站，本人回来重提时直接复用原记录，
@@ -613,16 +624,35 @@ export async function POST(request: NextRequest) {
         // 审核通过后才发一封激活邮件（点链接 + 输密码才算激活），
         // 这样每人只花一封邮件，用户也不用在注册页手打 6 位数字。
         // 但邮件额度用完了就得关闸，不然审核完发不出激活邮件，人卡在门外。
+        //
+        // 只数「已经发了多少封」是不够的：注册这一步本身不发信，额度一点不动，
+        // 早上能一口气注册进来两百人，等到审核通过要发激活邮件才发现不够，
+        // 后面那批人全卡住（12-15 就是这么翻的车）。
+        // 所以今天已经注册、还没激活的这些人，每人审过都要占一封，先给他们留出来。
         const mailUsage = await getEmailUsage(supabase);
-        if (
-          mailUsage.configured &&
-          (mailUsage.dailyLeft <= 0 || mailUsage.monthlyLeft <= 0)
-        ) {
-          const message =
-            mailUsage.dailyLeft <= 0
-              ? "今天邮箱名额已经用完了，明天 0 点恢复。急着进的话，找朋友要个邀请码"
-              : "本月邮箱名额已经用完了，下月恢复。急着进的话，找朋友要个邀请码";
-          return NextResponse.json({ error: message }, { status: 429 });
+        if (mailUsage.configured) {
+          const cnMidnight = new Date(Date.now() + 8 * 3600 * 1000);
+          cnMidnight.setUTCHours(0, 0, 0, 0);
+          const todayStartCN = new Date(
+            cnMidnight.getTime() - 8 * 3600 * 1000
+          ).toISOString();
+          const { count: waitingEmail } = await supabase
+            .from("users")
+            .select("id", { count: "exact", head: true })
+            .eq("signup_channel", "email")
+            .eq("email_verified", false)
+            .in("status", ["pending", "approved"])
+            .gte("created_at", todayStartCN);
+          const reserved = waitingEmail || 0;
+          const dailyFree = mailUsage.dailyLeft - reserved;
+          const monthlyFree = mailUsage.monthlyLeft - reserved;
+          if (dailyFree <= 0 || monthlyFree <= 0) {
+            const message =
+              dailyFree <= 0
+                ? "今天邮箱名额已经用完了，明天 0 点恢复。急着进的话，找朋友要个邀请码"
+                : "本月邮箱名额已经用完了，下月恢复。急着进的话，找朋友要个邀请码";
+            return NextResponse.json({ error: message }, { status: 429 });
+          }
         }
         // 邮箱这条路以前可以不填微博链接，结果审核的人看不到主页没法核对。
         // 现在两条路都必填，审核中心才有点得进去的链接。
@@ -1550,23 +1580,25 @@ export async function POST(request: NextRequest) {
               kind: "activation",
             });
             if (!mailResult.ok) {
-              // 邮件发不出去就直接放行。人已经审核通过了，再让他去收一封
-              // 永远发不出来的邮件，等于把人晾在门外 —— 邮件额度一天 100 封，
-              // 高峰期半小时就烧完，后面通过的人全卡死在这儿。
               console.error(
-                "激活邮件没发出去，直接放行:",
+                "激活邮件没发出去:",
                 mailResult.reason,
                 mailResult.message
               );
-              await supabase
-                .from("users")
-                .update({
-                  email_verified: true,
-                  activation_token: null,
-                  activation_expires_at: null,
-                })
-                .eq("id", targetId);
-              autoActivated = true;
+              // 12-15 当天特批：额度提前烧完，人已经审过了，再让他去收一封
+              // 永远发不出来的邮件等于晾在门外，当天直接放行。
+              // 过了 16 号 0 点这段就不走了，恢复成必须点邮件里的激活链接。
+              if (Date.now() < AUTO_ACTIVATE_UNTIL) {
+                await supabase
+                  .from("users")
+                  .update({
+                    email_verified: true,
+                    activation_token: null,
+                    activation_expires_at: null,
+                  })
+                  .eq("id", targetId);
+                autoActivated = true;
+              }
             }
           }
         } catch (e) {
@@ -1770,12 +1802,13 @@ export async function POST(request: NextRequest) {
 
       // 兜底：万一上面没走到（比如这人没有激活目标、或者写 token 就失败了），
       // 这里再看一眼配额 —— 满了就补一次激活，别让人卡在门外。
+      // 同样只在 12-15 当天有效，过点就老老实实等邮件激活。
       type ApprovedTargetRow = {
         signup_channel: string | null;
         email_verified: boolean | null;
       };
       let approvedTarget: ApprovedTargetRow | null = null;
-      if (!autoActivatedForQuota) {
+      if (!autoActivatedForQuota && Date.now() < AUTO_ACTIVATE_UNTIL) {
         const { data: targetRow } = await supabase
           .from("users")
           .select("signup_channel, email_verified")
@@ -2675,9 +2708,26 @@ export async function POST(request: NextRequest) {
       if (!usage.configured) {
         return NextResponse.json({ success: true, available: true, hint: "" });
       }
-      if (usage.dailyLeft <= 0 || usage.monthlyLeft <= 0) {
+      // 跟注册接口算的是同一笔账：今天已经注册进来、还没激活的人也要占额度，
+      // 不然这里说「还能用」，人填完提交又被拒，白折腾一趟。
+      const cnMidnight = new Date(Date.now() + 8 * 3600 * 1000);
+      cnMidnight.setUTCHours(0, 0, 0, 0);
+      const todayStartCN = new Date(
+        cnMidnight.getTime() - 8 * 3600 * 1000
+      ).toISOString();
+      const { count: waitingEmail } = await supabase
+        .from("users")
+        .select("id", { count: "exact", head: true })
+        .eq("signup_channel", "email")
+        .eq("email_verified", false)
+        .in("status", ["pending", "approved"])
+        .gte("created_at", todayStartCN);
+      const reserved = waitingEmail || 0;
+      const dailyFree = usage.dailyLeft - reserved;
+      const monthlyFree = usage.monthlyLeft - reserved;
+      if (dailyFree <= 0 || monthlyFree <= 0) {
         const hint =
-          usage.dailyLeft <= 0
+          dailyFree <= 0
             ? "今天邮箱名额已经用完了，明天 0 点恢复。急着进的话，找已经进来的朋友要个邀请码"
             : "本月邮箱名额已经用完了，下月恢复。急着进的话，找已经进来的朋友要个邀请码";
         return NextResponse.json({
