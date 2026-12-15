@@ -954,6 +954,11 @@ export async function POST(request: NextRequest) {
       }
 
       const isAdminUser = isAdmin(user) || isSuperAdmin(user);
+      const { count: registrationRank } = await supabase
+        .from("users")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "approved")
+        .lte("created_at", user.created_at as string);
       const isDefaultPassword = await checkDefaultPassword(
         password,
         user.password,
@@ -966,6 +971,8 @@ export async function POST(request: NextRequest) {
           id: user.id,
           username: user.username,
           displayName: user.display_name,
+          createdAt: user.created_at,
+          registrationRank: registrationRank || 1,
           level: user.level,
           role: user.role || "user",
           weiboVerified: user.weibo_verified,
