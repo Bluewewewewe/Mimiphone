@@ -1810,18 +1810,20 @@ export async function POST(request: NextRequest) {
 
       if (search) {
         // users.id 是 UUID，不能对 UUID 列使用 ilike，否则整个搜索请求会报数据库类型错误。
-        // 文本字段支持模糊搜索；完整 UUID 则走精确匹配。
+        // 文本字段支持模糊搜索；完整 UUID 则额外加入精确匹配条件。
         const escapedSearch = search.replace(/[,%()]/g, (char) => `\\${char}`);
-        query = query.or(
-          `username.ilike.%${escapedSearch}%,display_name.ilike.%${escapedSearch}%,weibo_name.ilike.%${escapedSearch}%,email.ilike.%${escapedSearch}%`
-        );
+        const searchConditions = [
+          `username.ilike.%${escapedSearch}%`,
+          `display_name.ilike.%${escapedSearch}%`,
+          `weibo_name.ilike.%${escapedSearch}%`,
+          `email.ilike.%${escapedSearch}%`,
+        ];
         const uuidPattern =
           /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
         if (uuidPattern.test(search)) {
-          query = query.or(
-            `username.ilike.%${escapedSearch}%,display_name.ilike.%${escapedSearch}%,weibo_name.ilike.%${escapedSearch}%,email.ilike.%${escapedSearch}%,id.eq.${search}`
-          );
+          searchConditions.push(`id.eq.${search}`);
         }
+        query = query.or(searchConditions.join(","));
       }
       if (status && status !== "all") {
         if (status === "pending" || status === "approved" || status === "rejected") {
