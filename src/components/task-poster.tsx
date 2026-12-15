@@ -449,8 +449,8 @@ export default function TaskPoster({
           <footer className={isWeiboNight ? 'wn-footer' : 'wn-footer wn-footer-generic'}>
             {isWeiboNight ? (
               <>
-                <p>麻烦看到的米米转转，多摇人来做，</p>
-                <p>让别人看到我们的声量以及能力！</p>
+                <p></p>
+                <p></p>
               </>
             ) : (
               <>
