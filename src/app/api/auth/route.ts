@@ -1943,6 +1943,9 @@ export async function POST(request: NextRequest) {
           `username.ilike.%${escapedSearch}%`,
           `display_name.ilike.%${escapedSearch}%`,
           `weibo_name.ilike.%${escapedSearch}%`,
+          // 用户来问「我申请到哪了」，经常只知道自己填的那条主页链接，
+          // 能按链接搜才找得到
+          `weibo_link.ilike.%${escapedSearch}%`,
           `email.ilike.%${escapedSearch}%`,
         ];
         const uuidPattern =

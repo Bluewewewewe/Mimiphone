@@ -68,6 +68,9 @@ export default function ReviewQueue({ currentAdminId, token: tokenProp }: { curr
   const [stats, setStats] = useState<QueueStats | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [filter, setFilter] = useState<"all" | "mine" | "unassigned" | "overdue" | "my_reviews">("all");
+  // 待审积压三百多个，翻不动。用户来问「我申请到哪了」只能一条条找，
+  // 加个搜索直接定位：用户名、微博昵称、微博链接、邀请人都能搜
+  const [keyword, setKeyword] = useState("");
   const [subTab, setSubTab] = useState<"queue" | "history">("queue");
   const [loading, setLoading] = useState(false);
   const [, setAutoAssigning] = useState(false);
@@ -199,8 +202,18 @@ export default function ReviewQueue({ currentAdminId, token: tokenProp }: { curr
       list = list.filter((u) => u.priority === 1);
     }
     list = list.filter((u) => !skipping.has(u.id));
+    // 关键词过滤：贴一整条微博主页链接进来也能命中，
+    // 有人只记得昵称、有人只记得自己填的账号，都兜住
+    const kw = keyword.trim().toLowerCase();
+    if (kw) {
+      list = list.filter((u) =>
+        [u.username, u.weibo_name, u.weibo_link, u.referrer_name]
+          .filter(Boolean)
+          .some((v) => String(v).toLowerCase().includes(kw))
+      );
+    }
     return list;
-  }, [users, filter, skipping, currentAdminId]);
+  }, [users, filter, skipping, currentAdminId, keyword]);
 
   const formatDate = (iso?: string) => {
     if (!iso) return "-";
@@ -331,9 +344,33 @@ export default function ReviewQueue({ currentAdminId, token: tokenProp }: { curr
             </button>
           </div>
 
+          {/* 找某个人审到哪了：填账号、微博昵称或者整条主页链接都行 */}
+          <div className="mb-3 flex gap-2">
+            <input
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="搜用户名 / 微博昵称 / 微博链接"
+              className="min-h-[44px] flex-1 rounded-lg border border-indigo-500/20 bg-slate-800/50 px-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-500/60 focus:outline-none"
+            />
+            {keyword && (
+              <button
+                onClick={() => setKeyword("")}
+                className="min-h-[44px] rounded-lg border border-indigo-500/20 bg-slate-800/50 px-3 text-xs text-slate-300"
+              >
+                清空
+              </button>
+            )}
+          </div>
+
+          {keyword.trim() && (
+            <div className="mb-3 text-xs text-indigo-300">
+              搜到 {filteredUsers.length} 条
+            </div>
+          )}
+
           {filteredUsers.length === 0 ? (
             <div className="rounded-xl border border-dashed border-indigo-500/20 bg-slate-900/50 p-8 text-center text-slate-400">
-              暂无待审核用户
+              {keyword.trim() ? "没有匹配的待审核用户" : "暂无待审核用户"}
             </div>
           ) : (
             <div className="space-y-3">

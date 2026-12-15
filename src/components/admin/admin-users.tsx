@@ -406,7 +406,7 @@ export default function AdminUsers({ token }: AdminUsersProps) {
         type="text"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        placeholder="搜索用户名/ID"
+        placeholder="搜索用户名 / 微博昵称 / 微博链接 / 邮箱 / ID"
         className="flex-1 rounded-lg border border-cyan-500/30 bg-slate-800/80 p-3 text-white placeholder-cyan-200/40 outline-none focus:border-cyan-400"
       />
       <select
