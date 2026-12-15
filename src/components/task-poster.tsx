@@ -56,6 +56,7 @@ export default function TaskPoster({
   const [editingModuleId, setEditingModuleId] = useState<string | null>(null)
   const [moduleTitleDraft, setModuleTitleDraft] = useState('')
   const [busy, setBusy] = useState(false)
+  const [preview, setPreview] = useState<{ url: string; alt: string } | null>(null)
 
   const fileRef = useRef<HTMLInputElement>(null)
   const pendingRef = useRef<{ moduleId: string; slot: number } | null>(null)
@@ -344,7 +345,14 @@ export default function TaskPoster({
                     const isBusy = uploading === key
                     return (
                       <div key={key} className="wn-photo is-filled">
-                        <img src={url} alt={`${mod.title} 示意图 ${index + 1}`} loading="lazy" />
+                        <button
+                          type="button"
+                          className="wn-photo-open"
+                          onClick={() => setPreview({ url, alt: `${mod.title} 示意图 ${index + 1}` })}
+                          aria-label="查看原图"
+                        >
+                          <img src={url} alt={`${mod.title} 示意图 ${index + 1}`} loading="lazy" />
+                        </button>
                         {isSuperAdmin ? (
                           <button
                             type="button"
@@ -464,6 +472,27 @@ export default function TaskPoster({
           aria-hidden="true"
           tabIndex={-1}
         />
+      ) : null}
+
+      {preview ? (
+        <div
+          className="wn-preview"
+          role="dialog"
+          aria-modal="true"
+          aria-label="查看原图"
+          onClick={() => setPreview(null)}
+        >
+          <button
+            type="button"
+            className="wn-preview-close"
+            onClick={() => setPreview(null)}
+            aria-label="关闭原图"
+          >
+            ×
+          </button>
+          <img src={preview.url} alt={preview.alt} onClick={(e) => e.stopPropagation()} />
+          <span className="wn-preview-tip">点击空白处关闭</span>
+        </div>
       ) : null}
 
       <style jsx>{`
@@ -818,6 +847,59 @@ export default function TaskPoster({
           width: 100%;
           height: 100%;
           object-fit: cover;
+        }
+        .wn-photo-open {
+          display: block;
+          width: 100%;
+          height: 100%;
+          padding: 0;
+          border: 0;
+          background: transparent;
+          cursor: zoom-in;
+        }
+        .wn-preview {
+          position: absolute;
+          inset: 0;
+          z-index: 40;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 14px;
+          background: rgba(18, 16, 8, 0.88);
+          backdrop-filter: blur(4px);
+          -webkit-backdrop-filter: blur(4px);
+        }
+        .wn-preview img {
+          max-width: 100%;
+          max-height: 100%;
+          object-fit: contain;
+          border-radius: 12px;
+          box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+        }
+        .wn-preview-close {
+          position: absolute;
+          top: 14px;
+          right: 14px;
+          width: 34px;
+          height: 34px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border: 0;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.18);
+          color: #fff;
+          font-size: 20px;
+          line-height: 1;
+        }
+        .wn-preview-tip {
+          position: absolute;
+          left: 0;
+          right: 0;
+          bottom: 18px;
+          text-align: center;
+          font-size: 11px;
+          color: rgba(255, 255, 255, 0.72);
         }
         .wn-photo-blank {
           display: block;
