@@ -22,7 +22,7 @@ type AuthResponse = {
   message?: string
   pending?: boolean
   banReason?: string
-  data?: { token?: string; username?: string; displayName?: string }
+  data?: { token?: string; id?: string; username?: string; displayName?: string; createdAt?: string; registrationRank?: number }
 }
 
 export default function LoginPage() {
@@ -132,6 +132,22 @@ export default function LoginPage() {
       }
 
       persistSession(result, username)
+      const pendingCard = localStorage.getItem('registration_card_pending')
+      if (pendingCard && result.data?.id) {
+        try {
+          const pending = JSON.parse(pendingCard)
+          localStorage.setItem('registration_card_pending', JSON.stringify({
+            ...pending,
+            id: result.data.id,
+            username: result.data.username || username,
+            displayName: result.data.displayName || username,
+            createdAt: result.data.createdAt,
+            registrationRank: result.data.registrationRank || 1,
+          }))
+        } catch {
+          localStorage.removeItem('registration_card_pending')
+        }
+      }
       enterPhone()
     } catch {
       window.alert('网络错误，请重试')
@@ -224,6 +240,13 @@ export default function LoginPage() {
         return
       }
       if (result.pending) {
+        if (result.data?.id) {
+          localStorage.setItem('registration_card_pending', JSON.stringify({
+            id: result.data.id,
+            username: result.data.username || name,
+            displayName: result.data.displayName || name,
+          }))
+        }
         setPendingMsg(
           result.message || '注册申请已提交，正在等管理员审核。通过后会往你的邮箱发一封激活邮件'
         )
