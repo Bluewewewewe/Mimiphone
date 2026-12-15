@@ -1510,7 +1510,7 @@ export default function PhonePage() {
         }
     }, [loginUsername]);
 
-    const [meSubPage, setMeSubPageState] = useState<"main" | "identity" | "unlock" | "about" | "invite" | "account" | "profile" | "wallpaper" | "theme" | "change-password" | "knob-style" | "bio" | "redeem" | "changelog" | "version-admin" | "resources">("main");
+    const [meSubPage, setMeSubPageState] = useState<"main" | "identity" | "unlock" | "about" | "invite" | "account" | "profile" | "homepage" | "wallpaper" | "theme" | "change-password" | "knob-style" | "bio" | "redeem" | "changelog" | "version-admin" | "resources">("main");
 
     // —— 浏览器返回键：进 App、进设置子页都记一层，返回时退一层，而不是整页退出 ——
     // navRef 跟 state 同步保存一份「现在在哪」，事件回调里读它不用等渲染。
@@ -7986,6 +7986,22 @@ export default function PhonePage() {
             return <InviteApp isAdmin={isAdmin} loginUsername={loginUsername} onClose={() => setMeSubPage("main")} />;
         }
 
+        if (meSubPage === "homepage") {
+            return (
+                <UserProfileApp
+                    username={loginUsername}
+                    isSelf
+                    embedded
+                    onClose={() => setMeSubPage("main")}
+                    onOpenPost={(postId) => {
+                        setMeSubPage("main");
+                        setForumInitialPostId(postId);
+                        setCurrentApp("forum");
+                    }}
+                />
+            );
+        }
+
         if (meSubPage === "profile") {
             const handlePickAvatar = async () => {
                 const token = localStorage.getItem("auth_token");
@@ -8631,11 +8647,7 @@ export default function PhonePage() {
                 <div className="me-menu">
                     <div className="me-group-label">个人资料</div>
                     {item("🪪", "编辑资料", goProfile)}
-                    {item("🏠", "我的主页", () => {
-                        setViewingUserProfile(loginUsername);
-                        setUserProfileBack("me");
-                        setCurrentApp("user-profile");
-                    })}
+                    {item("🏠", "我的主页", () => setMeSubPage("homepage"))}
                     {item("📖", "我的自传", () => { setBioDraft(userBio); setBioMessage(""); setMeSubPage("bio"); })}
 
                     <div className="me-group-label">账号</div>
