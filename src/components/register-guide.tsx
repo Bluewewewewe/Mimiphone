@@ -13,7 +13,7 @@
 
 import { useState } from 'react'
 
-const TAGS = '🌽#米米宇宙# 🌽#栩你渝生# 🌽#栩渝99#'
+const TAGS = '#栩你渝生#🌽#米米宇宙#'
 const WEIBO_URL = 'https://weibo.com/u/4031498714'
 
 export default function RegisterGuide({
@@ -96,7 +96,7 @@ export default function RegisterGuide({
                 {copied ? '已复制 ✓' : '复制这行话题'}
               </button>
             </div>
-            <div className="rg-d rg-d2">三个话题都要带，正文自己手打，图凑满九宫格</div>
+            <div className="rg-d rg-d2">两个话题都要带，正文自己手打，图凑满九宫格</div>
           </div>
         </div>
 
