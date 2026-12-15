@@ -17,6 +17,16 @@ import {
   type CodePurpose,
 } from "@/lib/email";
 
+/**
+ * 邮箱注册通道总开关。
+ * 关掉之后注册页那条「没邀请码，用邮箱」会置灰并自动退回邀请码模式，
+ * 后端也会直接拒掉没带邀请码的注册请求。
+ * 邮箱本身还能用：找回密码、审核通过后的激活邮件都照常。
+ */
+const EMAIL_SIGNUP_OPEN = false;
+const EMAIL_SIGNUP_CLOSED_HINT =
+  "邮箱注册暂时关闭，现在只能凭邀请码注册。没有邀请码的话，找已经进来的朋友要一个";
+
 function generateInviteCode(prefix: string): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let result = "";
@@ -583,6 +593,11 @@ export async function POST(request: NextRequest) {
       let finalWeiboLink = "";
 
       if (byEmail) {
+        // 没带邀请码想走邮箱这条路：总开关关着就直接挡回去，
+        // 不然有人绕开页面直接调接口还能注册。
+        if (!EMAIL_SIGNUP_OPEN) {
+          return NextResponse.json({ error: EMAIL_SIGNUP_CLOSED_HINT }, { status: 403 });
+        }
         // 邮箱这条路：注册时不发验证码，直接进待审核。
         // 审核通过后才发一封激活邮件（点链接 + 输密码才算激活），
         // 这样每人只花一封邮件，用户也不用在注册页手打 6 位数字。
@@ -2497,6 +2512,14 @@ export async function POST(request: NextRequest) {
     // ========== 邮箱注册通道开没开（公开，给注册页判断用） ==========
     // 不暴露具体发了多少封，只说「现在能不能用邮箱注册」
     if (action === "check_email_available") {
+      // 总开关关着就直接告诉前端别开这条路
+      if (!EMAIL_SIGNUP_OPEN) {
+        return NextResponse.json({
+          success: true,
+          available: false,
+          hint: EMAIL_SIGNUP_CLOSED_HINT,
+        });
+      }
       const usage = await getEmailUsage(supabase);
       // 没配 key 的过渡期：允许提交，反正也发不出去，管理员手动兜底
       if (!usage.configured) {

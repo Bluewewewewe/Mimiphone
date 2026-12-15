@@ -365,14 +365,14 @@ export default function LoginPage() {
                       }`}
                       onClick={() => {
                         if (!emailOpen) {
-                          setRegError(emailHint || '今天邮箱名额用完了')
+                          setRegError(emailHint || '邮箱注册暂时关闭，现在只能凭邀请码注册')
                           return
                         }
                         setRegisterMode('email')
                         setRegError('')
                       }}
                     >
-                      {emailOpen ? '没邀请码，用邮箱' : '没邀请码，用邮箱（今日已满）'}
+                      {emailOpen ? '没邀请码，用邮箱' : '邮箱注册已关闭'}
                     </button>
                   </div>
 
