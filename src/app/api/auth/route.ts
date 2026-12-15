@@ -957,7 +957,7 @@ export async function POST(request: NextRequest) {
       const { count: registrationRank } = await supabase
         .from("users")
         .select("id", { count: "exact", head: true })
-        .eq("status", "approved")
+        .neq("status", "rejected")
         .lte("created_at", user.created_at as string);
       const isDefaultPassword = await checkDefaultPassword(
         password,
@@ -1116,7 +1116,7 @@ export async function POST(request: NextRequest) {
       const { count: registrationRank } = await supabase
         .from("users")
         .select("id", { count: "exact", head: true })
-        .eq("status", "approved")
+        .neq("status", "rejected")
         .lte("created_at", target.created_at as string);
 
       return NextResponse.json({
