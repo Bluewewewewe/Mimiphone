@@ -7,11 +7,11 @@ import TaskPoster from '@/components/task-poster'
 
 interface DailyTasksAppProps {
   onClose: () => void
-  isSuperAdmin: boolean
+  isAdmin: boolean
   authToken?: string | null
 }
 
-export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: DailyTasksAppProps) {
+export default function DailyTasksApp({ onClose, isAdmin, authToken }: DailyTasksAppProps) {
   const [tasks, setTasks] = useState<DailyTask[]>([])
   const [photos, setPhotos] = useState<TaskPhotoMap>({})
   const [loading, setLoading] = useState(true)
@@ -110,7 +110,7 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
   }
 
   async function deleteTask(taskId: string) {
-    if (!isSuperAdmin) return
+    if (!isAdmin) return
     setError('')
     try {
       const res = await fetch('/api/daily-tasks', {
@@ -129,7 +129,7 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
   }
 
   async function toggleImportant(task: DailyTask) {
-    if (!isSuperAdmin) return
+    if (!isAdmin) return
     setError('')
     try {
       const res = await fetch('/api/daily-tasks', {
@@ -158,7 +158,7 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
       <TaskPoster
         task={activeTask}
         photos={photos[activeTask.id] || {}}
-        isSuperAdmin={isSuperAdmin}
+        isAdmin={isAdmin}
         authToken={authToken}
         onBack={() => setActiveTaskId(null)}
         onDataChange={(nextTasks, nextPhotos) => {
@@ -196,7 +196,7 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
           {loading ? (
             <p className="dt-loading">任务加载中…</p>
           ) : tasks.length === 0 ? (
-            <p className="dt-loading">还没有任务{isSuperAdmin ? '，在下面新建一个吧' : ''}</p>
+            <p className="dt-loading">还没有任务{isAdmin ? '，在下面新建一个吧' : ''}</p>
           ) : (
             <div className="dt-list">
               {sortedTasks.map((task) => (
@@ -230,7 +230,7 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
                     {task.subtitle ? <span className="dt-card-subtitle">{task.subtitle}</span> : null}
                   </span>
 
-                  {isSuperAdmin ? (
+                  {isAdmin ? (
                     <span className="dt-card-actions">
                       <button
                         type="button"
@@ -274,7 +274,7 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
             </div>
           )}
 
-          {isSuperAdmin ? (
+          {isAdmin ? (
             formOpen ? (
               <section className="dt-form" aria-label={formMode === 'edit' ? '编辑任务' : '新建任务板块'}>
                 <h2 className="dt-form-title">{formMode === 'edit' ? '编辑任务' : '新建任务板块'}</h2>
@@ -339,7 +339,7 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
             )
           ) : null}
 
-          {isSuperAdmin && !formOpen ? (
+          {isAdmin && !formOpen ? (
             <p className="dt-tip">点卡片右上角的按钮可以编辑或删除；进入任务后可以加板块、写说明、传照片。</p>
           ) : null}
         </div>
