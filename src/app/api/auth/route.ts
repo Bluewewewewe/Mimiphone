@@ -1219,7 +1219,12 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "没收到头像地址，重新选一张试试" }, { status: 400 });
       }
       const url = String(avatarUrl).trim();
-      if (url.length > 1000 || (url && !/^https?:\/\//.test(url))) {
+      const isDefaultAvatar = [
+        "/avatars/default-lime.svg",
+        "/avatars/default-blue.svg",
+        "/avatars/default-orange.svg",
+      ].includes(url);
+      if (url.length > 1000 || (url && !/^https?:\/\//.test(url) && !isDefaultAvatar)) {
         return NextResponse.json({ error: "头像地址不合法" }, { status: 400 });
       }
       const found = await getUserByToken(supabase, authToken as string);
