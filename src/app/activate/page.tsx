@@ -83,6 +83,20 @@ export default function ActivatePage() {
             localStorage.setItem("auth_token", data.token || "");
             if (data.id) localStorage.setItem("userId", data.id);
             if (data.role) localStorage.setItem("role", data.role);
+            if (data.id && data.username) {
+                localStorage.setItem("auth_user", JSON.stringify({
+                    username: data.username,
+                    displayName: data.displayName || data.username,
+                    avatarUrl: data.avatarUrl || "",
+                }));
+                localStorage.setItem("registration_card_pending", JSON.stringify({
+                    id: data.id,
+                    username: data.username,
+                    displayName: data.displayName || data.username,
+                    createdAt: data.createdAt,
+                    registrationRank: data.registrationRank || 1,
+                }));
+            }
             setStage("done");
             setBusy(false);
             setTimeout(() => {

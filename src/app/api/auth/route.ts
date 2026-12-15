@@ -954,6 +954,11 @@ export async function POST(request: NextRequest) {
       }
 
       const isAdminUser = isAdmin(user) || isSuperAdmin(user);
+      const { count: registrationRank } = await supabase
+        .from("users")
+        .select("id", { count: "exact", head: true })
+        .neq("status", "rejected")
+        .lte("created_at", user.created_at as string);
       const isDefaultPassword = await checkDefaultPassword(
         password,
         user.password,
@@ -966,6 +971,8 @@ export async function POST(request: NextRequest) {
           id: user.id,
           username: user.username,
           displayName: user.display_name,
+          createdAt: user.created_at,
+          registrationRank: registrationRank || 1,
           level: user.level,
           role: user.role || "user",
           weiboVerified: user.weibo_verified,
@@ -1106,6 +1113,11 @@ export async function POST(request: NextRequest) {
       });
 
       const actIsAdmin = isAdmin(target) || isSuperAdmin(target);
+      const { count: registrationRank } = await supabase
+        .from("users")
+        .select("id", { count: "exact", head: true })
+        .neq("status", "rejected")
+        .lte("created_at", target.created_at as string);
 
       return NextResponse.json({
         success: true,
@@ -1114,6 +1126,8 @@ export async function POST(request: NextRequest) {
           id: target.id,
           username: target.username,
           displayName: target.display_name,
+          createdAt: target.created_at,
+          registrationRank: registrationRank || 1,
           level: target.level,
           role: target.role || "user",
           weiboVerified: target.weibo_verified,
@@ -1205,7 +1219,12 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "没收到头像地址，重新选一张试试" }, { status: 400 });
       }
       const url = String(avatarUrl).trim();
-      if (url.length > 1000 || (url && !/^https?:\/\//.test(url))) {
+      const isDefaultAvatar = [
+        "/avatars/default-lime.svg",
+        "/avatars/default-blue.svg",
+        "/avatars/default-orange.svg",
+      ].includes(url);
+      if (url.length > 1000 || (url && !/^https?:\/\//.test(url) && !isDefaultAvatar)) {
         return NextResponse.json({ error: "头像地址不合法" }, { status: 400 });
       }
       const found = await getUserByToken(supabase, authToken as string);

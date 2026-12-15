@@ -35,6 +35,7 @@ import {
 
 import dynamic from "next/dynamic";
 import { VersionUpdateToast } from "@/components/version-update-toast";
+import RegistrationSuccessCard from "@/components/registration-success-card";
 import { VersionPopup } from "@/components/version-popup";
 import type { ForumTab, PickupTab, WorkshopTab } from "@/components/me-hub/types";
 import HomeScreen from "@/components/HomeScreen";
@@ -10167,6 +10168,7 @@ export default function PhonePage() {
     return (
         <div className="phone-page" style={{ background: WALLPAPER_PRESETS[wallpaper] }}>
             <VersionUpdateToast />
+            <RegistrationSuccessCard />
             {}
             {showInfoPanel && <div className="info-panel">
                 {isAdmin && <div
