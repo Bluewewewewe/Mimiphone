@@ -1224,6 +1224,9 @@ export async function POST(request: NextRequest) {
       }
       const url = String(avatarUrl).trim();
       const isDefaultAvatar = [
+        "/avatars/default-lime.jpg",
+        "/avatars/default-blue.jpg",
+        "/avatars/default-orange.jpg",
         "/avatars/default-lime.svg",
         "/avatars/default-blue.svg",
         "/avatars/default-orange.svg",

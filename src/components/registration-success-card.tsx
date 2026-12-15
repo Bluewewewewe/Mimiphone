@@ -11,9 +11,9 @@ type RegistrationCardData = {
 }
 
 const AVATARS = [
-  { id: 'lime', src: '/avatars/default-lime.svg', label: '青柠小伙伴' },
-  { id: 'blue', src: '/avatars/default-blue.svg', label: '星星眼小伙伴' },
-  { id: 'orange', src: '/avatars/default-orange.svg', label: '橘子小伙伴' },
+  { id: 'lime', src: '/avatars/default-lime.jpg', label: '青柠小伙伴' },
+  { id: 'blue', src: '/avatars/default-blue.jpg', label: '星星眼小伙伴' },
+  { id: 'orange', src: '/avatars/default-orange.jpg', label: '橘子小伙伴' },
 ]
 
 export default function RegistrationSuccessCard() {
