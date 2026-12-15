@@ -48,7 +48,7 @@ export default function RegistrationSuccessCard() {
       const response = await fetch('/api/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ action: 'update_avatar', avatarUrl: avatar }),
+        body: JSON.stringify({ action: 'update_avatar', authToken: token, avatarUrl: avatar }),
       })
       const result = await response.json()
       if (!response.ok || !result.success) throw new Error(result.error || '头像保存失败')
