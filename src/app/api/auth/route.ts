@@ -843,9 +843,11 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      if (!byEmail && normalizedCode) {
+      if (normalizedCode) {
         // 用掉的码直接删，别在「我的邀请码」里堆一堆没用的。
         // 谁用了谁的码，靠 users.invite_code_used + referrer_id 就能查，不用留这条记录。
+        // 以前这里多一个 !byEmail 条件，邮箱注册要是顺手填了邀请码就不删了，
+        // 码还挂着 active 又没人标记已用，同一条能被第二个人接着用。
         await supabase.from("invite_codes").delete().eq("code", normalizedCode);
       }
 
@@ -2974,26 +2976,23 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // 管理员不设总量上限：普通用户是「一辈子 10 个、用完不补」，
-      // 管理员（含普通管理员）本来就是负责往外发的，卡死 10 个等于拉不了新。
-      // 单次最多生成 10 个（超管 1000）防手滑，见下面 generateCount。
-      const generateCount = Math.min(count as number, isSuperAdmin(user) ? 1000 : 10);
+      // 管理员不设总量上限，也不设单次上限：填几个就生成几个。
+      // 普通用户才是「一辈子 10 个、用完不补」，管理员本来就是负责往外发的。
+      const wantedCount = Math.floor(Number(count));
+      const generateCount =
+        Number.isFinite(wantedCount) && wantedCount >= 1 ? wantedCount : 1;
       const prefix = targetRole === "admin" ? "ADMIN-" : "MIMI-";
-      const codes: string[] = [];
 
-      for (let i = 0; i < generateCount; i++) {
-        let code = generateInviteCode(prefix);
-        let attempts = 0;
-        while (attempts < 5) {
-          const { data: existing } = await supabase
-            .from("invite_codes")
-            .select("code")
-            .eq("code", code)
-            .single();
-          if (!existing) break;
-          code = generateInviteCode(prefix);
-          attempts++;
-        }
+      // 先在内存里生成再去重，最后分批插入。
+      // 以前每个码都要单独查一次库看撞没撞，发几十个就得等半天，
+      // 所以那时候只能卡死数量。码是 8 位 32 进制，撞的概率低到可以忽略，
+      // 本地用 Set 去重就够了，真正撞库让唯一约束兜着。
+      const codes: string[] = [];
+      const seen = new Set<string>();
+      while (codes.length < generateCount) {
+        const code = generateInviteCode(prefix);
+        if (seen.has(code)) continue;
+        seen.add(code);
         codes.push(code);
       }
 
@@ -3005,14 +3004,17 @@ export async function POST(request: NextRequest) {
         created_at: new Date().toISOString(),
       }));
 
-      const { error } = await supabase.from("invite_codes").insert(insertData);
-
-      if (error) {
-        console.error("生成邀请码失败:", error);
-        return NextResponse.json(
-          { error: "生成失败: " + error.message },
-          { status: 500 }
-        );
+      for (let i = 0; i < insertData.length; i += 200) {
+        const { error } = await supabase
+          .from("invite_codes")
+          .insert(insertData.slice(i, i + 200));
+        if (error) {
+          console.error("生成邀请码失败:", error);
+          return NextResponse.json(
+            { error: "生成失败: " + error.message },
+            { status: 500 }
+          );
+        }
       }
 
       return NextResponse.json({
@@ -3092,9 +3094,12 @@ export async function POST(request: NextRequest) {
       }
 
       const ownerId = owner_id as string | undefined;
+      // 只列还活着的码。被用掉的、作废的都别摆在这儿 ——
+      // 一千多条堆在一起根本翻不动，而且用掉的本来就没有再看的价值。
       let query = supabase
         .from("invite_codes")
         .select("code, owner_id, role_type, status, used_by, created_at, used_at, revoked_at")
+        .eq("status", "active")
         .order("created_at", { ascending: false });
       if (ownerId) {
         query = query.eq("owner_id", ownerId);

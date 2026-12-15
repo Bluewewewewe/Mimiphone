@@ -118,7 +118,7 @@ export default function LoginPage() {
 
     const username = account.trim()
     if (!username) {
-      window.alert('请输入账号')
+      window.alert('请输入用户名')
       return
     }
     if (!password) {
@@ -136,7 +136,7 @@ export default function LoginPage() {
       const result = (await response.json()) as AuthResponse
 
       if (!response.ok || !result.success || !result.data?.token) {
-        window.alert(result.error || result.banReason || '账号或密码错误')
+        window.alert(result.error || result.banReason || '用户名或密码错误')
         return
       }
 
@@ -169,7 +169,7 @@ export default function LoginPage() {
     if (busy) return
     const name = account.trim()
     if (!name || !password) {
-      setRegError('账号和密码都要填')
+      setRegError('用户名和密码都要填')
       return
     }
     if (password.length < 6) {
@@ -177,7 +177,7 @@ export default function LoginPage() {
       return
     }
     if (password.toLowerCase() === name.toLowerCase()) {
-      setRegError('密码不能和账号一样')
+      setRegError('密码不能和用户名一样')
       return
     }
     if (password !== regPasswordConfirm) {
@@ -332,8 +332,8 @@ export default function LoginPage() {
                   type="text"
                   value={account}
                   onChange={(event) => setAccount(event.target.value)}
-                  placeholder="账号："
-                  aria-label="账号"
+                  placeholder="用户名："
+                  aria-label="用户名"
                   autoComplete="username"
                 />
                 <input
@@ -441,12 +441,12 @@ export default function LoginPage() {
                   )}
 
                   <div className={styles.regField}>
-                    <div className={styles.regLabel}>账号 *</div>
+                    <div className={styles.regLabel}>用户名 *</div>
                     <input
                       className={styles.regInput}
                       value={account}
                       onChange={(event) => setAccount(event.target.value)}
-                      placeholder="登录用的账号"
+                      placeholder="自己起一个，登录时用，不是手机号"
                       autoComplete="username"
                     />
                   </div>
@@ -458,7 +458,7 @@ export default function LoginPage() {
                       type="password"
                       value={password}
                       onChange={(event) => setPassword(event.target.value)}
-                      placeholder="至少 6 位，别跟账号一样"
+                      placeholder="至少 6 位，别跟用户名一样"
                       autoComplete="new-password"
                     />
                   </div>
@@ -632,7 +632,7 @@ function ForgotPasswordModal({ onClose }: { onClose: () => void }) {
   const sendEmailCode = async () => {
     const username = form.username.trim()
     if (!username) {
-      window.alert('先填账号')
+      window.alert('先填用户名')
       return
     }
     setSending(true)
@@ -662,7 +662,7 @@ function ForgotPasswordModal({ onClose }: { onClose: () => void }) {
   const submitReset = async () => {
     if (busy) return
     if (!form.username.trim() || !form.code.trim() || !form.password) {
-      window.alert('账号、验证码、新密码都要填')
+      window.alert('用户名、验证码、新密码都要填')
       return
     }
     if (form.password.length < 6) {
@@ -701,7 +701,7 @@ function ForgotPasswordModal({ onClose }: { onClose: () => void }) {
   const submitApply = async () => {
     if (busy) return
     if (!form.username.trim() || !apply.nickname.trim()) {
-      window.alert('账号和微博昵称要填一下')
+      window.alert('用户名和微博昵称要填一下')
       return
     }
     setBusy(true)
@@ -732,12 +732,12 @@ function ForgotPasswordModal({ onClose }: { onClose: () => void }) {
 
   const codeFields = (withSendButton: boolean) => (
     <>
-      <ModalField label="账号或邮箱" required>
+      <ModalField label="用户名或邮箱" required>
         <input
           className={styles.fieldInput}
           value={form.username}
           onChange={(event) => setForm({ ...form, username: event.target.value })}
-          placeholder="账号或注册邮箱"
+          placeholder="用户名或注册邮箱"
           autoComplete="username"
         />
       </ModalField>
@@ -865,12 +865,12 @@ function ForgotPasswordModal({ onClose }: { onClose: () => void }) {
                 <p className={styles.modalHint}>
                   提交后管理员会通过微博私信把 6 位验证码发给你
                 </p>
-                <ModalField label="账号或邮箱" required>
+                <ModalField label="用户名或邮箱" required>
                   <input
                     className={styles.fieldInput}
                     value={form.username}
                     onChange={(event) => setForm({ ...form, username: event.target.value })}
-                    placeholder="账号或注册邮箱"
+                    placeholder="用户名或注册邮箱"
                   />
                 </ModalField>
                 <ModalField label="微博昵称" required>

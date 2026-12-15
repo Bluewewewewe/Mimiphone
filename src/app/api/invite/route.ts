@@ -77,43 +77,42 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const generateCount = Math.min(Math.max(parseInt(String(count), 10) || 1, 1), 100);
-
-      // 管理员不设总量上限（普通用户才是「一辈子 10 个」）。
-      // 这里以前卡「手上活码 ≤ 10」，可码一被用掉就直接删了，
-      // 额度当场回血，等于可以无限生成，限制形同虚设还让人以为有上限。
+      // 管理员不设总量上限，也不设单次上限：填几个就生成几个。
+      // 普通用户才是「一辈子 10 个」；以前这里卡「手上活码 ≤ 10」，
+      // 可码一被用掉就直接删了，额度当场回血，等于可以无限生成，
+      // 限制形同虚设还让人以为有上限。
+      const wantedCount = parseInt(String(count), 10);
+      const generateCount =
+        Number.isFinite(wantedCount) && wantedCount >= 1 ? wantedCount : 1;
       const prefix = targetRole === "admin" ? "ADMIN-" : "MIMI-";
-      const generated: Record<string, unknown>[] = [];
 
-      for (let i = 0; i < generateCount; i++) {
-        let inviteCode = generateCode(prefix);
-        let attempts = 0;
-        while (attempts < 5) {
-          const { data: existing } = await supabase
-            .from("invite_codes")
-            .select("code")
-            .eq("code", inviteCode)
-            .single();
-          if (!existing) break;
-          inviteCode = generateCode(prefix);
-          attempts++;
-        }
+      // 要几个生成几个，先在内存里去重再一次性插入（以前逐个查库太慢）
+      const codes: string[] = [];
+      const seen = new Set<string>();
+      while (codes.length < generateCount) {
+        const c = generateCode(prefix);
+        if (seen.has(c)) continue;
+        seen.add(c);
+        codes.push(c);
+      }
 
-        const { data, error } = await supabase
-          .from("invite_codes")
-          .insert({
-            code: inviteCode,
+      const { data: inserted, error } = await supabase
+        .from("invite_codes")
+        .insert(
+          codes.map((code) => ({
+            code,
             owner_id: user.id,
             role_type: targetRole,
-          })
-          .select()
-          .single();
+          }))
+        )
+        .select();
 
-        if (error) {
-          return NextResponse.json({ error: error.message }, { status: 500 });
-        }
-        generated.push(mapInviteCode(data as Record<string, unknown>));
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
       }
+      const generated = (inserted || []).map((row) =>
+        mapInviteCode(row as Record<string, unknown>)
+      );
 
       return NextResponse.json({
         success: true,

@@ -280,7 +280,6 @@ export default function AdminDashboard({ token, onClose, initialTab }: AdminDash
           className="admin-input"
           type="number"
           min={1}
-          max={50}
           value={inviteCount}
           onChange={(e) => setInviteCount(parseInt(e.target.value, 10))}
         />

@@ -68,7 +68,7 @@ export function InviteApp({ onClose, loginUsername = "", isAdmin = false }: Invi
         body: JSON.stringify({
           action: "generate_invite_codes",
           authToken: token,
-          count: Math.min(Math.max(count, 1), 20),
+          count: Math.max(count, 1),
           roleType: isSuperAdmin ? roleType : "user",
         }),
       });
@@ -160,7 +160,6 @@ export function InviteApp({ onClose, loginUsername = "", isAdmin = false }: Invi
               <input
                 type="number"
                 min={1}
-                max={20}
                 value={count}
                 onChange={(e) => setCount(parseInt(e.target.value, 10) || 1)}
                 className="w-20 bg-muted border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
