@@ -2974,30 +2974,9 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // 普通管理员最多持有 10 个邀请码（已用+未用）
-      if (!isSuperAdmin(user)) {
-        // 只算还活着的码：用过的、作废的都算报废，不再占额度
-        const { count: existingCount, error: countError } = await supabase
-          .from("invite_codes")
-          .select("*", { count: "exact", head: true })
-          .eq("owner_id", user.id)
-          .eq("status", "active");
-
-        if (countError) {
-          return NextResponse.json(
-            { error: "查询邀请码失败: " + countError.message },
-            { status: 500 }
-          );
-        }
-
-        if ((existingCount || 0) + (count as number) > 10) {
-          return NextResponse.json(
-            { error: "普通管理员最多拥有 10 个邀请码" },
-            { status: 403 }
-          );
-        }
-      }
-
+      // 管理员不设总量上限：普通用户是「一辈子 10 个、用完不补」，
+      // 管理员（含普通管理员）本来就是负责往外发的，卡死 10 个等于拉不了新。
+      // 单次最多生成 10 个（超管 1000）防手滑，见下面 generateCount。
       const generateCount = Math.min(count as number, isSuperAdmin(user) ? 1000 : 10);
       const prefix = targetRole === "admin" ? "ADMIN-" : "MIMI-";
       const codes: string[] = [];

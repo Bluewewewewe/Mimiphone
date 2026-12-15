@@ -79,27 +79,9 @@ export async function POST(request: NextRequest) {
 
       const generateCount = Math.min(Math.max(parseInt(String(count), 10) || 1, 1), 100);
 
-      if (!superAdmin) {
-        const { count: existingCount, error: countError } = await supabase
-          .from("invite_codes")
-          .select("*", { count: "exact", head: true })
-          .eq("owner_id", user.id);
-
-        if (countError) {
-          return NextResponse.json(
-            { error: "查询邀请码失败: " + countError.message },
-            { status: 500 }
-          );
-        }
-
-        if ((existingCount || 0) + generateCount > 10) {
-          return NextResponse.json(
-            { error: "普通管理员最多持有10个邀请码" },
-            { status: 403 }
-          );
-        }
-      }
-
+      // 管理员不设总量上限（普通用户才是「一辈子 10 个」）。
+      // 这里以前卡「手上活码 ≤ 10」，可码一被用掉就直接删了，
+      // 额度当场回血，等于可以无限生成，限制形同虚设还让人以为有上限。
       const prefix = targetRole === "admin" ? "ADMIN-" : "MIMI-";
       const generated: Record<string, unknown>[] = [];
 
