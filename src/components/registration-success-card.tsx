@@ -74,7 +74,7 @@ export default function RegistrationSuccessCard() {
           <p style={{ margin: 0, fontSize: 14, color: '#89977a' }}>和米米一起，在宇宙里发呆吧～</p>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, .9fr) minmax(0, 1.3fr)', gap: 22, alignItems: 'center', marginTop: 25 }}>
+        <div className="registration-main-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, .9fr) minmax(0, 1.3fr)', gap: 22, alignItems: 'center', marginTop: 25 }}>
           <div style={{ textAlign: 'center' }}>
             <div style={{ width: 'min(210px,100%)', aspectRatio: '1', margin: '0 auto 12px', padding: 9, borderRadius: 34, background: '#fff', border: '3px solid #f0d98b', boxShadow: '0 8px 20px rgba(168,160,103,.14)' }}>
               <img src={avatar} alt="当前选择的头像" style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover', borderRadius: 25 }} />
@@ -128,7 +128,7 @@ export default function RegistrationSuccessCard() {
         </div>
         <div style={{ textAlign: 'center', fontSize: 11, color: '#a8b294', marginTop: 10 }}>头像之后也可以在个人资料中修改</div>
       </section>
-      <style jsx>{`@media (max-width: 600px) { section { padding: 20px !important; } section > div:nth-of-type(2) { grid-template-columns: 1fr !important; } } `}</style>
+      <style jsx>{`@media (max-width: 600px) { section { padding: 20px !important; } .registration-main-grid { grid-template-columns: 1fr !important; } } `}</style>
     </div>
   )
 }
