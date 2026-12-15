@@ -647,14 +647,19 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
   /** 还能不能再建角色：楼主随便建，普通用户一栋楼只能有一个角色 */
   const canCreateMore = isPostOwner || myIdentities.length === 0;
 
-  // 已经有身份但还没选的时候，默认沿用第一个（跟后端「沿用已有身份」的口径一致），
-  // 胶囊上显示的就是真正会用的那个身份，不会出现「显示选身份、实际用别的」。
+  // 已经有身份但还没选的时候，默认挑一个：
+  // 楼主优先用「楼主身份」，别一上来就套上自己的马甲；
+  // 普通用户就用自己在这栋楼里唯一的那个角色。
   useEffect(() => {
     if (!needIdentity) return;
     if (activeIdentityId) return;
     if (myIdentities.length === 0) return;
-    setActiveIdentityId(myIdentities[0].id);
-  }, [needIdentity, activeIdentityId, myIdentities]);
+    const preferred =
+      (isPostOwner ? myIdentities.find((i) => i.is_host) : null) ||
+      myIdentities.find((i) => !i.is_host && !i.is_anonymous) ||
+      myIdentities[0];
+    setActiveIdentityId(preferred.id);
+  }, [needIdentity, activeIdentityId, myIdentities, isPostOwner]);
 
   /** 点输入框左边的身份胶囊：先挑身份，挑完不发送，回来继续打字 */
   const openIdentityPicker = (postId: string) => {

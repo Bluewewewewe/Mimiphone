@@ -173,8 +173,8 @@ async function resolveIdentity(
     return { ok: { id: created.id, displayName: wantedName, emoji: wantedEmoji, isHost: false } };
   }
 
-  // 5. 没指定 → 沿用已有身份
-  const fallback = normalIdentity || (isOwner ? hostIdentity : null) || list[0];
+  // 5. 没指定 → 沿用已有身份。楼主优先用楼主身份，别被自己的马甲顶掉
+  const fallback = (isOwner ? hostIdentity : null) || normalIdentity || list[0];
   if (fallback) {
     return {
       ok: {
