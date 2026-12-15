@@ -1548,16 +1548,45 @@ export async function POST(request: NextRequest) {
         kind: "activation",
       });
 
-      // 邮件发不出去也别卡死：把链接给管理员，让他自己私信发过去
+      // 邮件额度耗尽时，管理员已经审核通过的用户直接完成激活，不再让用户卡在邮箱环节。
       if (!mailResult.ok) {
+        if (mailResult.reason === "quota_exceeded") {
+          const { error: activateError } = await supabase
+            .from("users")
+            .update({
+              email_verified: true,
+              activation_token: null,
+              activation_expires_at: null,
+            })
+            .eq("id", target.id);
+          if (!activateError) {
+            try {
+              await createDefaultInviteCodes(supabase, String(target.id));
+            } catch {
+              // 发码失败不影响激活
+            }
+            await logAudit(
+              supabase,
+              found.user.id as string,
+              String(found.user.username ?? ""),
+              "auto_activate_email_quota",
+              "user",
+              target.id as string,
+              { username: target.username, reason: "email_quota_exceeded" }
+            );
+            return NextResponse.json({
+              success: true,
+              autoActivated: true,
+              message: `${target.username} 已审核通过。邮件额度已用完，系统已自动完成激活，可以直接登录`,
+            });
+          }
+          console.error("邮件额度耗尽后的自动激活失败:", activateError);
+        }
         return NextResponse.json({
           success: true,
           mailFailed: true,
           activateUrl,
-          message:
-            mailResult.reason === "quota_exceeded"
-              ? "今天邮件额度用完了。下面这个链接你复制一下，直接私信发给他"
-              : "邮件没发出去。下面这个链接你复制一下，直接私信发给他",
+          message: "邮件没发出去。下面这个链接你复制一下，直接私信发给他",
         });
       }
 
@@ -1580,14 +1609,54 @@ export async function POST(request: NextRequest) {
 
       await finalizeReview(targetUserId as string, "approved", found.user);
 
+      // 邮箱额度已耗尽时，审核员仍正常审核申请；审核通过后自动跳过邮件激活。
+      // 不会自动通过待审核申请，也不会影响邀请码注册。
+      const { data: approvedTarget } = await supabase
+        .from("users")
+        .select("username, signup_channel, email_verified")
+        .eq("id", targetUserId as string)
+        .maybeSingle();
+      let autoActivatedForQuota = false;
+      if (
+        approvedTarget?.signup_channel === "email" &&
+        !approvedTarget.email_verified
+      ) {
+        const mailUsage = await getEmailUsage(supabase);
+        if (
+          mailUsage.configured &&
+          (mailUsage.dailyLeft <= 0 || mailUsage.monthlyLeft <= 0)
+        ) {
+          const { error: activateError } = await supabase
+            .from("users")
+            .update({
+              email_verified: true,
+              activation_token: null,
+              activation_expires_at: null,
+            })
+            .eq("id", targetUserId as string);
+          if (!activateError) {
+            autoActivatedForQuota = true;
+          } else {
+            console.error("审核通过后的自动激活失败:", activateError);
+          }
+        }
+      }
+
       // 普通用户注册成功后自动生成默认数量普通用户邀请码
       await createDefaultInviteCodes(supabase, targetUserId as string);
 
       await logAudit(supabase, found.user.id as string, String(found.user.username ?? ""), "approve_user", "user", targetUserId as string, {
         reviewed_by: found.user.username,
+        auto_activated_for_email_quota: autoActivatedForQuota,
       });
 
-      return NextResponse.json({ success: true, message: "已通过" });
+      return NextResponse.json({
+        success: true,
+        autoActivated: autoActivatedForQuota,
+        message: autoActivatedForQuota
+          ? "审核已通过，邮件额度已用完，系统已自动激活，用户可以直接登录"
+          : "已通过",
+      });
     }
 
     // ========== 管理员补填微博主页链接 ==========
