@@ -7987,47 +7987,35 @@ export default function PhonePage() {
         }
 
         if (meSubPage === "homepage") {
+            // MeHubApp 自带完整 header（‹ 返回 + 设置齿轮 + "我的" 标题），
+            // 就是主 App 里点击 👤我的 图标出来的那个页面（米色手账风卡片组）。
+            // 这里内嵌在设置里，回调层改成 meSubPage 层级。
             return (
-                <div className="me-page" style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
-                    <div style={{
-                        padding: "12px 16px 8px",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        position: "relative",
-                        flexShrink: 0,
-                    }}>
-                        <button
-                            onClick={() => setMeSubPage("main")}
-                            style={{
-                                position: "absolute",
-                                left: "16px",
-                                top: "50%",
-                                transform: "translateY(-50%)",
-                                background: "none",
-                                border: "none",
-                                fontSize: "20px",
-                                color: "#3d5c45",
-                                cursor: "pointer",
-                                padding: "8px",
-                            }}>←
-                        </button>
-                        <span style={{ fontSize: 17, fontWeight: 700, color: "#3d5c45" }}>我的主页</span>
-                    </div>
-                    <div style={{ flex: 1, overflow: "hidden", minHeight: 0 }}>
-                        <UserProfileApp
-                            username={loginUsername}
-                            isSelf
-                            embedded
-                            onClose={() => setMeSubPage("main")}
-                            onOpenPost={(postId) => {
-                                setMeSubPage("main");
-                                setForumInitialPostId(postId);
-                                setCurrentApp("forum");
-                            }}
-                        />
-                    </div>
-                </div>
+                <MeHubApp
+                    loginUsername={loginUsername}
+                    isAdmin={isAdmin}
+                    onClose={() => setMeSubPage("main")}
+                    onOpenSettings={() => setMeSubPage("main")}
+                    onManageApps={() => showToast("已接入 APP 管理开发中")}
+                    isInstalled={isAppInstalled}
+                    showToast={showToast}
+                    onOpenForum={(tab) => {
+                        setForumInitialPostId(null);
+                        setForumInitialTab(tab);
+                        setCurrentApp("forum");
+                        setAppClosing(false);
+                    }}
+                    onOpenPickup={(tab) => {
+                        setPickupInitialMyPosts(tab);
+                        setCurrentApp("pickup");
+                        setAppClosing(false);
+                    }}
+                    onOpenWorkshop={(tab) => {
+                        setWorkshopInitialTab(tab);
+                        setCurrentApp("miniworkshop");
+                        setAppClosing(false);
+                    }}
+                />
             );
         }
 
