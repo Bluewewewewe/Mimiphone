@@ -144,10 +144,15 @@ export async function POST(request: NextRequest) {
         };
       });
 
-      pendingItems.sort((a, b) => {
-        if (a.priority !== b.priority) return a.priority - b.priority;
-        return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-      });
+      // 先进先出：谁先提交谁排在前面。
+      // 以前是先按 priority 排，快超时的、已分配的会插到前面，
+      // 结果早上交的人一直被后面冒出来的插队，等一周也轮不到。
+      // 优先级照常算（超时还是红标、剩余时间还是照常显示），
+      // 只是不再决定排队顺序；要单独看快超时的点上面的「已超时」筛选。
+      pendingItems.sort(
+        (a, b) =>
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      );
 
       return jsonResponse({
         success: true,
