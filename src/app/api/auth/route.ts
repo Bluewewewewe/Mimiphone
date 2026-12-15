@@ -1462,7 +1462,7 @@ export async function POST(request: NextRequest) {
       result: "approved" | "rejected" | "grace_period",
       reviewer: Record<string, unknown>,
       notes?: string
-    ) {
+    ): Promise<{ autoActivated: boolean }> {
       const { data: existingUser } = await supabase
         .from("users")
         .select("verify_status")
@@ -1472,6 +1472,8 @@ export async function POST(request: NextRequest) {
       let emailSignupNoRef = false;
       // 邮箱注册、还没激活过的人：审核通过后要给他发一封激活邮件
       let activationTarget: { username: string; email: string } | null = null;
+      // 邮件发不出去时自动放行的标记，调用方拿去给管理员回提示
+      let autoActivated = false;
       try {
         const { data: chRow } = await supabase
           .from("users")
@@ -1495,7 +1497,7 @@ export async function POST(request: NextRequest) {
         emailSignupNoRef = false;
       }
       if (result === "approved" && existingUser?.verify_status === "verified") {
-        return;
+        return { autoActivated: false };
       }
 
       const now = new Date().toISOString();
@@ -1548,7 +1550,23 @@ export async function POST(request: NextRequest) {
               kind: "activation",
             });
             if (!mailResult.ok) {
-              console.error("激活邮件没发出去:", mailResult.reason, mailResult.message);
+              // 邮件发不出去就直接放行。人已经审核通过了，再让他去收一封
+              // 永远发不出来的邮件，等于把人晾在门外 —— 邮件额度一天 100 封，
+              // 高峰期半小时就烧完，后面通过的人全卡死在这儿。
+              console.error(
+                "激活邮件没发出去，直接放行:",
+                mailResult.reason,
+                mailResult.message
+              );
+              await supabase
+                .from("users")
+                .update({
+                  email_verified: true,
+                  activation_token: null,
+                  activation_expires_at: null,
+                })
+                .eq("id", targetId);
+              autoActivated = true;
             }
           }
         } catch (e) {
@@ -1587,6 +1605,8 @@ export async function POST(request: NextRequest) {
           notes: notes || null,
         });
       }
+
+      return { autoActivated };
     }
 
     // ========== 重发激活邮件 / 手动激活（管理员兜底） ==========
@@ -1740,16 +1760,27 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "无权操作" }, { status: 403 });
       }
 
-      await finalizeReview(targetUserId as string, "approved", found.user);
+      const reviewResult = await finalizeReview(
+        targetUserId as string,
+        "approved",
+        found.user
+      );
+      // 邮件没发出去的时候 finalizeReview 已经直接放行了
+      let autoActivatedForQuota = reviewResult.autoActivated;
 
-      // 邮箱额度已耗尽时，审核员仍正常审核申请；审核通过后自动跳过邮件激活。
-      // 不会自动通过待审核申请，也不会影响邀请码注册。
-      const { data: approvedTarget } = await supabase
-        .from("users")
-        .select("username, signup_channel, email_verified")
-        .eq("id", targetUserId as string)
-        .maybeSingle();
-      let autoActivatedForQuota = false;
+      // 兜底：万一上面没走到（比如这人没有激活目标、或者写 token 就失败了），
+      // 这里再看一眼配额 —— 满了就补一次激活，别让人卡在门外。
+      let approvedTarget:
+        | { signup_channel: string | null; email_verified: boolean | null }
+        | null = null;
+      if (!autoActivatedForQuota) {
+        const { data: targetRow } = await supabase
+          .from("users")
+          .select("signup_channel, email_verified")
+          .eq("id", targetUserId as string)
+          .maybeSingle();
+        approvedTarget = targetRow as typeof approvedTarget;
+      }
       if (
         approvedTarget?.signup_channel === "email" &&
         !approvedTarget.email_verified
