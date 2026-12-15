@@ -1770,16 +1770,18 @@ export async function POST(request: NextRequest) {
 
       // 兜底：万一上面没走到（比如这人没有激活目标、或者写 token 就失败了），
       // 这里再看一眼配额 —— 满了就补一次激活，别让人卡在门外。
-      let approvedTarget:
-        | { signup_channel: string | null; email_verified: boolean | null }
-        | null = null;
+      type ApprovedTargetRow = {
+        signup_channel: string | null;
+        email_verified: boolean | null;
+      };
+      let approvedTarget: ApprovedTargetRow | null = null;
       if (!autoActivatedForQuota) {
         const { data: targetRow } = await supabase
           .from("users")
           .select("signup_channel, email_verified")
           .eq("id", targetUserId as string)
           .maybeSingle();
-        approvedTarget = targetRow as typeof approvedTarget;
+        approvedTarget = (targetRow as ApprovedTargetRow | null) ?? null;
       }
       if (
         approvedTarget?.signup_channel === "email" &&
