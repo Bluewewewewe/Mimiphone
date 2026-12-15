@@ -588,11 +588,15 @@ export async function POST(request: NextRequest) {
         // 这样每人只花一封邮件，用户也不用在注册页手打 6 位数字。
         // 但邮件额度用完了就得关闸，不然审核完发不出激活邮件，人卡在门外。
         const mailUsage = await getEmailUsage(supabase);
-        if (mailUsage.configured && mailUsage.dailyLeft <= 0) {
-          return NextResponse.json(
-            { error: "今天邮箱名额用完了，明天 0 点恢复。急着进的话，找朋友要个邀请码" },
-            { status: 429 }
-          );
+        if (
+          mailUsage.configured &&
+          (mailUsage.dailyLeft <= 0 || mailUsage.monthlyLeft <= 0)
+        ) {
+          const message =
+            mailUsage.dailyLeft <= 0
+              ? "今天邮箱名额已经用完了，明天 0 点恢复。急着进的话，找朋友要个邀请码"
+              : "本月邮箱名额已经用完了，下月恢复。急着进的话，找朋友要个邀请码";
+          return NextResponse.json({ error: message }, { status: 429 });
         }
         // 邮箱这条路以前可以不填微博链接，结果审核的人看不到主页没法核对。
         // 现在两条路都必填，审核中心才有点得进去的链接。
@@ -2411,11 +2415,15 @@ export async function POST(request: NextRequest) {
       if (!usage.configured) {
         return NextResponse.json({ success: true, available: true, hint: "" });
       }
-      if (usage.dailyLeft <= 0) {
+      if (usage.dailyLeft <= 0 || usage.monthlyLeft <= 0) {
+        const hint =
+          usage.dailyLeft <= 0
+            ? "今天邮箱名额已经用完了，明天 0 点恢复。急着进的话，找已经进来的朋友要个邀请码"
+            : "本月邮箱名额已经用完了，下月恢复。急着进的话，找已经进来的朋友要个邀请码";
         return NextResponse.json({
           success: true,
           available: false,
-          hint: "今天邮箱名额已经用完了，明天 0 点恢复。急着进的话，找已经进来的朋友要个邀请码",
+          hint,
         });
       }
       return NextResponse.json({ success: true, available: true, hint: "" });
