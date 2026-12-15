@@ -68,6 +68,7 @@ export async function POST(request: NextRequest) {
     subtitle?: string
     icon?: string
     description?: string
+    important?: boolean
   }
   try {
     body = await request.json()
@@ -194,6 +195,14 @@ export async function POST(request: NextRequest) {
       }
       await saveSetting(DAILY_TASK_PHOTOS_KEY, JSON.stringify(nextPhotos))
       return ok(tasks, normalizePhotoMap(nextPhotos, tasks))
+    }
+
+    // ===== 重要标记：所有任务都能设置，含内置任务 =====
+    if (body.action === 'set-important') {
+      const important = body.important === true
+      const nextTasks = sanitizeTasks(tasks.map((t) => (t.id === taskId ? { ...t, important } : t)))
+      await saveSetting(DAILY_TASKS_SETTING_KEY, JSON.stringify(nextTasks))
+      return ok(nextTasks, normalizePhotoMap(photos, nextTasks))
     }
 
     // ===== 以下操作只针对自定义板块，内置任务的版式固定 =====

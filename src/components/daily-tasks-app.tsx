@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Flame, Pencil, Plus, Trash2 } from 'lucide-react'
 import { WEIBO_NIGHT_ID, type DailyTask, type TaskPhotoMap } from '@/lib/daily-tasks'
 import TaskPoster from '@/components/task-poster'
 
@@ -128,7 +128,30 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
     }
   }
 
+  async function toggleImportant(task: DailyTask) {
+    if (!isSuperAdmin) return
+    setError('')
+    try {
+      const res = await fetch('/api/daily-tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: token(),
+          action: 'set-important',
+          taskId: task.id,
+          important: !task.important,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data?.success) throw new Error(data?.error || '设置失败')
+      setTasks(data.tasks || [])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '设置失败，请重试')
+    }
+  }
+
   const activeTask = tasks.find((t) => t.id === activeTaskId) || null
+  const sortedTasks = [...tasks].sort((a, b) => Number(b.important) - Number(a.important))
 
   if (activeTask) {
     return (
@@ -176,10 +199,10 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
             <p className="dt-loading">还没有任务{isSuperAdmin ? '，在下面新建一个吧' : ''}</p>
           ) : (
             <div className="dt-list">
-              {tasks.map((task) => (
+              {sortedTasks.map((task) => (
                 <div
                   key={task.id}
-                  className="dt-card"
+                  className={`dt-card${task.important ? ' is-important' : ''}`}
                   role="button"
                   tabIndex={0}
                   onClick={() => setActiveTaskId(task.id)}
@@ -195,6 +218,12 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
                   </span>
                   <span className="dt-card-text">
                     <span className="dt-card-title">
+                      {task.important ? (
+                        <span className="dt-card-star">
+                          <Flame size={11} />
+                          重要
+                        </span>
+                      ) : null}
                       {task.title}
                       {task.id === WEIBO_NIGHT_ID ? <span className="dt-card-tag">内置</span> : null}
                     </span>
@@ -203,6 +232,17 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
 
                   {isSuperAdmin ? (
                     <span className="dt-card-actions">
+                      <button
+                        type="button"
+                        className={`dt-icon-btn${task.important ? ' is-on' : ''}`}
+                        aria-label={task.important ? `取消重要：${task.title}` : `设为重要：${task.title}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          toggleImportant(task)
+                        }}
+                      >
+                        <Flame size={14} />
+                      </button>
                       <button
                         type="button"
                         className="dt-icon-btn"
@@ -417,6 +457,19 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
         .dt-card:active {
           transform: scale(0.985);
         }
+        /* 重要任务：暖红描边 + 左侧色条，和普通卡片区分开 */
+        .dt-card.is-important {
+          border-color: rgba(214, 92, 52, 0.38);
+          box-shadow: 0 10px 24px rgba(198, 82, 45, 0.18);
+        }
+        .dt-card.is-important::before {
+          content: '';
+          flex: 0 0 4px;
+          align-self: stretch;
+          margin: -14px 0 -14px -14px;
+          border-radius: 20px 0 0 20px;
+          background: linear-gradient(180deg, #f0864f, #d6472b);
+        }
         .dt-card-icon {
           flex: 0 0 auto;
           display: flex;
@@ -443,6 +496,18 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
           font-size: 15px;
           font-weight: 800;
           color: #26220f;
+        }
+        /* 「重要」标识：火焰 + 文字，暖红配色 */
+        .dt-card-star {
+          display: inline-flex;
+          align-items: center;
+          gap: 2px;
+          padding: 1px 6px;
+          border-radius: 999px;
+          background: rgba(214, 92, 52, 0.14);
+          color: #b3391f;
+          font-size: 9px;
+          font-weight: 800;
         }
         .dt-card-tag {
           padding: 1px 6px;
@@ -482,6 +547,11 @@ export default function DailyTasksApp({ onClose, isSuperAdmin, authToken }: Dail
         }
         .dt-icon-btn:active {
           transform: scale(0.94);
+        }
+        /* 已标记为重要时火焰按钮高亮 */
+        .dt-icon-btn.is-on {
+          background: rgba(214, 92, 52, 0.16);
+          color: #c2410c;
         }
         .dt-icon-btn-danger {
           background: rgba(192, 57, 43, 0.1);

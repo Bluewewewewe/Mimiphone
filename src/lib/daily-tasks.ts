@@ -16,6 +16,8 @@ export interface DailyTask {
   kind: TaskKind
   /** 文字说明，支持换行；微博之夜用固定版式，不读这个字段 */
   description: string
+  /** 超级管理员标记的重要任务：列表置顶并显示标识 */
+  important: boolean
   modules: TaskModule[]
 }
 
@@ -50,6 +52,7 @@ export function builtinTask(): DailyTask {
     subtitle: '投票 / 助力 / 集卡，先看门槛再上车',
     kind: 'weibo-night',
     description: '',
+    important: false,
     modules: WEIBO_NIGHT_MODULES,
   }
 }
@@ -93,6 +96,7 @@ export function sanitizeTasks(raw: unknown): DailyTask[] {
         icon: clip(record.icon, 4) || base.icon,
         title: clip(record.title, 20) || base.title,
         subtitle: clip(record.subtitle, 40) || base.subtitle,
+        important: record.important === true,
       })
       continue
     }
@@ -107,6 +111,7 @@ export function sanitizeTasks(raw: unknown): DailyTask[] {
       subtitle: clip(record.subtitle, 40),
       kind: 'poster',
       description: clip(record.description, 1000),
+      important: record.important === true,
       modules: modules.length > 0 ? modules : [{ id: 'main', title: '任务图解' }],
     })
   }
