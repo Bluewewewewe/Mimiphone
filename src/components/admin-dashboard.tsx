@@ -57,6 +57,9 @@ export default function AdminDashboard({ token, onClose, initialTab }: AdminDash
   const [inviteRole, setInviteRole] = useState<"user" | "admin">("user");
   const [inviteCount, setInviteCount] = useState(5);
   const [inviteOwnerFilter, setInviteOwnerFilter] = useState("");
+  // 库里没用过的码已经一千多个了，一次全画出来能卡死，先画 50 个，要看再点
+  const [inviteKeyword, setInviteKeyword] = useState("");
+  const [inviteShown, setInviteShown] = useState(50);
   const [isMobile, setIsMobile] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [currentUserRole, setCurrentUserRole] = useState<string>("admin");
@@ -260,6 +263,17 @@ export default function AdminDashboard({ token, onClose, initialTab }: AdminDash
     return localStorage.getItem("userId") || undefined;
   }, []);
 
+  // 搜邀请码本身、搜谁手上还有码都行，有人来问「我的码哪去了」直接搜他名字
+  const filteredInviteCodes = useMemo(() => {
+    const kw = inviteKeyword.trim().toLowerCase();
+    if (!kw) return inviteCodes;
+    return inviteCodes.filter((c) =>
+      [c.code, c.owner_username, c.owner_id, c.role_type]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(kw))
+    );
+  }, [inviteCodes, inviteKeyword]);
+
   const renderReview = () => (
     <ReviewQueue currentAdminId={currentAdminId} token={token} />
   );
@@ -292,9 +306,22 @@ export default function AdminDashboard({ token, onClose, initialTab }: AdminDash
         <button className="admin-btn primary" onClick={handleGenerateInvites} disabled={generating}>
           {generating ? "生成中..." : "生成邀请码"}
         </button>
+        <input
+          className="admin-input"
+          placeholder="搜邀请码 / 所有者用户名"
+          value={inviteKeyword}
+          onChange={(e) => {
+            setInviteKeyword(e.target.value);
+            setInviteShown(50);
+          }}
+        />
+      </div>
+      <div className="admin-card-meta" style={{ marginBottom: 8 }}>
+        还没被用的码 {filteredInviteCodes.length} 个
+        {inviteKeyword.trim() ? `（搜到 ${filteredInviteCodes.length} 个）` : ""}
       </div>
       <div className="admin-list">
-        {inviteCodes.map((c) => (
+        {filteredInviteCodes.slice(0, inviteShown).map((c) => (
           <div key={c.code} className="admin-card">
             <div className="admin-card-body">
               <div className="admin-card-title">{c.code}</div>
@@ -312,6 +339,15 @@ export default function AdminDashboard({ token, onClose, initialTab }: AdminDash
             </div>
           </div>
         ))}
+        {filteredInviteCodes.length > inviteShown && (
+          <button
+            className="admin-btn"
+            style={{ marginTop: 8 }}
+            onClick={() => setInviteShown(inviteShown + 50)}
+          >
+            还有 {filteredInviteCodes.length - inviteShown} 个，再显示 50 个
+          </button>
+        )}
       </div>
     </div>
   );

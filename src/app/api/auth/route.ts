@@ -3096,19 +3096,36 @@ export async function POST(request: NextRequest) {
       const ownerId = owner_id as string | undefined;
       // 只列还活着的码。被用掉的、作废的都别摆在这儿 ——
       // 一千多条堆在一起根本翻不动，而且用掉的本来就没有再看的价值。
-      let query = supabase
-        .from("invite_codes")
-        .select("code, owner_id, role_type, status, used_by, created_at, used_at, revoked_at")
-        .eq("status", "active")
-        .order("created_at", { ascending: false });
-      if (ownerId) {
-        query = query.eq("owner_id", ownerId);
+      // 一次只给 1000 行，库里活码早就过千了，不翻页后面那截永远看不见
+      type InviteRow = {
+        code: string;
+        owner_id: string;
+        role_type: string;
+        status: string;
+        used_by: string | null;
+        created_at: string;
+        used_at: string | null;
+        revoked_at: string | null;
+      };
+      const codes: InviteRow[] = [];
+      for (let from = 0; ; from += 1000) {
+        let query = supabase
+          .from("invite_codes")
+          .select("code, owner_id, role_type, status, used_by, created_at, used_at, revoked_at")
+          .eq("status", "active")
+          .order("created_at", { ascending: false })
+          .range(from, from + 999);
+        if (ownerId) {
+          query = query.eq("owner_id", ownerId);
+        }
+        const { data, error } = await query;
+        if (error) {
+          return NextResponse.json({ error: "获取失败: " + error.message }, { status: 500 });
+        }
+        const batch = (data || []) as InviteRow[];
+        codes.push(...batch);
+        if (batch.length < 1000) break;
       }
-      const { data, error } = await query;
-      if (error) {
-        return NextResponse.json({ error: "获取失败: " + error.message }, { status: 500 });
-      }
-      const codes = data || [];
       const userIds = Array.from(
         new Set([
           ...codes.map((c) => c.owner_id),
