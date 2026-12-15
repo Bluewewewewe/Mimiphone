@@ -12,7 +12,7 @@ interface TaskPosterProps {
   task: DailyTask
   /** 当前任务的照片：moduleId -> 已上传图片 */
   photos: Record<string, string[]>
-  isSuperAdmin: boolean
+  isAdmin: boolean
   authToken?: string | null
   onBack: () => void
   onDataChange: (tasks: DailyTask[], photos: TaskPhotoMap) => void
@@ -42,7 +42,7 @@ const WEIBO_MODULE_HINTS: Record<string, string> = {
 export default function TaskPoster({
   task,
   photos,
-  isSuperAdmin,
+  isAdmin,
   authToken,
   onBack,
   onDataChange,
@@ -62,7 +62,7 @@ export default function TaskPoster({
   const pendingRef = useRef<{ moduleId: string; slot: number } | null>(null)
 
   const isWeiboNight = task.kind === 'weibo-night'
-  const canEditContent = isSuperAdmin && !isWeiboNight
+  const canEditContent = isAdmin && !isWeiboNight
 
   useEffect(() => {
     setDescDraft(task.description)
@@ -96,7 +96,7 @@ export default function TaskPoster({
   }
 
   function pickPhoto(moduleId: string, slot: number) {
-    if (!isSuperAdmin) return
+    if (!isAdmin) return
     pendingRef.current = { moduleId, slot }
     fileRef.current?.click()
   }
@@ -285,7 +285,7 @@ export default function TaskPoster({
           {task.modules.map((mod, modIndex) => {
             const filled = photos[mod.id] || []
             const editingThis = editingModuleId === mod.id
-            const showAdd = isSuperAdmin && filled.length < MAX_PHOTOS_PER_MODULE
+            const showAdd = isAdmin && filled.length < MAX_PHOTOS_PER_MODULE
             return (
               <section key={mod.id} className="wn-module" aria-label={mod.title}>
                 <div className="wn-module-head">
@@ -359,7 +359,7 @@ export default function TaskPoster({
                         >
                           <img src={url} alt={`${mod.title} 示意图 ${index + 1}`} loading="lazy" />
                         </button>
-                        {isSuperAdmin ? (
+                        {isAdmin ? (
                           <button
                             type="button"
                             className="wn-photo-replace"
@@ -391,7 +391,7 @@ export default function TaskPoster({
                     </div>
                   ) : null}
 
-                  {!isSuperAdmin && filled.length === 0 ? (
+                  {!isAdmin && filled.length === 0 ? (
                     <div className="wn-photo is-viewer">
                       <span className="wn-photo-blank" aria-hidden="true" />
                     </div>
@@ -468,7 +468,7 @@ export default function TaskPoster({
         </div>
       </div>
 
-      {isSuperAdmin ? (
+      {isAdmin ? (
         <input
           ref={fileRef}
           type="file"

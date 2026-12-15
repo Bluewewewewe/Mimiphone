@@ -81,8 +81,8 @@ export async function POST(request: NextRequest) {
   if (!user) {
     return NextResponse.json({ success: false, error: '未登录或登录已过期' }, { status: 401 })
   }
-  if (user.role !== 'super_admin') {
-    return NextResponse.json({ success: false, error: '仅超级管理员可以编辑任务' }, { status: 403 })
+  if (!user.isAdmin) {
+    return NextResponse.json({ success: false, error: '仅管理员可以编辑任务' }, { status: 403 })
   }
 
   try {

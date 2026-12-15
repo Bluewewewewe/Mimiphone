@@ -1103,7 +1103,7 @@ export default function PhonePage() {
     const [, setMyInviteCodes] = useState<Array<{ code: string; use_count: number; max_uses: number; is_active: boolean; used_by?: string }>>([]);
     const [isLoggedIn, setIsLoggedIn] = useState(false);
     const [isAdmin, setIsAdmin] = useState(false);
-    // 当前账号角色：只有 super_admin 才在任务海报页看到照片上传入口
+    // 当前账号角色：任何管理员都可以编辑任务，普通用户只读
     const [userRole, setUserRole] = useState<string>(() => {
         try {
             return localStorage.getItem("role") || "";
@@ -10002,7 +10002,7 @@ export default function PhonePage() {
             return (
                 <DailyTasksApp
                     onClose={() => setCurrentApp(null)}
-                    isSuperAdmin={isAdmin && userRole === "super_admin"}
+                    isAdmin={isAdmin}
                     authToken={authToken}
                 />
             );
