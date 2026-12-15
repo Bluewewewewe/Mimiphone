@@ -86,6 +86,11 @@ export function AdminReviewApp({ loginUsername, onClose }: { loginUsername: stri
 
     const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") || "" : "";
 
+    // 邮箱注册通道开关。额度满了注册那一步会自己拦，第二天 0 点又自己恢复，
+    // 这个开关是给「想直接把这条路停掉」用的，只有超管能改。
+    const [emailSwitch, setEmailSwitch] = useState<{ open: boolean; canEdit: boolean } | null>(null);
+    const [switchSaving, setSwitchSaving] = useState(false);
+
     async function fetchPending() {
         setLoading(true);
         setError("");
@@ -105,6 +110,40 @@ export function AdminReviewApp({ loginUsername, onClose }: { loginUsername: stri
             setError("网络错误，请重试");
         } finally {
             setLoading(false);
+        }
+    }
+
+    async function fetchEmailSwitch() {
+        try {
+            const res = await fetch("/api/auth", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "get_email_signup_switch", authToken: token })
+            });
+            const result = await res.json();
+            if (result.success) setEmailSwitch(result.data);
+        } catch {
+            // 读不到就不显示这条，别影响正常审核
+        }
+    }
+
+    async function toggleEmailSwitch() {
+        if (!emailSwitch || switchSaving) return;
+        const next = !emailSwitch.open;
+        setSwitchSaving(true);
+        try {
+            const res = await fetch("/api/auth", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "set_email_signup_switch", authToken: token, open: next })
+            });
+            const result = await res.json();
+            if (result.success) setEmailSwitch({ ...emailSwitch, open: result.data.open });
+            else alert(result.error || "改不了");
+        } catch {
+            alert("网络错误");
+        } finally {
+            setSwitchSaving(false);
         }
     }
 
@@ -276,6 +315,7 @@ export function AdminReviewApp({ loginUsername, onClose }: { loginUsername: stri
 
     useEffect(() => {
         fetchPending();
+        fetchEmailSwitch();
     }, []);
 
     useEffect(() => {
@@ -509,6 +549,50 @@ export function AdminReviewApp({ loginUsername, onClose }: { loginUsername: stri
                     }}>{td.label}{td.key === "admin" ? " (" + adminQueue.length + ")" : ""}{td.key === "user" ? " (" + userQueue.length + ")" : ""}</button>
                 ))}
             </div>
+
+            {/* 邮箱注册总开关：只有超管看得到、改得动。
+                额度满了本来就会自己拦，第二天 0 点又自己恢复，
+                这个开关是「想直接把这条路停掉」的时候才用的。 */}
+            {emailSwitch && emailSwitch.canEdit && (
+                <div style={{
+                    margin: "10px 14px 0",
+                    padding: "9px 12px",
+                    borderRadius: 12,
+                    background: emailSwitch.open ? "rgba(46,125,50,0.08)" : "rgba(198,40,40,0.08)",
+                    border: "1px solid " + (emailSwitch.open ? "rgba(46,125,50,0.18)" : "rgba(198,40,40,0.18)"),
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 10
+                }}>
+                    <div style={{ fontSize: 12, color: emailSwitch.open ? "#2e7d32" : "#c62828", fontWeight: 700 }}>
+                        邮箱注册通道 · {emailSwitch.open ? "开着" : "已关闭"}
+                        <div style={{ fontSize: 10, fontWeight: 400, opacity: 0.75, marginTop: 2 }}>
+                            {emailSwitch.open ? "额度满了会自动拦，不用手动关" : "现在只能用邀请码注册"}
+                        </div>
+                    </div>
+                    <button
+                        onClick={toggleEmailSwitch}
+                        disabled={switchSaving}
+                        style={{
+                            flexShrink: 0,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            padding: "6px 14px",
+                            borderRadius: 9,
+                            border: "none",
+                            cursor: switchSaving ? "default" : "pointer",
+                            opacity: switchSaving ? 0.6 : 1,
+                            background: emailSwitch.open
+                                ? "linear-gradient(135deg, #c62828, #e57373)"
+                                : "linear-gradient(135deg, #2e7d32, #5a9e6a)",
+                            color: "#fff"
+                        }}
+                    >
+                        {switchSaving ? "保存中" : emailSwitch.open ? "关掉" : "打开"}
+                    </button>
+                </div>
+            )}
 
             {error && (tab === "admin" || tab === "user") && (
                 <div style={{ margin: "10px 14px", padding: "10px 12px", background: "rgba(239,83,80,0.08)", borderRadius: 10, color: "#c62828", fontSize: 13 }}>

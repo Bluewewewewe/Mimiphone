@@ -18,17 +18,35 @@ import {
 } from "@/lib/email";
 
 /**
- * 邮箱注册通道总开关。
+ * 邮箱注册通道开没开，存在 system_settings 的 email_signup_open 里。
  * 关掉之后注册页那条「没邀请码，用邮箱」会置灰并自动退回邀请码模式，
  * 后端也会直接拒掉没带邀请码的注册请求。
  * 邮箱本身还能用：找回密码、审核通过后的激活邮件都照常。
  *
- * 平时保持 true：额度满了不用手动关，注册那一步会自己按剩余额度拦，
- * 第二天 0 点额度恢复又自动放行。手动关只在要长期停掉这条路时才用。
+ * 超管在管理中心点一下就能改，不用改代码重新部署。
+ * 平时不用管它：额度满了注册那一步会自己拦，第二天 0 点额度恢复又自动放行，
+ * 这个开关只在「想直接把这条路停掉」的时候才用。
  */
-const EMAIL_SIGNUP_OPEN = true;
 const EMAIL_SIGNUP_CLOSED_HINT =
   "邮箱注册暂时关闭，现在只能凭邀请码注册。没有邀请码的话，找已经进来的朋友要一个";
+
+async function readEmailSignupOpen(
+  supabase: ReturnType<typeof getSupabaseClient>
+): Promise<boolean> {
+  try {
+    const { data } = await supabase
+      .from("system_settings")
+      .select("value")
+      .eq("key", "email_signup_open")
+      .maybeSingle();
+    const v = (data as { value?: string } | null)?.value;
+    // 没设过这个键就当开着，免得新环境一上来邮箱注册就是死的
+    if (v === undefined || v === null || v === "") return true;
+    return String(v) !== "false";
+  } catch {
+    return true;
+  }
+}
 
 /**
  * 2026-12-15 这天邮件额度提前烧完了，一批人审核通过了却收不到激活邮件，
@@ -617,7 +635,7 @@ export async function POST(request: NextRequest) {
       if (byEmail) {
         // 没带邀请码想走邮箱这条路：总开关关着就直接挡回去，
         // 不然有人绕开页面直接调接口还能注册。
-        if (!EMAIL_SIGNUP_OPEN) {
+        if (!(await readEmailSignupOpen(supabase))) {
           return NextResponse.json({ error: EMAIL_SIGNUP_CLOSED_HINT }, { status: 403 });
         }
         // 邮箱这条路：注册时不发验证码，直接进待审核。
@@ -1433,8 +1451,10 @@ export async function POST(request: NextRequest) {
           "id, username, display_name, weibo_name, weibo_link, invite_code_used, role, status, referrer_id, created_at"
         )
         .eq("status", "pending")
-        .order("role", { ascending: false }) // admin 优先
-        .order("created_at", { ascending: false });
+        // 先进先出：谁先提交谁排前面。以前是「管理员优先 + 最新的在前」，
+        // 早上交的人一直被后面冒出来的插队，等一周也轮不到。
+        // 手机端管理中心和电脑端后台现在都走这个顺序。
+        .order("created_at", { ascending: true });
 
       if (error) {
         return NextResponse.json({ error: error.message }, { status: 500 });
@@ -2696,7 +2716,7 @@ export async function POST(request: NextRequest) {
     // 不暴露具体发了多少封，只说「现在能不能用邮箱注册」
     if (action === "check_email_available") {
       // 总开关关着就直接告诉前端别开这条路
-      if (!EMAIL_SIGNUP_OPEN) {
+      if (!(await readEmailSignupOpen(supabase))) {
         return NextResponse.json({
           success: true,
           available: false,
@@ -2737,6 +2757,48 @@ export async function POST(request: NextRequest) {
         });
       }
       return NextResponse.json({ success: true, available: true, hint: "" });
+    }
+
+    // ========== 邮箱注册开关：读（管理员都能看，只有超管能改） ==========
+    if (action === "get_email_signup_switch") {
+      const { user: switchAdmin, error: switchAuthError } = await requireAdminAuth(supabase, authToken);
+      if (switchAuthError || !switchAdmin) return switchAuthError!;
+      const open = await readEmailSignupOpen(supabase);
+      return NextResponse.json({
+        success: true,
+        data: { open, canEdit: isSuperAdmin(switchAdmin) },
+      });
+    }
+
+    // ========== 邮箱注册开关：改（只有超级管理员） ==========
+    if (action === "set_email_signup_switch") {
+      const { user: switchAdmin, error: switchAuthError } = await requireAdminAuth(supabase, authToken);
+      if (switchAuthError || !switchAdmin) return switchAuthError!;
+      // 普通管理员能看到状态，但改不了 —— 这条路关不关影响的是拉新，只给超管动
+      if (!isSuperAdmin(switchAdmin)) {
+        return NextResponse.json({ error: "只有超级管理员能改这个开关" }, { status: 403 });
+      }
+      const open = body.open === true || String(body.open) === "true";
+      const { error: switchSaveError } = await supabase
+        .from("system_settings")
+        .upsert({
+          key: "email_signup_open",
+          value: open ? "true" : "false",
+          updated_at: new Date().toISOString(),
+        });
+      if (switchSaveError) {
+        return NextResponse.json({ error: "保存失败: " + switchSaveError.message }, { status: 500 });
+      }
+      await logAudit(
+        supabase,
+        switchAdmin.id as string,
+        String(switchAdmin.username ?? ""),
+        "set_email_signup_switch",
+        "system",
+        "email_signup_open",
+        { open }
+      );
+      return NextResponse.json({ success: true, data: { open } });
     }
 
     // ========== 邮件额度与发送记录（管理员看） ==========
