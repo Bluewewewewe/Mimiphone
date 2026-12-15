@@ -405,7 +405,12 @@ export async function GET(request: NextRequest) {
         const sort = url.searchParams.get("sort") || "floor";
         const from = (page - 1) * PER_PAGE;
 
-        let q = supabase.from("pickup_replies").select("*").eq("post_id", postId).eq("status", "active");
+        // 带上 count:"exact"，不然 total 永远是 0，页面上「0 层楼」但底下明明有楼
+        let q = supabase
+          .from("pickup_replies")
+          .select("*", { count: "exact" })
+          .eq("post_id", postId)
+          .eq("status", "active");
 
         if (sort === "heat") {
           q = q.order("likes_count", { ascending: false });

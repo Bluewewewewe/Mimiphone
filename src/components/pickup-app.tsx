@@ -704,9 +704,42 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
     setShowIdentitySheet(false);
     setPendingIdentityName("");
     setIdentityNewMode(false);
+
+    // 只是挑身份、还没开始打字：得先把身份真正落到这栋楼里。
+    // 以前这里直接 return，新建的角色根本没建，输入框一直卡在「选个角色，再发言」，
+    // 用户点完以为没反应，就发不出去了。
+    if (!identityPickForSend) {
+      if (choice.identityId) {
+        setActiveIdentityId(choice.identityId);
+        return;
+      }
+      const pid = view.kind === "post" || view.kind === "replyPage" ? view.post.id : "";
+      if (!pid) return;
+      setLoading(true);
+      try {
+        const res = await apiPost({
+          action: "save_identity",
+          token,
+          postId: pid,
+          displayName: choice.identityName || undefined,
+          emoji: choice.identityEmoji,
+          isHost: choice.mode === "host",
+          isAnonymous: choice.mode === "anonymous",
+        });
+        if (res.success && res.identity?.id) {
+          await loadIdentities(pid);
+          setActiveIdentityId(res.identity.id as string);
+        } else {
+          alert(res.error || "角色没建成，再试一次");
+        }
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     // 选中的身份记下来，后面发言一直用它，不用每句都问一次
     if (choice.identityId) setActiveIdentityId(choice.identityId);
-    if (!identityPickForSend) return;
     setIdentityPickForSend(false);
     if (view.kind === "post") {
       await handleReply(choice);
@@ -1477,7 +1510,12 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
               {/* 楼主：直接用楼主身份 */}
               {isPostOwner && !myIdentities.some((i) => i.is_host) && (
                 <button
-                  onClick={() => handleConfirmIdentity({ mode: "host" })}
+                  onClick={() =>
+                    handleConfirmIdentity({
+                      mode: "host",
+                      identityName: post.host_display || post.owner_display,
+                    })
+                  }
                   style={{
                     width: "100%", display: "flex", alignItems: "center", gap: 10,
                     padding: "11px 12px", marginBottom: 8, borderRadius: 12,
