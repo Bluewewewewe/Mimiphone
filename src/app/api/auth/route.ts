@@ -698,7 +698,20 @@ export async function POST(request: NextRequest) {
           .replace(/[?#].*$/, "")
           .replace(/\/+$/, "");
 
+      // 光比字符串还不够：同一个微博能写出好几种链接 ——
+      // 主页 weibo.com/u/1234567890、单条微博 weibo.com/1234567890/AbCdEf、
+      // 手机版 m.weibo.cn/u/1234567890，字符完全不同但都是一个人。
+      // 只按字符串查重的话，换个写法就能绑第二个号，先占的人就白占了。
+      // 所以先把 uid 抠出来比，抠不出来的（t.cn 短链、文章页）退回字符串比对。
+      const weiboUidOf = (raw: string): string | null => {
+        const m = String(raw || "").match(
+          /weibo\.(?:com|cn)\/(?:u\/)?(\d{6,})(?!\d)/i
+        );
+        return m ? m[1] : null;
+      };
+
       const myWeiboNorm = normWeiboLink(finalWeiboLink);
+      const myWeiboUid = weiboUidOf(finalWeiboLink);
       let weiboHit: { id: string; username: string; status: string } | null = null;
       if (myWeiboNorm) {
         const { data: linkRows } = await supabase
@@ -706,13 +719,21 @@ export async function POST(request: NextRequest) {
           .select("id, username, status, weibo_link")
           .not("weibo_link", "is", null);
 
-        const boundTo = (linkRows || []).find(
-          (r) => normWeiboLink(r.weibo_link as string) === myWeiboNorm
-        );
+        const boundTo = (linkRows || []).find((r) => {
+          if (normWeiboLink(r.weibo_link as string) === myWeiboNorm) return true;
+          return Boolean(
+            myWeiboUid && weiboUidOf(r.weibo_link as string) === myWeiboUid
+          );
+        });
         if (boundTo && !REUSABLE_SIGNUP_STATUS.has(boundTo.status as string)) {
+          // 这里以前会把占用的那个账号名报出来。撞上来的多半是陌生人，
+          // 等于把别人的用户名（有些人用户名就是手机号）白送出去。
+          // 现在只说「被占了」，本人该怎么办、不是本人该怎么办各给一条路。
           return NextResponse.json(
             {
-              error: `这个微博已经绑定过账号了（账号 ${boundTo.username}），一个微博只能绑一个号。如果那是你，直接用那个账号登录；忘记密码在登录页点「忘记密码」找回`,
+              code: "weibo_taken",
+              error:
+                "这个微博已经绑定过账号了，一个微博只能绑一个号。如果那是你，直接用那个账号登录（忘记密码在登录页点「忘记密码」找回）；如果不是你，说明有人先占了这个微博，点下面的「这个微博不是我的」提交申诉，管理员核实后会处理",
             },
             { status: 409 }
           );
@@ -843,6 +864,82 @@ export async function POST(request: NextRequest) {
           status: inserted.status,
           role: inserted.role,
         },
+      });
+    }
+
+    // ========== 注册时撞到「这个微博已经被别人绑了」的申诉 ==========
+    // 撞上来的多半是陌生人，注册页上不能让他看见占用的那个账号（有人用户名就是手机号）。
+    // 但也不能让他无处可去，所以留一条不登录就能走的路：
+    // 填自己的微博和联系方式交上来，落到密码重置那张待处理表里，
+    // note 前面加 [微博申诉] 区分，管理员在后台「密码重置」列表里就能看到。
+    if (action === "signup_dispute") {
+      const disputeLimit = rateLimit(request, "auth:dispute", 3, 60);
+      if (!disputeLimit.allowed) {
+        return NextResponse.json(
+          { error: "提交太频繁了，过一分钟再试" },
+          { status: 429 }
+        );
+      }
+
+      const disputeWeiboLink = String(body.weiboLink || "").trim();
+      const disputeWeiboName = String(body.weiboName || "").trim();
+      const disputeContact = String(body.contact || "").trim();
+      const disputeNote = String(body.note || "").trim();
+      const disputeUsername = String(body.username || "").trim();
+
+      if (!disputeWeiboLink && !disputeWeiboName) {
+        return NextResponse.json(
+          { error: "填一下你的微博昵称或主页链接，管理员要靠它核实" },
+          { status: 400 }
+        );
+      }
+      if (!disputeContact) {
+        return NextResponse.json(
+          { error: "留个联系方式（微信、QQ 或者邮箱都行），不然核实完找不到你" },
+          { status: 400 }
+        );
+      }
+
+      // 同一条微博反复点提交，别灌一堆重复记录进来
+      const { data: dupDispute } = await supabase
+        .from("password_reset_requests")
+        .select("id")
+        .eq("weibo_link", disputeWeiboLink)
+        .eq("status", "pending")
+        .maybeSingle();
+      if (dupDispute) {
+        return NextResponse.json({
+          success: true,
+          message: "这条申诉已经收到了，管理员核实后会联系你",
+        });
+      }
+
+      const { error: disputeError } = await supabase
+        .from("password_reset_requests")
+        .insert({
+          user_id: null,
+          username: disputeUsername || "（未填）",
+          weibo_name: disputeWeiboName,
+          weibo_link: disputeWeiboLink,
+          contact: disputeContact,
+          note: `[微博申诉] ${
+            disputeNote ||
+            "注册时提示这个微博已经被别人绑定了，但我是这个微博的主人"
+          }`,
+          status: "pending",
+        });
+
+      if (disputeError) {
+        console.error("提交微博申诉失败:", disputeError);
+        return NextResponse.json(
+          { error: "提交失败，稍后再试一次" },
+          { status: 500 }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        message: "申诉已提交，管理员核实后会联系你",
       });
     }
 

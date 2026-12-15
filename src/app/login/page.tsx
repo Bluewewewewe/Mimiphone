@@ -21,6 +21,7 @@ type AuthResponse = {
   error?: string
   message?: string
   pending?: boolean
+  code?: string
   banReason?: string
   data?: { token?: string; id?: string; username?: string; displayName?: string; createdAt?: string; registrationRank?: number }
 }
@@ -53,6 +54,14 @@ export default function LoginPage() {
   // 当天邮箱额度用完了就把「用邮箱注册」这条路关掉
   const [emailOpen, setEmailOpen] = useState(true)
   const [emailHint, setEmailHint] = useState('')
+  // 撞上「这个微博已经被别人绑了」。本人能去登录，不是本人得有条路申诉，
+  // 不然就卡死在注册页，只能私信找人
+  const [weiboTaken, setWeiboTaken] = useState(false)
+  const [showDispute, setShowDispute] = useState(false)
+  const [disputeContact, setDisputeContact] = useState('')
+  const [disputeNote, setDisputeNote] = useState('')
+  const [disputeBusy, setDisputeBusy] = useState(false)
+  const [disputeMsg, setDisputeMsg] = useState('')
 
   // 切到注册口时问一下今天邮箱还能不能用，用完了就把那条路置灰
   useEffect(() => {
@@ -236,9 +245,15 @@ export default function LoginPage() {
       const result = (await response.json()) as AuthResponse
 
       if (!response.ok || !result.success) {
+        // 微博被占是另一回事：本人去登录就行，不是本人得给他一条申诉的路
+        setWeiboTaken(result.code === 'weibo_taken')
+        setShowDispute(false)
+        setDisputeMsg('')
         setRegError(result.error || '注册失败，稍后再试')
         return
       }
+      setWeiboTaken(false)
+      setShowDispute(false)
       if (result.pending) {
         if (result.data?.id) {
           localStorage.setItem('registration_card_pending', JSON.stringify({
@@ -257,6 +272,47 @@ export default function LoginPage() {
       setRegError('网络错误，请重试')
     } finally {
       setBusy(false)
+    }
+  }
+
+  /**
+   * 微博被人先绑了，但那人不是我。
+   * 不用登录也能提交，落到后台的待处理列表里，管理员核实完会联系。
+   */
+  const handleDispute = async () => {
+    if (!disputeContact.trim()) {
+      setDisputeMsg('留个联系方式，不然核实完找不到你')
+      return
+    }
+    setDisputeBusy(true)
+    setDisputeMsg('')
+    try {
+      const response = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'signup_dispute',
+          username: account.trim(),
+          weiboName: regWeiboName.trim(),
+          weiboLink: regWeiboLink.trim(),
+          contact: disputeContact.trim(),
+          note: disputeNote.trim(),
+        }),
+      })
+      const result = (await response.json()) as AuthResponse
+      setDisputeMsg(
+        result.success
+          ? result.message || '申诉已提交，管理员核实后会联系你'
+          : result.error || '提交失败，稍后再试'
+      )
+      if (result.success) {
+        setDisputeContact('')
+        setDisputeNote('')
+      }
+    } catch {
+      setDisputeMsg('网络错误，请重试')
+    } finally {
+      setDisputeBusy(false)
     }
   }
 
@@ -479,6 +535,46 @@ export default function LoginPage() {
                   </div>
 
                   {regError && <p className={styles.regError}>{regError}</p>}
+
+                  {/* 撞上「这个微博已经被别人绑了」才出现。
+                      本人：去登录就行；不是本人：这里申诉，不用登录也能提交 */}
+                  {weiboTaken && !showDispute && (
+                    <button
+                      className={styles.link}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', marginTop: 6 }}
+                      onClick={() => setShowDispute(true)}
+                    >
+                      这个微博不是我的，去申诉
+                    </button>
+                  )}
+
+                  {weiboTaken && showDispute && (
+                    <div style={{ marginTop: 10 }}>
+                      <div className={styles.regLabel}>联系方式 *</div>
+                      <input
+                        className={styles.regInput}
+                        value={disputeContact}
+                        onChange={(event) => setDisputeContact(event.target.value)}
+                        placeholder="微信 / QQ / 邮箱，核实完得能找到你"
+                      />
+                      <div className={styles.regLabel} style={{ marginTop: 8 }}>补充说明</div>
+                      <input
+                        className={styles.regInput}
+                        value={disputeNote}
+                        onChange={(event) => setDisputeNote(event.target.value)}
+                        placeholder="比如这个微博一直是我在用，主页发过什么"
+                      />
+                      <button
+                        className={styles.regSubmit}
+                        onClick={handleDispute}
+                        disabled={disputeBusy}
+                        style={{ marginTop: 8 }}
+                      >
+                        {disputeBusy ? '提交中…' : '提交申诉'}
+                      </button>
+                      {disputeMsg && <p className={styles.regError}>{disputeMsg}</p>}
+                    </div>
+                  )}
 
                   <button className={styles.regSubmit} onClick={handleRegister} disabled={busy}>
                     {busy ? '提交中…' : registerMode === 'invite' ? '提交注册申请' : '用邮箱注册'}

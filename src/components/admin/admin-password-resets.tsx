@@ -113,10 +113,14 @@ export function AdminPasswordResets({ token }: Props) {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
-          <h2 className="text-xl font-bold text-white">密码重置申请</h2>
+          <h2 className="text-xl font-bold text-white">密码重置 / 微博申诉</h2>
           <p className="mt-1 text-xs text-purple-300">
             用户忘了密码会在这里提交。点「发验证码」生成 6 位码（30 分钟内有效），发给他，
             他在登录页自己设新密码；也可以「重置密码」直接给一个临时密码。
+            <br />
+            另外注册时撞到「这个微博已经被别人绑了」的人也会提申诉过来，
+            说明里带「[微博申诉]」前缀。核实他确实是微博主人后，去用户管理把占用那个号驳回，
+            再让他重新注册；不是本人就驳回申诉。
           </p>
         </div>
         <div className="flex gap-2">
