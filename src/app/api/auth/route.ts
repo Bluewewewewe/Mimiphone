@@ -730,6 +730,7 @@ export async function POST(request: NextRequest) {
         email: regEmail,
         role,
         status: "pending",
+        verify_status: "pending",
         invite_code_used: normalizedCode,
         referrer_id: inviterId,
         signup_channel: byEmail ? "email" : "invite",
