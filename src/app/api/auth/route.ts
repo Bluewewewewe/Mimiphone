@@ -1113,6 +1113,11 @@ export async function POST(request: NextRequest) {
       });
 
       const actIsAdmin = isAdmin(target) || isSuperAdmin(target);
+      const { count: registrationRank } = await supabase
+        .from("users")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "approved")
+        .lte("created_at", target.created_at as string);
 
       return NextResponse.json({
         success: true,
@@ -1121,6 +1126,8 @@ export async function POST(request: NextRequest) {
           id: target.id,
           username: target.username,
           displayName: target.display_name,
+          createdAt: target.created_at,
+          registrationRank: registrationRank || 1,
           level: target.level,
           role: target.role || "user",
           weiboVerified: target.weibo_verified,
