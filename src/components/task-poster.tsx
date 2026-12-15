@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
-import { ArrowLeft, Check, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Flame, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   MAX_PHOTOS_PER_MODULE,
   type DailyTask,
@@ -209,6 +209,12 @@ export default function TaskPoster({
                 {task.subtitle ? <p className="wn-subtitle">{task.subtitle}</p> : null}
               </>
             )}
+            {task.important ? (
+              <p className="wn-flag">
+                <Flame size={12} />
+                重要任务 · 优先完成
+              </p>
+            ) : null}
           </section>
 
           {isWeiboNight ? (
@@ -615,6 +621,20 @@ export default function TaskPoster({
           font-size: 12px;
           font-weight: 600;
           color: #4f5420;
+        }
+        .wn-flag {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          margin: 12px 0 0;
+          padding: 4px 10px;
+          border-radius: 999px;
+          background: rgba(255, 253, 240, 0.92);
+          color: #b3391f;
+          font-size: 11px;
+          font-weight: 800;
+          letter-spacing: 0.02em;
         }
 
         .wn-threshold {
