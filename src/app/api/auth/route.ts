@@ -857,7 +857,8 @@ export async function POST(request: NextRequest) {
         retryPayload.reviewed_by = null;
         retryPayload.reviewed_at = null;
         retryPayload.review_result = null;
-        retryPayload.review_reason = null;
+        // 上次的驳回理由留着别清：管理员再审这个人时要先知道上回为什么拒的、这次改没改。
+        // 真正通过的时候 finalizeReview 会把它清掉。
         const r = await supabase
           .from("users")
           .update(retryPayload)
@@ -2773,6 +2774,77 @@ export async function POST(request: NextRequest) {
         });
       }
       return NextResponse.json({ success: true, available: true, hint: "" });
+    }
+
+    // ========== 查这个人上次提交有没有被拒（让被拒的人知道原因） ==========
+    // 被拒的人一般不会去登录页看提示，而是直接回来把表再填一遍。
+    // 注册表单填完邮箱/微博就先问一句，别让他整张表填完才发现自己早被拒过。
+    if (action === "check_signup_status") {
+      const probeEmail = String(body.email || "").trim();
+      const probeUser = String(body.username || "").trim();
+      const rawLink = String(body.weiboLink || "").trim();
+      // 微博链接有人贴完整 URL、有人只贴 uid，取最后一段数字当特征
+      const probeUid = rawLink
+        ? (rawLink.split(/[/?=&]/).filter(Boolean).pop() || rawLink)
+        : "";
+
+      let hit: Record<string, unknown> | null = null;
+      const lookups: Array<() => Promise<Record<string, unknown> | null>> = [];
+      if (probeEmail) {
+        lookups.push(async () => {
+          const { data } = await supabase
+            .from("users")
+            .select("username,status,review_reason")
+            .ilike("email", probeEmail)
+            .in("status", ["rejected", "pending"])
+            .order("updated_at", { ascending: false })
+            .limit(1);
+          return (data && data[0]) || null;
+        });
+      }
+      if (probeUid) {
+        lookups.push(async () => {
+          const { data } = await supabase
+            .from("users")
+            .select("username,status,review_reason")
+            .ilike("weibo_link", `%${probeUid}%`)
+            .in("status", ["rejected", "pending"])
+            .order("updated_at", { ascending: false })
+            .limit(1);
+          return (data && data[0]) || null;
+        });
+      }
+      if (probeUser) {
+        lookups.push(async () => {
+          const { data } = await supabase
+            .from("users")
+            .select("username,status,review_reason")
+            .ilike("username", probeUser)
+            .in("status", ["rejected", "pending"])
+            .order("updated_at", { ascending: false })
+            .limit(1);
+          return (data && data[0]) || null;
+        });
+      }
+      for (const lookup of lookups) {
+        hit = await lookup();
+        if (hit) break;
+      }
+      if (!hit) return NextResponse.json({ success: true, found: false });
+
+      const reason = String(hit.review_reason || "").trim();
+      const isRejected = String(hit.status) === "rejected";
+      return NextResponse.json({
+        success: true,
+        found: true,
+        status: hit.status,
+        reason,
+        message: isRejected
+          ? reason
+            ? `你上次提交被拒了，原因：${reason}。按这个改好可以直接再提交一次`
+            : "你上次提交被拒了。改好资料可以直接再提交一次；想知道具体原因，微博私信米米宇宙"
+          : "你有一份申请还在审核队列里，不用重复提交，等着就行",
+      });
     }
 
     // ========== 邮箱注册开关：读（管理员都能看，只有超管能改） ==========

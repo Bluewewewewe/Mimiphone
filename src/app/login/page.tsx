@@ -62,6 +62,8 @@ export default function LoginPage() {
   const [disputeNote, setDisputeNote] = useState('')
   const [disputeBusy, setDisputeBusy] = useState(false)
   const [disputeMsg, setDisputeMsg] = useState('')
+  // 被拒过的人回来重新注册时，把上次被拒的原因先摆到脸上
+  const [rejectNotice, setRejectNotice] = useState('')
 
   // 切到注册口时问一下今天邮箱还能不能用，用完了就把那条路置灰
   useEffect(() => {
@@ -84,6 +86,24 @@ export default function LoginPage() {
       .catch(() => { /* 查不到就当能用，别拦着人注册 */ })
     return () => { alive = false }
   }, [mode])
+
+  // 被拒的人一般不会去登录页看提示，而是直接回来重填一遍。
+  // 填完邮箱/微博就先问一句上次被拒的原因，别让他整张表填完才知道。
+  const probeSignupStatus = async (patch: { email?: string; weiboLink?: string; username?: string }) => {
+    try {
+      const response = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'check_signup_status', ...patch }),
+      })
+      const result = await response.json()
+      // 换了邮箱/微博之后查不到，就把上一条提示收掉，别拿旧信息误导人
+      if (result?.found && result.message) setRejectNotice(result.message)
+      else setRejectNotice('')
+    } catch {
+      /* 查不到就算了，别拦着人注册 */
+    }
+  }
 
   // 登录 / 注册成功直接进桌面。原来这里会弹「你想怎么称呼爸爸」那套引导，
   // 按主人要求去掉；没设置过就静默写入默认称呼，保证桌面有名字可显示。
@@ -440,12 +460,35 @@ export default function LoginPage() {
                     </p>
                   )}
 
+                  {/* 上次被拒过就把原因先摆出来，别让人整张表填完才知道 */}
+                  {rejectNotice && (
+                    <div
+                      style={{
+                        background: '#fff8e1',
+                        border: '1px solid #f0c36d',
+                        borderRadius: 10,
+                        padding: '10px 12px',
+                        marginBottom: 12,
+                        fontSize: 13,
+                        lineHeight: 1.55,
+                        color: '#7a5300',
+                        whiteSpace: 'pre-wrap',
+                      }}
+                    >
+                      {rejectNotice}
+                    </div>
+                  )}
+
                   <div className={styles.regField}>
                     <div className={styles.regLabel}>用户名 *</div>
                     <input
                       className={styles.regInput}
                       value={account}
                       onChange={(event) => setAccount(event.target.value)}
+                      onBlur={() => {
+                        const name = account.trim()
+                        if (name.length >= 2) probeSignupStatus({ username: name })
+                      }}
                       placeholder="自己起一个，登录时用，不是手机号"
                       autoComplete="username"
                     />
@@ -495,6 +538,10 @@ export default function LoginPage() {
                       type="email"
                       value={regEmail}
                       onChange={(event) => setRegEmail(event.target.value)}
+                      onBlur={() => {
+                        const mail = regEmail.trim()
+                        if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) probeSignupStatus({ email: mail })
+                      }}
                       placeholder="用来收激活邮件和找回密码"
                       autoComplete="email"
                       inputMode="email"
@@ -517,6 +564,10 @@ export default function LoginPage() {
                       className={styles.regInput}
                       value={regWeiboLink}
                       onChange={(event) => setRegWeiboLink(event.target.value)}
+                      onBlur={() => {
+                        const link = regWeiboLink.trim()
+                        if (link.length >= 5) probeSignupStatus({ weiboLink: link })
+                      }}
                       placeholder="https://weibo.com/u/..."
                       inputMode="url"
                     />
