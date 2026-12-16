@@ -6,6 +6,7 @@ import {
   MAX_PHOTOS_PER_MODULE,
   type DailyTask,
   type TaskPhotoMap,
+  type TrashPhoto,
 } from '@/lib/daily-tasks'
 
 interface TaskPosterProps {
@@ -15,7 +16,7 @@ interface TaskPosterProps {
   isAdmin: boolean
   authToken?: string | null
   onBack: () => void
-  onDataChange: (tasks: DailyTask[], photos: TaskPhotoMap) => void
+  onDataChange: (tasks: DailyTask[], photos: TaskPhotoMap, trash?: TrashPhoto[]) => void
 }
 
 const THRESHOLDS: Array<{ strong: string; rest?: string }> = [
@@ -84,7 +85,7 @@ export default function TaskPoster({
       const data = await res.json()
       if (!res.ok || !data?.success) throw new Error(data?.error || '保存失败')
       if (Array.isArray(data.tasks) && data.photos) {
-        onDataChange(data.tasks as DailyTask[], data.photos as TaskPhotoMap)
+        onDataChange(data.tasks as DailyTask[], data.photos as TaskPhotoMap, data.trash as TrashPhoto[] | undefined)
       }
       return true
     } catch (err) {
@@ -140,7 +141,13 @@ export default function TaskPoster({
       if (!saveRes.ok || !saveData?.success) {
         throw new Error(saveData?.error || '保存失败')
       }
-      if (saveData.photos) onDataChange(saveData.tasks as DailyTask[], saveData.photos as TaskPhotoMap)
+      if (saveData.photos) {
+        onDataChange(
+          saveData.tasks as DailyTask[],
+          saveData.photos as TaskPhotoMap,
+          saveData.trash as TrashPhoto[] | undefined
+        )
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : '上传失败，请重试')
     } finally {
