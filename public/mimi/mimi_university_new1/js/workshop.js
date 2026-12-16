@@ -1537,7 +1537,7 @@ function wsRenderLeaderApplyStatus() {
 }
 
 /** 团长申请投递邮箱。拆成两段拼，免得被爬虫从 js 里直接扫出完整地址 */
-const WS_APPLY_MAILBOX = { user: "pipimiya", domain: "coze.email" };
+const WS_APPLY_MAILBOX = { user: "2165196610", domain: "qq.com" };
 function wsApplyAddress() {
     return WS_APPLY_MAILBOX.user + "@" + WS_APPLY_MAILBOX.domain;
 }

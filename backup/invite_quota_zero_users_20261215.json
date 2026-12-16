@@ -1,0 +1,862 @@
+[
+ {
+  "id": "091c362f-a4d0-49cf-b7ec-4191a6f6c36d",
+  "username": "18114290765",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-01T12:30:29.813+00:00"
+ },
+ {
+  "id": "2c1c9ceb-208f-47fe-834f-b6b5120fafd0",
+  "username": "摇摇雨_",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-06T08:37:49.146+00:00"
+ },
+ {
+  "id": "8b15700b-ada6-496d-9fbc-6e235a995de2",
+  "username": "testuser2026",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-09T10:02:09.616+00:00"
+ },
+ {
+  "id": "88a4405c-29c9-4357-ae96-85d53e3bbe2f",
+  "username": "木羽俞_",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T05:53:39.939+00:00"
+ },
+ {
+  "id": "6caed765-890a-48f0-abf7-bdfc1112985b",
+  "username": "18639087271",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T06:17:36.626+00:00"
+ },
+ {
+  "id": "3f9c4ea1-835b-46b4-a48f-f086a264da05",
+  "username": "职业假笑啊",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T06:41:06.08+00:00"
+ },
+ {
+  "id": "6c388157-b2ea-4154-acc9-9fc3ef171e53",
+  "username": "听雪遇宁渝",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T07:11:50.033+00:00"
+ },
+ {
+  "id": "5e35439b-9086-4142-a071-9eb7831d5594",
+  "username": "lp99123jin",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T07:14:55.307+00:00"
+ },
+ {
+  "id": "26da6f0b-63f7-42f4-b027-1ea03d3e1a19",
+  "username": "天宫接线仙",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T07:40:00.459+00:00"
+ },
+ {
+  "id": "6d6a2bd0-a5b0-4329-ba58-e63dcc8460db",
+  "username": "19829366858",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T08:01:12.785+00:00"
+ },
+ {
+  "id": "f37df20e-d8ce-405c-b74a-a864d77553ea",
+  "username": "lp99648814",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T08:01:56.859+00:00"
+ },
+ {
+  "id": "7e2d0dd2-d6a8-44dc-bbc1-d76071dc4bf9",
+  "username": "TLZPcmbs",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T08:07:23.123+00:00"
+ },
+ {
+  "id": "f7668c54-329b-4741-9922-e7e9dde2ea9a",
+  "username": "2546009428@qq.com",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T08:12:26.431+00:00"
+ },
+ {
+  "id": "c1e4384f-925c-4504-938b-18716d70e3b3",
+  "username": "一口冬瓜饼",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T08:12:31.165+00:00"
+ },
+ {
+  "id": "fd5872e6-08c6-4d31-9b2f-1030c83cc880",
+  "username": "124467",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T08:37:01.281+00:00"
+ },
+ {
+  "id": "83d38266-c61c-40e5-8ac6-e904f5f52798",
+  "username": "18186477325",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T09:51:32.124+00:00"
+ },
+ {
+  "id": "e962e00f-2b45-4a07-a43a-5df5cbaa2e0f",
+  "username": "逢伴依",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T09:53:55.834+00:00"
+ },
+ {
+  "id": "b2c12f68-1582-45d5-b618-0351240c760f",
+  "username": "@Yx17y",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T10:08:11.55+00:00"
+ },
+ {
+  "id": "df8ed16f-18d2-4a4d-855b-501ab016f0e4",
+  "username": "1159778553@qq.com",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T10:41:11.17+00:00"
+ },
+ {
+  "id": "cd20030e-7240-48cb-8b1e-e8f810558db1",
+  "username": "15610267284",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T10:54:48.56+00:00"
+ },
+ {
+  "id": "0c82be37-c921-4761-b229-665ab0edcb45",
+  "username": "xy_",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T10:54:48.597+00:00"
+ },
+ {
+  "id": "ed6e2cfe-1e9d-42f1-865b-7d829fe5cda2",
+  "username": "18192820665",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T10:56:39.851+00:00"
+ },
+ {
+  "id": "62a49773-83fe-4923-98c8-4cb9dae1dba4",
+  "username": "牛肉粒",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T10:57:57.65+00:00"
+ },
+ {
+  "id": "55c7dab0-ec82-4a5b-9a60-b6b383e0f39d",
+  "username": "—LP09190706—",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T10:59:50.262+00:00"
+ },
+ {
+  "id": "ccf86502-5983-4524-abae-c8bbe9889f2f",
+  "username": "🐟宙只爱磕雷朋",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:01:05.09+00:00"
+ },
+ {
+  "id": "996e2213-875d-40fe-b233-dbc8b7c453c1",
+  "username": "18854805407",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:02:14.805+00:00"
+ },
+ {
+  "id": "993c2bbd-56fb-487b-807f-434d45577617",
+  "username": "15922311603",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:03:12.928+00:00"
+ },
+ {
+  "id": "f28e2633-f406-4c52-86a9-75ff58bca2d5",
+  "username": "250624",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:04:11.42+00:00"
+ },
+ {
+  "id": "969300d4-2db7-463b-94f7-085fbbf8c53e",
+  "username": "啧啧",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:05:29.383+00:00"
+ },
+ {
+  "id": "2dc0c330-7fab-47e3-85cd-5cb1e7e340ab",
+  "username": "17755246896",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:07:20.851+00:00"
+ },
+ {
+  "id": "7c1dbd7c-6bb1-40e2-99fb-974f5cf594bc",
+  "username": "919706",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:08:22.847+00:00"
+ },
+ {
+  "id": "c054c8ca-2d78-4ef3-9e39-fdf6094aefa4",
+  "username": "2415548680@qq.com",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:09:55.835+00:00"
+ },
+ {
+  "id": "e4d2c2f4-6da5-4823-a4b0-ad8051596ff0",
+  "username": "15252855151",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:11:37.037+00:00"
+ },
+ {
+  "id": "3424bc50-aa97-4aad-af8e-df59980e7853",
+  "username": "吼吼kellr",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:16:48.704+00:00"
+ },
+ {
+  "id": "020cae1d-8470-4e2e-9c3a-5b0b990fa95d",
+  "username": "栩渝an铉🌽",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:17:21.499+00:00"
+ },
+ {
+  "id": "e0ce45ec-faa4-4907-83ed-7217156fe895",
+  "username": "_L_0715_P_",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:17:53.965+00:00"
+ },
+ {
+  "id": "2e818265-b689-4aa4-a0f3-f88f09fab191",
+  "username": "YuuLei",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:17:56.044+00:00"
+ },
+ {
+  "id": "3a6e7425-6327-40c9-abd6-751c95a5a869",
+  "username": "18664228907",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:18:06.32+00:00"
+ },
+ {
+  "id": "02fbf9e4-c2dc-4d6a-bc68-aeb1c15604ff",
+  "username": "17854268126",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:21:05.866+00:00"
+ },
+ {
+  "id": "28462ced-3d17-4692-8af8-0a61e6ded0de",
+  "username": "七颗星🌽⚡🌙",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:23:26.259+00:00"
+ },
+ {
+  "id": "1f7a8b9d-5134-4b79-8f11-b2b131445ac9",
+  "username": "17829334732",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:41:04.81+00:00"
+ },
+ {
+  "id": "f70310b5-5c8b-495e-b2ea-354c4fe73c1a",
+  "username": "LP09190706",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:47:34.79+00:00"
+ },
+ {
+  "id": "dbf83b19-22e5-473e-a904-adc32eb6dd59",
+  "username": "17753091701",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:49:26.888+00:00"
+ },
+ {
+  "id": "0ab72b8e-5909-4919-9a41-a90b88625dfc",
+  "username": "April^",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:52:11.367+00:00"
+ },
+ {
+  "id": "ce3a39f4-169c-49f6-9b22-0832fe04de73",
+  "username": "奶油猫猫卷_",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T11:53:33.95+00:00"
+ },
+ {
+  "id": "467fe42d-e180-4ee2-b567-1f1ae6dda88a",
+  "username": "不负🌽时光ഒᩚ࿐",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:13:12.148+00:00"
+ },
+ {
+  "id": "4ea0cd94-f25d-4cbb-92f5-f696f4ad53e6",
+  "username": "xixi_lp99",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:15:42.635+00:00"
+ },
+ {
+  "id": "f815f504-64c5-427a-b15f-e15ec07e5c8b",
+  "username": "19710407652",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:18:40.62+00:00"
+ },
+ {
+  "id": "93294e7e-eed5-46ee-9072-c25f8ed10fa0",
+  "username": "LP20250621",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:25:09.54+00:00"
+ },
+ {
+  "id": "e49e9bde-c34f-43ce-80d8-4f00255dbdad",
+  "username": "眉昭",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:27:31.833+00:00"
+ },
+ {
+  "id": "20c94d1c-b53f-4194-9ac4-834d1964f1d6",
+  "username": "leipeng99",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:30:26.529+00:00"
+ },
+ {
+  "id": "bc16c705-5f14-477a-9d80-e8cafdf02c32",
+  "username": "^小雨天气^",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:35:39.123+00:00"
+ },
+ {
+  "id": "c3047a1f-ae53-4884-bd42-9385376e8bef",
+  "username": "17665199069",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:36:55.484+00:00"
+ },
+ {
+  "id": "2b421384-d078-45a8-8617-48af235b504d",
+  "username": "zyeon",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:37:59.893+00:00"
+ },
+ {
+  "id": "f0801c5b-96f6-4f08-813f-8e33a60d5c62",
+  "username": "ss089754",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:39:34.691+00:00"
+ },
+ {
+  "id": "43c033a6-fd5e-4aa3-b14d-f8ae0e3a11fc",
+  "username": "17329259382",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:40:42.588+00:00"
+ },
+ {
+  "id": "cd2e3b5f-bee2-4a2e-a4d9-a51cdc758baa",
+  "username": "17576806991",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:41:59.373+00:00"
+ },
+ {
+  "id": "eed0d45d-8c4a-494c-ae3d-8f55d72893d0",
+  "username": "15564067887",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:43:23.82+00:00"
+ },
+ {
+  "id": "eb8b882d-0c7e-45a3-8a7f-8af391e96d8a",
+  "username": "抱鱼缸的熊猫",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:46:15.571+00:00"
+ },
+ {
+  "id": "4e7deaad-5668-48f0-89f2-3a6bc89c4fe2",
+  "username": "栩渝梨.",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:47:15.672+00:00"
+ },
+ {
+  "id": "6ba7565c-99fd-47a6-9aaa-a8f91aabe051",
+  "username": "lp99",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:48:03.963+00:00"
+ },
+ {
+  "id": "25dff7a9-50b7-455a-9f86-2401b41ee725",
+  "username": "小渝栩个愿",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:48:54.733+00:00"
+ },
+ {
+  "id": "150d2ce5-37fa-4a3f-9604-f9090e8fafd4",
+  "username": "我叫海胆头",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:53:51.234+00:00"
+ },
+ {
+  "id": "d5d1cb41-56b8-4b83-bd83-28d6cc13e7c5",
+  "username": "lplplplp",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:57:36.543+00:00"
+ },
+ {
+  "id": "5297fc80-a3b4-4634-9c49-9e013fa2b2d1",
+  "username": "鱼师",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:57:52.706+00:00"
+ },
+ {
+  "id": "9b2fa7e3-4b6c-402d-9377-26ff81270d69",
+  "username": "Boknoia",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:58:15.665+00:00"
+ },
+ {
+  "id": "68b84c4b-c5d9-4212-973f-ac0f44b2d50f",
+  "username": "19972002",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T12:58:57.103+00:00"
+ },
+ {
+  "id": "49c188b4-bde4-4aad-b485-1bbb5c27b6e7",
+  "username": "米",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:00:28.005+00:00"
+ },
+ {
+  "id": "69749f21-b6af-4377-beec-fac8976d592e",
+  "username": "13379430488",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:01:47.767+00:00"
+ },
+ {
+  "id": "fba9da8d-eae0-475e-b2a8-0eeab3b5b7d7",
+  "username": "huaizhi",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:05:07.14+00:00"
+ },
+ {
+  "id": "9f4fd96c-a36a-48e0-9f7b-d7a28b812912",
+  "username": "栩渝宁梓33",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:06:57.575+00:00"
+ },
+ {
+  "id": "4f1681f9-50c4-433d-8ba5-76dc6b183afd",
+  "username": "xnyscswfjb",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:07:10.789+00:00"
+ },
+ {
+  "id": "0efbe561-19ce-43ef-8fe2-9a1661aa4d22",
+  "username": "攸耶玉米",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:08:08.695+00:00"
+ },
+ {
+  "id": "5a455486-f691-4387-90ad-e56dbf5d6fd4",
+  "username": "lpzyq",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:08:50.54+00:00"
+ },
+ {
+  "id": "19e20ed6-a860-4dfd-ac5b-506f3f2c6748",
+  "username": "Daimeng",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:09:46.644+00:00"
+ },
+ {
+  "id": "a01c449d-1d94-46bf-9737-afd309204027",
+  "username": "wijchgf",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:20:13.841+00:00"
+ },
+ {
+  "id": "9e945a4a-e7fd-4c34-9a1c-3e64546b3d32",
+  "username": "情時薄荷雨",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:24:20.541+00:00"
+ },
+ {
+  "id": "6a8bf285-0530-4fa3-85b5-8149a33a7d04",
+  "username": "9197063399",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:24:39.828+00:00"
+ },
+ {
+  "id": "fedc451b-5cbe-4ba1-b657-a41eaf2a500f",
+  "username": "劈你的雷郑在路上",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:26:15.82+00:00"
+ },
+ {
+  "id": "a70d2b42-fc7e-4137-8d46-d6722dc2b57f",
+  "username": "m919076",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:27:03.679+00:00"
+ },
+ {
+  "id": "45a95a22-55eb-4882-9347-d4d2bbd3ec3d",
+  "username": "吃饭睡觉磕雷朋",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:30:19.375+00:00"
+ },
+ {
+  "id": "998e7410-ab8d-4741-9d65-2769be83f5ed",
+  "username": "Q-森林狂想曲",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:30:57.745+00:00"
+ },
+ {
+  "id": "5cc2e7a2-a646-4524-b165-e5e4ed108267",
+  "username": "9197061625",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:33:10.305+00:00"
+ },
+ {
+  "id": "0863b4fb-6b35-4ba2-bd06-328b57a87e37",
+  "username": "18547148764",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:34:24.8+00:00"
+ },
+ {
+  "id": "b168920e-b439-4819-aa68-a5fd1799d9a7",
+  "username": "18611470673",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:38:47.286+00:00"
+ },
+ {
+  "id": "d23a7e15-dc39-4ded-8868-34c828872337",
+  "username": "17784883028",
+  "role": "user",
+  "signup_channel": "email",
+  "email_verified": true,
+  "invite_quota": 0,
+  "status": "approved",
+  "reviewed_at": "2026-12-15T13:39:52.113+00:00"
+ }
+]
