@@ -230,6 +230,12 @@ export default function LoginPage() {
       setRegError('微博主页链接要带 https://，或者直接填 weibo.com/xxx')
       return
     }
+    // 装扮商城、超话页、单条微博这些链接看着像微博，其实认不出是谁，
+    // 而且两个人填同一个装扮商城链接会被判成同一个微博，后到的永远注册不了。
+    if (!regWeiboLink.trim().match(/weibo\.(?:com|cn)\/(?:u\/|profile\/)?(\d{6,})(?!\d)/i)) {
+      setRegError('这个链接认不出是哪个微博。打开微博 → 我 → 点自己的头像 → 右上角「…」→ 复制链接，链接里要带 u/ 加一串数字，比如 https://weibo.com/u/1234567890')
+      return
+    }
     // 超话等级是注册须知里写死的第一道门槛，低于 8 级不用提交，省得两边来回
     const levelNum = parseInt(regWeiboLevel.trim(), 10)
     if (!regWeiboLevel.trim() || Number.isNaN(levelNum)) {

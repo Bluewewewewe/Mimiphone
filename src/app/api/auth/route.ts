@@ -750,16 +750,30 @@ export async function POST(request: NextRequest) {
       // 主页 weibo.com/u/1234567890、单条微博 weibo.com/1234567890/AbCdEf、
       // 手机版 m.weibo.cn/u/1234567890，字符完全不同但都是一个人。
       // 只按字符串查重的话，换个写法就能绑第二个号，先占的人就白占了。
-      // 所以先把 uid 抠出来比，抠不出来的（t.cn 短链、文章页）退回字符串比对。
+      // 所以先把 uid 抠出来比；抠不出来的现在直接拒收（见下面），不再退回字符串比对。
       const weiboUidOf = (raw: string): string | null => {
+        // m.weibo.cn/profile/6008462410 这种也要认，不然手机端复制出来的链接全被判成无效
         const m = String(raw || "").match(
-          /weibo\.(?:com|cn)\/(?:u\/)?(\d{6,})(?!\d)/i
+          /weibo\.(?:com|cn)\/(?:u\/|profile\/)?(\d{6,})(?!\d)/i
         );
         return m ? m[1] : null;
       };
 
       const myWeiboNorm = normWeiboLink(finalWeiboLink);
       const myWeiboUid = weiboUidOf(finalWeiboLink);
+      // 抠不出 uid 的链接（装扮商城、超话页、单条微博、文章页）根本认不出是谁，
+      // 归一化之后还全长一个样：两个人各自从自己主页点进装扮商城分享出来的链接，
+      // 去掉参数后都是 new.vip.weibo.cn/decoratemall/home，于是被判成同一个微博，
+      // 后到的人永远注册不了，还以为是别人占了他的微博。这种链接一律不收。
+      if (!myWeiboUid) {
+        return NextResponse.json(
+          {
+            error:
+              "这个微博链接认不出是哪个账号。打开微博 → 我 → 点自己的头像 → 右上角「…」→ 复制链接，链接里要带 u/ 加一串数字，比如 https://weibo.com/u/1234567890",
+          },
+          { status: 400 }
+        );
+      }
       let weiboHit: { id: string; username: string; status: string } | null = null;
       if (myWeiboNorm) {
         const { data: linkRows } = await supabase
