@@ -49,12 +49,11 @@ async function readEmailSignupOpen(
 }
 
 /**
- * 2026-12-15 这天邮件额度提前烧完了，一批人审核通过了却收不到激活邮件，
- * 全卡在门外进不来。当天临时改成「邮件发不出去就直接放行」。
- * 只对这一天生效，过了 16 号 0 点自动恢复成必须点邮件里的激活链接。
- * 以后不会再走到这一步：额度不够的话注册那一步就拦住了，人根本进不来队列。
+ * 邮件额度一天只有 100 封，用完之后审核通过的人收不到激活邮件，就永远卡在门外，
+ * 只能管理员一个个手动激活。这个规则现在固定成长期逻辑，不再按日期开关：
+ *   审核通过 + 邮箱注册 + 激活邮件没发出去 → 直接放行，允许登录。
+ * 判断分别在 finalizeReview 和 approve_user 里各兜一次。
  */
-const AUTO_ACTIVATE_UNTIL = new Date("2026-12-16T00:00:00+08:00").getTime();
 
 /**
  * 这些状态的账号还没真正进站，本人回来重提时直接复用原记录，
@@ -1636,20 +1635,18 @@ export async function POST(request: NextRequest) {
                 mailResult.reason,
                 mailResult.message
               );
-              // 12-15 当天特批：额度提前烧完，人已经审过了，再让他去收一封
-              // 永远发不出来的邮件等于晾在门外，当天直接放行。
-              // 过了 16 号 0 点这段就不走了，恢复成必须点邮件里的激活链接。
-              if (Date.now() < AUTO_ACTIVATE_UNTIL) {
-                await supabase
-                  .from("users")
-                  .update({
-                    email_verified: true,
-                    activation_token: null,
-                    activation_expires_at: null,
-                  })
-                  .eq("id", targetId);
-                autoActivated = true;
-              }
+              // 邮件没发出去（额度烧完、地址写错、发信服务抽风都算）。
+              // 人已经审过了，再让他去收一封永远到不了的邮件，等于晾在门外，
+              // 还得管理员一个个手动激活。直接放行。
+              await supabase
+                .from("users")
+                .update({
+                  email_verified: true,
+                  activation_token: null,
+                  activation_expires_at: null,
+                })
+                .eq("id", targetId);
+              autoActivated = true;
             }
           }
         } catch (e) {
@@ -1853,13 +1850,12 @@ export async function POST(request: NextRequest) {
 
       // 兜底：万一上面没走到（比如这人没有激活目标、或者写 token 就失败了），
       // 这里再看一眼配额 —— 满了就补一次激活，别让人卡在门外。
-      // 同样只在 12-15 当天有效，过点就老老实实等邮件激活。
       type ApprovedTargetRow = {
         signup_channel: string | null;
         email_verified: boolean | null;
       };
       let approvedTarget: ApprovedTargetRow | null = null;
-      if (!autoActivatedForQuota && Date.now() < AUTO_ACTIVATE_UNTIL) {
+      if (!autoActivatedForQuota) {
         const { data: targetRow } = await supabase
           .from("users")
           .select("signup_channel, email_verified")
