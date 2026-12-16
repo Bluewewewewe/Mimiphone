@@ -164,9 +164,11 @@ export default function DailyTasksApp({ onClose, isAdmin, authToken }: DailyTask
   }
 
   const activeTask = tasks.find((t) => t.id === activeTaskId) || null
-  const sortedTasks = [...tasks].sort((a, b) => Number(b.important) - Number(a.important))
-  const notes = sortedTasks.filter((t) => t.kind === 'note')
-  const plainTasks = sortedTasks.filter((t) => t.kind !== 'note')
+  const sortedTasks = [...tasks].sort(
+    (a, b) =>
+      Number(b.important) - Number(a.important) ||
+      Number(b.kind === 'note') - Number(a.kind === 'note')
+  )
 
   if (trashOpen) {
     return (
@@ -219,96 +221,6 @@ export default function DailyTasksApp({ onClose, isAdmin, authToken }: DailyTask
     )
   }
 
-  function openTask(task: DailyTask) {
-    if (task.kind === 'note') {
-      setNoteOpen(task.id)
-      return
-    }
-    setActiveTaskId(task.id)
-  }
-
-  function renderCard(task: DailyTask) {
-    const isNote = task.kind === 'note'
-    const preview = isNote ? task.subtitle || notePreview(task) : task.subtitle
-    return (
-      <div
-        key={task.id}
-        className={`dt-card${task.important ? ' is-important' : ''}${isNote ? ' is-note' : ''}`}
-        role="button"
-        tabIndex={0}
-        onClick={() => openTask(task)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            openTask(task)
-          }
-        }}
-      >
-        <span className="dt-card-icon" aria-hidden="true">
-          {task.icon}
-        </span>
-        <span className="dt-card-text">
-          <span className="dt-card-title">
-            {task.important ? (
-              <span className="dt-card-star">
-                <Flame size={11} />
-                重要
-              </span>
-            ) : null}
-            {task.title}
-            {task.id === WEIBO_NIGHT_ID ? <span className="dt-card-tag">内置</span> : null}
-            {isNote ? <span className="dt-card-tag dt-card-tag-note">笔记</span> : null}
-          </span>
-          {preview ? <span className="dt-card-subtitle">{preview}</span> : null}
-        </span>
-
-        {isAdmin ? (
-          <span className="dt-card-actions">
-            <button
-              type="button"
-              className={`dt-icon-btn${task.important ? ' is-on' : ''}`}
-              aria-label={task.important ? `取消重要：${task.title}` : `设为重要：${task.title}`}
-              onClick={(e) => {
-                e.stopPropagation()
-                toggleImportant(task)
-              }}
-            >
-              <Flame size={14} />
-            </button>
-            <button
-              type="button"
-              className="dt-icon-btn"
-              aria-label={`编辑${task.title}`}
-              onClick={(e) => {
-                e.stopPropagation()
-                if (isNote) {
-                  setNoteOpen(task.id)
-                } else {
-                  openEdit(task)
-                }
-              }}
-            >
-              <Pencil size={14} />
-            </button>
-            <button
-              type="button"
-              className="dt-icon-btn dt-icon-btn-danger"
-              aria-label={`删除${task.title}`}
-              onClick={(e) => {
-                e.stopPropagation()
-                deleteTask(task.id)
-              }}
-            >
-              <Trash2 size={14} />
-            </button>
-          </span>
-        ) : (
-          <ChevronRight size={17} className="dt-chevron" aria-hidden="true" />
-        )}
-      </div>
-    )
-  }
-
   return (
     <div className="dt-root">
       <header className="dt-header">
@@ -351,8 +263,6 @@ export default function DailyTasksApp({ onClose, isAdmin, authToken }: DailyTask
             <p className="dt-loading">任务加载中…</p>
           ) : (
             <>
-              {notes.length > 0 ? <div className="dt-list">{notes.map(renderCard)}</div> : null}
-
               {isAdmin ? (
                 <button type="button" className="dt-add dt-note-add" onClick={() => setNoteOpen('new')}>
                   <NotebookPen size={18} />
@@ -360,11 +270,105 @@ export default function DailyTasksApp({ onClose, isAdmin, authToken }: DailyTask
                 </button>
               ) : null}
 
-              {plainTasks.length > 0 ? (
-                <div className="dt-list">{plainTasks.map(renderCard)}</div>
-              ) : notes.length === 0 ? (
+              {sortedTasks.length === 0 ? (
                 <p className="dt-loading">还没有任务{isAdmin ? '，在下面新建一个吧' : ''}</p>
-              ) : null}
+              ) : (
+                <div className="dt-list">
+                  {sortedTasks.map((task) => (
+                    <div
+                      key={task.id}
+                      className={`dt-card${task.important ? ' is-important' : ''}${task.kind === 'note' ? ' is-note' : ''}`}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => {
+                        if (task.kind === 'note') {
+                          setNoteOpen(task.id)
+                        } else {
+                          setActiveTaskId(task.id)
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          if (task.kind === 'note') {
+                            setNoteOpen(task.id)
+                          } else {
+                            setActiveTaskId(task.id)
+                          }
+                        }
+                      }}
+                    >
+                      <span className="dt-card-icon" aria-hidden="true">
+                        {task.icon}
+                      </span>
+                      <span className="dt-card-text">
+                        <span className="dt-card-title">
+                          {task.important ? (
+                            <span className="dt-card-star">
+                              <Flame size={11} />
+                              重要
+                            </span>
+                          ) : null}
+                          {task.title}
+                          {task.id === WEIBO_NIGHT_ID ? <span className="dt-card-tag">内置</span> : null}
+                          {task.kind === 'note' ? (
+                            <span className="dt-card-tag dt-card-tag-note">笔记</span>
+                          ) : null}
+                        </span>
+                        {task.subtitle || (task.kind === 'note' ? notePreview(task) : '') ? (
+                          <span className="dt-card-subtitle">
+                            {task.subtitle || notePreview(task)}
+                          </span>
+                        ) : null}
+                      </span>
+
+                      {isAdmin ? (
+                        <span className="dt-card-actions">
+                          <button
+                            type="button"
+                            className={`dt-icon-btn${task.important ? ' is-on' : ''}`}
+                            aria-label={task.important ? `取消重要：${task.title}` : `设为重要：${task.title}`}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              toggleImportant(task)
+                            }}
+                          >
+                            <Flame size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="dt-icon-btn"
+                            aria-label={`编辑${task.title}`}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              if (task.kind === 'note') {
+                                setNoteOpen(task.id)
+                              } else {
+                                openEdit(task)
+                              }
+                            }}
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="dt-icon-btn dt-icon-btn-danger"
+                            aria-label={`删除${task.title}`}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              deleteTask(task.id)
+                            }}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </span>
+                      ) : (
+                        <ChevronRight size={17} className="dt-chevron" aria-hidden="true" />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </>
           )}
 
