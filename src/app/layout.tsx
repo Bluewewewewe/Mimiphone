@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   description:
     '米米宇宙 — AI 小手机 V4，一个温馨有趣的虚拟家庭互动空间。',
   keywords: ['米米宇宙', 'AI 小手机', '虚拟家庭', '互动空间'],
-  authors: [{ name: '米米宇宙', url: 'https://code.coze.cn' }],
+  authors: [{ name: '米米宇宙', url: 'https://mimicosmos.com' }],
   // PWA：装到手机桌面后是全屏 APP，不再是浏览器里的一条地址栏
   manifest: '/manifest.webmanifest',
   icons: {
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: '米米宇宙',
     description: '米米宇宙 — AI 小手机 V4，一个温馨有趣的虚拟家庭互动空间。',
-    url: 'https://code.coze.cn',
+    url: 'https://mimicosmos.com',
     siteName: '米米宇宙',
     locale: 'zh_CN',
     type: 'website',
@@ -41,6 +41,10 @@ export const metadata: Metadata = {
   other: {
     // iOS 15 及以下只认这个，新版 Safari 才看 manifest 的 display
     'apple-mobile-web-app-capable': 'yes',
+    // 下面两个是防「运营商转码」的。国内有些链路会把页面抓过去
+    // 二次处理、插广告甚至改跳转，带上这两个标签能让一部分转码器放手。
+    'Cache-Control': 'no-transform',
+    'force-rendering': 'webkit',
   },
 }
 
