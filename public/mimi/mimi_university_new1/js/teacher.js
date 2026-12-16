@@ -317,7 +317,15 @@ function generateInviteCode() {
 function renderInviteList() {
     const panel = document.getElementById("invitePanel");
     const list = document.getElementById("inviteList");
-    if (!isAdmin && !isSuper) { panel.style.display = "none"; return; }
+    // 「+ 新增老师」和「分类管理」这两个按钮在 index.html 里写死 display:none，
+    // 之前没有任何脚本去打开它们，管理员进来也看不见，等于根本加不了老师。
+    // 在这里按身份开关，管理员和大管理才显示。
+    const adminOnly = isAdmin || isSuper;
+    ["adminBtnT", "adminCatBtn"].forEach(id => {
+        const btn = document.getElementById(id);
+        if (btn) btn.style.display = adminOnly ? "inline-block" : "none";
+    });
+    if (!adminOnly) { panel.style.display = "none"; return; }
     panel.style.display = "block";
     list.innerHTML = inviteCodes.map(c => `<span class="invite-code">${c}</span>`).join("") || "<span style='color:#999;'>暂无邀请码</span>";
 }
