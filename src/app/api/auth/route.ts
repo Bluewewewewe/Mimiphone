@@ -1079,8 +1079,16 @@ export async function POST(request: NextRequest) {
       }
 
       if (user.status === "rejected") {
+        const rejectReason = String(
+          (user as Record<string, unknown>).review_reason || ""
+        ).trim();
         return NextResponse.json(
-          { error: "账号审核未通过，请联系管理员" },
+          {
+            error: rejectReason
+              ? `账号审核未通过：${rejectReason}。按这个改好可以再提交一次`
+              : "账号审核未通过，请联系管理员",
+            reviewReason: rejectReason,
+          },
           { status: 403 }
         );
       }
@@ -1558,6 +1566,14 @@ export async function POST(request: NextRequest) {
         reviewed_at: now,
         review_result: result,
       };
+      // 拒绝理由必须落库：手机端逼着管理员填理由，但这里以前只把 notes 接进来就扔了，
+      // 结果 78 条被拒记录 review_reason 全是 null，被拒的人只能看到「请联系管理员」。
+      // 通过时顺手清空，免得上一轮的驳回理由跟着这个人走。
+      if (result === "rejected") {
+        updateData.review_reason = notes || "";
+      } else if (result === "approved") {
+        updateData.review_reason = null;
+      }
       if (result === "grace_period") {
         updateData.grace_period_end = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
       }
