@@ -57,6 +57,8 @@ interface Reply {
   has_host_reply: boolean;
   is_host_reply?: boolean;
   created_at: string;
+  /** 楼层下面直接露出来的前几条回复，后端一次带回来，不用再点进二级页 */
+  sub_preview?: SubReply[];
 }
 
 interface SubReply {
@@ -232,6 +234,13 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
   const [replyTo, setReplyTo] = useState<{ username: string; display: string } | null>(null);
   const [subReplyText, setSubReplyText] = useState("");
   const [, setPendingSubReplyText] = useState("");
+  /** 楼层下就地展开的全部回复（replyId -> 列表），点「展开」才拉 */
+  const [expandedSubs, setExpandedSubs] = useState<Record<string, SubReply[]>>({});
+  const [expandingSub, setExpandingSub] = useState("");
+  /** 哪一楼的就地回复框开着。同一时间只开一个，不然输入内容会串 */
+  const [openReplyBox, setOpenReplyBox] = useState("");
+  /** 身份没选好时，记住这句话原本要发到哪一楼 */
+  const [pendingSubReplyTarget, setPendingSubReplyTarget] = useState("");
 
   // 开楼
   const [newTitle, setNewTitle] = useState("");
@@ -322,10 +331,11 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
   useEffect(() => { loadPosts(1); }, [loadPosts]);
 
   // -------- 加载回复 --------
-  const loadReplies = useCallback(async (postId: string, page = 1) => {
+  const loadReplies = useCallback(async (postId: string, page = 1, sortOverride?: string) => {
     setLoading(true);
     try {
-      const res = await apiGet("replies", { postId, page: String(page), sort: replySort }, token);
+      // setReplySort 是异步的，点完排序按钮立刻调这里会拿到旧值，所以允许显式传
+      const res = await apiGet("replies", { postId, page: String(page), sort: sortOverride || replySort }, token);
       if (res.success) {
         setReplies(res.replies || []);
         setRepliesTotal(res.total || 0);
@@ -365,6 +375,28 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
       setLoading(false);
     }
   }, [token]);
+
+  // -------- 楼层下就地展开全部回复 --------
+  // 不跳二级页了：点一下就在这条楼层底下铺开，层级靠缩进和左边那条竖线区分
+  const toggleExpandSubs = useCallback(async (replyId: string) => {
+    if (expandedSubs[replyId]) {
+      setExpandedSubs((prev) => {
+        const next = { ...prev };
+        delete next[replyId];
+        return next;
+      });
+      return;
+    }
+    setExpandingSub(replyId);
+    try {
+      const res = await apiGet("sub_replies", { replyId, all: "1" }, token);
+      if (res.success) {
+        setExpandedSubs((prev) => ({ ...prev, [replyId]: res.subReplies || [] }));
+      }
+    } finally {
+      setExpandingSub("");
+    }
+  }, [expandedSubs, token]);
 
   // -------- 加载标签 --------
   useEffect(() => {
@@ -747,23 +779,28 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
     if (choice.identityId) setActiveIdentityId(choice.identityId);
     setIdentityPickForSend(false);
     if (view.kind === "post") {
-      await handleReply(choice);
+      // 帖子页里可能是发一级回复，也可能是楼层下的子回复，看刚才卡在哪一步
+      if (pendingSubReplyTarget) await handleSubReply(choice, pendingSubReplyTarget);
+      else await handleReply(choice);
     } else if (view.kind === "replyPage") {
       await handleSubReply(choice);
     }
   };
 
   // -------- 子回复 --------
-  const handleSubReply = async (choice?: IdentityChoice) => {
-    if (!(view.kind === "replyPage")) return;
+  const handleSubReply = async (choice?: IdentityChoice, targetReplyId?: string) => {
+    // 帖子页的楼层下也能直接回，不用先点进二级页
+    const replyId = targetReplyId || (view.kind === "replyPage" ? view.reply.id : "");
+    const postId = view.kind === "post" || view.kind === "replyPage" ? view.post.id : "";
+    if (!replyId || !postId) return;
     if (!subReplyText.trim()) return;
     setLoading(true);
     try {
       const res = await apiPost({
         action: "create_sub_reply",
         token,
-        postId: view.post.id,
-        replyId: view.reply.id,
+        postId,
+        replyId,
         content: subReplyText.trim(),
         replyToUsername: replyTo?.username,
         replyToDisplay: replyTo?.display,
@@ -775,11 +812,24 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
       if (res.success) {
         setSubReplyText("");
         setReplyTo(null);
-        loadSubReplies(view.reply.id, 1);
-        loadIdentities(view.post.id);
+        setOpenReplyBox("");
+        setPendingSubReplyTarget("");
+        loadIdentities(postId);
+        if (view.kind === "post") {
+          // 发完就地刷新，新回复马上出现在楼层下面
+          setExpandedSubs((prev) => {
+            const next = { ...prev };
+            delete next[replyId];
+            return next;
+          });
+          await loadReplies(postId, repliesPage);
+        } else {
+          loadSubReplies(replyId, 1);
+        }
       } else if (res.error && res.error.includes("身份")) {
         setPendingSubReplyText(subReplyText);
-        loadIdentities(view.post.id);
+        setPendingSubReplyTarget(replyId);
+        loadIdentities(postId);
         setIdentityPickForSend(true);
         setShowIdentitySheet(true);
       } else {
@@ -1379,7 +1429,7 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
             <span style={{ fontSize: 13, color: "#536471" }}>{repliesTotal} 层楼</span>
             <div style={{ display: "flex", gap: 6 }}>
               {(["floor", "heat", "floor_desc"] as const).map((s) => (
-                <button key={s} onClick={() => { setReplySort(s); loadReplies(post.id, 1); }} style={{ fontSize: 12, padding: "4px 10px", borderRadius: 12, border: "none", background: replySort === s ? "#f91880" : "#eef1f3", color: replySort === s ? "#fff" : "#536471", fontWeight: replySort === s ? 600 : 400, cursor: "pointer" }}>
+                <button key={s} onClick={() => { setReplySort(s); setExpandedSubs({}); loadReplies(post.id, 1, s); }} style={{ fontSize: 12, padding: "4px 10px", borderRadius: 12, border: "none", background: replySort === s ? "#f91880" : "#eef1f3", color: replySort === s ? "#fff" : "#536471", fontWeight: replySort === s ? 600 : 400, cursor: "pointer" }}>
                   {s === "floor" ? "楼序 ↑" : s === "heat" ? "🔥 热度" : "楼序 ↓"}
                 </button>
               ))}
@@ -1400,24 +1450,94 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
                   <span style={{ fontSize: 12, color: "#536471" }}>{replySort === "floor" ? r.floor_no + "楼" : ((repliesPage - 1) * PER_PAGE + idx + 1) + "楼"} · {timeAgo(r.created_at)}</span>
                 </div>
                 <div style={{ fontSize: 14, color: "#0f1419", lineHeight: 1.55, marginTop: 3, whiteSpace: "pre-wrap" }}>{r.content}</div>
-                {r.sub_replies_count > 0 && (
-                  <button
-                    onClick={() => { setView({ kind: "replyPage", post, reply: r }); loadSubReplies(r.id, 1); loadIdentities(post.id); }}
-                    style={{ marginTop: 10, background: "#eef1f3", border: "none", borderRadius: 16, padding: "7px 14px", fontSize: 13, color: "#536471", fontWeight: 500, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}
-                  >
-                    查看 <span style={{ color: "#f91880", fontWeight: 700 }}>{r.sub_replies_count}</span> 条回复 ›
-                    {r.has_host_reply && <span style={{ color: "#f91880", fontSize: 11, fontWeight: 600, marginLeft: 2 }}>· 楼主</span>}
-                  </button>
-                )}
+                {/* 回复直接铺在楼层下面，层级靠缩进和左边那条竖线区分，不用点进去看 */}
+                {(() => {
+                  const expanded = expandedSubs[r.id];
+                  const list = expanded || r.sub_preview || [];
+                  const total = r.sub_replies_count || 0;
+                  const hidden = Math.max(0, total - list.length);
+                  if (list.length === 0) return null;
+                  return (
+                    <>
+                      <div style={{ marginTop: 10, paddingLeft: 10, borderLeft: "2px solid #eff3f4", display: "flex", flexDirection: "column", gap: 10 }}>
+                        {list.map((sr) => (
+                          <div key={sr.id} style={{ display: "flex", gap: 8 }}>
+                            <div style={{ width: 26, height: 26, borderRadius: "50%", background: sr.is_host_reply ? "#fff0f6" : "#f5f7f8", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, flexShrink: 0 }}>{sr.author_emoji || "🐰"}</div>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
+                                <span style={{ fontSize: 13, fontWeight: 700, color: "#0f1419" }}>{sr.author_display}</span>
+                                {sr.is_host_reply && <span style={{ background: "#f91880", color: "#fff", fontSize: 9, padding: "1px 5px", borderRadius: 3, fontWeight: 600 }}>楼主</span>}
+                                <span style={{ fontSize: 11, color: "#8899a6" }}>{timeAgo(sr.created_at)}</span>
+                              </div>
+                              <div style={{ fontSize: 13, color: "#0f1419", lineHeight: 1.5, marginTop: 2, whiteSpace: "pre-wrap" }}>
+                                {sr.reply_to_display && <span style={{ color: "#1d9bf0" }}>@{sr.reply_to_display} </span>}
+                                {sr.content}
+                              </div>
+                              <button
+                                onClick={() => { setOpenReplyBox(r.id); setReplyTo({ username: sr.author_username, display: sr.author_display }); }}
+                                style={{ background: "none", border: "none", color: "#8899a6", fontSize: 11.5, cursor: "pointer", padding: 0, marginTop: 4 }}
+                              >回复</button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      {hidden > 0 && (
+                        <button
+                          onClick={() => toggleExpandSubs(r.id)}
+                          disabled={expandingSub === r.id}
+                          style={{ marginTop: 8, background: "#eef1f3", border: "none", borderRadius: 14, padding: "6px 12px", fontSize: 12.5, color: "#536471", fontWeight: 500, cursor: expandingSub === r.id ? "default" : "pointer", opacity: expandingSub === r.id ? 0.6 : 1 }}
+                        >
+                          {expandingSub === r.id ? "加载中..." : `展开另外 ${hidden} 条回复`}
+                        </button>
+                      )}
+                      {expanded && hidden === 0 && total > 3 && (
+                        <button
+                          onClick={() => toggleExpandSubs(r.id)}
+                          style={{ marginTop: 8, background: "none", border: "none", color: "#8899a6", fontSize: 12, cursor: "pointer", padding: 0 }}
+                        >收起</button>
+                      )}
+                    </>
+                  );
+                })()}
                 <div style={{ display: "flex", gap: 16, marginTop: 8, fontSize: 12, color: "#8899a6" }}>
                   <button
                     onClick={() => toggleLikeReply(r.id)}
                     disabled={likingIds.has(r.id)}
                     style={{ background: "none", border: "none", color: likedReplyIds.has(r.id) ? "#f91880" : "#8899a6", cursor: likingIds.has(r.id) ? "default" : "pointer", padding: 0, fontWeight: likedReplyIds.has(r.id) ? 700 : 400, opacity: likingIds.has(r.id) ? 0.6 : 1 }}
                   >{likedReplyIds.has(r.id) ? "♥" : "♡"} {r.likes_count}</button>
-                  <button onClick={() => { setView({ kind: "replyPage", post, reply: r }); loadSubReplies(r.id, 1); loadIdentities(post.id); }} style={{ background: "none", border: "none", color: "#8899a6", cursor: "pointer", padding: 0 }}>回复</button>
+                  <button onClick={() => { setOpenReplyBox(openReplyBox === r.id ? "" : r.id); setReplyTo(null); }} style={{ background: "none", border: "none", color: "#8899a6", cursor: "pointer", padding: 0 }}>回复</button>
                   <button onClick={() => { setReportTarget({ type: "reply", id: r.id, postId: post.id, replyId: r.id, floorNo: r.floor_no }); setShowReportSheet(true); }} style={{ background: "none", border: "none", color: "#8899a6", cursor: "pointer", padding: 0 }}>举报</button>
                 </div>
+                {openReplyBox === r.id && (
+                  <div style={{ marginTop: 8, display: "flex", gap: 6, alignItems: "center" }}>
+                    {needIdentity && (
+                      <button
+                        onClick={() => openIdentityPicker(post.id)}
+                        title="换角色"
+                        style={{ flexShrink: 0, width: 30, height: 30, borderRadius: "50%", border: "1px solid #eff3f4", background: "#fff", fontSize: 14, cursor: "pointer", lineHeight: 1 }}
+                      >🎭</button>
+                    )}
+                    <input
+                      autoFocus
+                      value={subReplyText}
+                      onChange={(e) => setSubReplyText(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && handleSubReply(undefined, r.id)}
+                      placeholder={
+                        replyTo
+                          ? `回复 ${replyTo.display}...`
+                          : currentIdentity
+                            ? `以 ${currentIdentity.emoji || "🐰"} ${currentIdentity.display_name} 的身份回复...`
+                            : `回复 ${r.floor_no}楼...`
+                      }
+                      style={{ flex: 1, background: "#eef1f3", border: "none", borderRadius: 16, height: 34, padding: "0 12px", fontSize: 13, outline: "none" }}
+                    />
+                    <button
+                      onClick={() => handleSubReply(undefined, r.id)}
+                      disabled={loading || !subReplyText.trim()}
+                      style={{ width: 34, height: 34, borderRadius: "50%", background: "#f91880", color: "#fff", border: "none", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, cursor: "pointer", opacity: loading || !subReplyText.trim() ? 0.5 : 1 }}
+                    >↑</button>
+                  </div>
+                )}
               </div>
             </div>
           ))}

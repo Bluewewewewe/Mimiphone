@@ -446,7 +446,38 @@ export async function GET(request: NextRequest) {
           likedPost = !!pl;
         }
 
-        return NextResponse.json({ success: true, replies: data || [], total: count || 0, page, likedReplyIds, likedPost });
+        // 楼层下面直接铺回复：以前只靠 sub_replies_count 显示「查看 N 条回复」，
+        // 可那个计数字段走的 RPC 库里压根没建，错误又被吞掉，永远是 0，
+        // 于是楼主回了话帖子页一片空白，非得点进二级页才看得见。这里真查一遍。
+        const SUB_PREVIEW = 3;
+        const replyIds = (data || []).map((r: any) => r.id);
+        const subMap: Record<string, any[]> = {};
+        if (replyIds.length > 0) {
+          const { data: subs } = await supabase
+            .from("pickup_sub_replies")
+            .select("*")
+            .in("reply_id", replyIds)
+            .eq("status", "active")
+            .order("is_host_reply", { ascending: false })
+            .order("sort_index", { ascending: true })
+            .order("created_at", { ascending: true })
+            .limit(1000);
+          (subs || []).forEach((s: any) => {
+            (subMap[s.reply_id] = subMap[s.reply_id] || []).push(s);
+          });
+        }
+        const withSubs = (data || []).map((r: any) => {
+          const all = subMap[r.id] || [];
+          return {
+            ...r,
+            // 以真查的为准，冗余字段靠不住
+            sub_replies_count: all.length,
+            has_host_reply: all.some((s: any) => s.is_host_reply) || !!r.has_host_reply,
+            sub_preview: all.slice(0, SUB_PREVIEW),
+          };
+        });
+
+        return NextResponse.json({ success: true, replies: withSubs, total: count || 0, page, likedReplyIds, likedPost });
       }
 
       case "sub_replies": {
@@ -454,15 +485,21 @@ export async function GET(request: NextRequest) {
         if (!replyId) return badRequest("缺少 replyId");
         const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
         const from = (page - 1) * PER_PAGE;
+        // all=1：帖子页「展开全部回复」用，就地铺开，不再翻页
+        const wantAll = url.searchParams.get("all") === "1";
 
-        const { data, error, count } = await supabase
+        const subQ = supabase
           .from("pickup_sub_replies")
-          .select("*")
+          .select("*", { count: "exact" })
           .eq("reply_id", replyId)
           .eq("status", "active")
           .order("is_host_reply", { ascending: false })
           .order("sort_index", { ascending: true })
-          .range(from, from + PER_PAGE - 1);
+          .order("created_at", { ascending: true });
+
+        const { data, error, count } = wantAll
+          ? await subQ.limit(500)
+          : await subQ.range(from, from + PER_PAGE - 1);
 
         if (error) throw error;
         return NextResponse.json({ success: true, subReplies: data || [], total: count || 0, page });
@@ -1056,11 +1093,21 @@ export async function POST(request: NextRequest) {
           .single();
         if (error) throw error;
 
-        await supabase.rpc("pickup_reply_inc_sub", { reply_id: replyId });
-        if (isHostReply) {
-          await supabase.from("pickup_replies").update({ has_host_reply: true })
-            .eq("id", replyId);
-        }
+        // 原来这里调 pickup_reply_inc_sub 这个 RPC，可库里根本没建这个函数，
+        // 报错又被吞了，sub_replies_count 一直停在 0，帖子里看不出有人回复过。
+        // 改成插完直接数一遍写回去。
+        const { count: subCount } = await supabase
+          .from("pickup_sub_replies")
+          .select("id", { count: "exact", head: true })
+          .eq("reply_id", replyId)
+          .eq("status", "active");
+        await supabase
+          .from("pickup_replies")
+          .update({
+            sub_replies_count: subCount || 0,
+            ...(isHostReply ? { has_host_reply: true } : {}),
+          })
+          .eq("id", replyId);
 
         // 通知父回复作者（不通知自己）
         const { data: parentReply } = await supabase
