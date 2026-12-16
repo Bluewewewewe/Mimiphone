@@ -8671,7 +8671,6 @@ export default function PhonePage() {
                     {item("🔑", "账户与密码", () => setMeSubPage("change-password"))}
                     {item("🎟️", "我的邀请码", () => setMeSubPage("invite"))}
                     {item("🎁", "兑换码", () => setMeSubPage("redeem"))}
-                    {item("🔐", unlockState.unlocked ? "身份已解锁" : "暗号解锁", () => setMeSubPage("unlock"))}
 
                     <div className="me-group-label">个性化</div>
                     {item("🖼️", "壁纸", () => setMeSubPage("wallpaper"))}
