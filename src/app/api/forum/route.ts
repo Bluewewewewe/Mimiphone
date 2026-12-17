@@ -287,6 +287,65 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, data: posts });
     }
 
+    // ===== 合集：同一作者 + 同一个合集名的帖子 =====
+    if (action === "collection_posts") {
+      const { name, authorId } = body;
+      if (typeof name !== "string" || !name.trim()) return badRequest("合集名无效");
+      if (typeof authorId !== "string" || !UUID_RE.test(authorId)) return badRequest("作者无效");
+      const { data, error } = await supabase
+        .from("forum_posts")
+        .select("*, forum_replies(count), forum_likes(count), forum_favorites(count)")
+        .is("deleted_at", null)
+        .eq("post_status", "active")
+        .eq("collection_name", name.trim())
+        .eq("author_id", authorId)
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      const infoMap = await buildUserInfoMap(supabase, (data || []).map((x) => x.author_id));
+      const titleMap = await buildLeaderTitleMap(supabase, (data || []).map((x) => x.author_id));
+      const posts = (data || []).map((p) => {
+        const info = p.author_id ? infoMap.get(p.author_id) : null;
+        return {
+          ...p,
+          author_name: info?.name || p.author_name,
+          author_username: info?.username || "",
+          author_avatar: info?.avatar || "",
+          author_leader_title: p.author_id ? titleMap.get(p.author_id) || "" : "",
+          replyCount: p.forum_replies?.[0]?.count ?? 0,
+          likes: p.forum_likes?.[0]?.count ?? 0,
+          favorites: p.forum_favorites?.[0]?.count ?? 0,
+        };
+      });
+      return NextResponse.json({ success: true, data: posts });
+    }
+
+    // 我建过的合集（发同人文时可以直接选）
+    if (action === "my_collections") {
+      const user = await requireForumAuth(body);
+      const { data, error } = await supabase
+        .from("forum_posts")
+        .select("collection_name")
+        .eq("author_id", user.userId)
+        .is("deleted_at", null)
+        .not("collection_name", "is", null);
+      if (error) {
+        // 合集列还没建出来，当没建过合集处理
+        if (/collection_name/i.test(error.message || "")) {
+          return NextResponse.json({ success: true, data: [] });
+        }
+        throw error;
+      }
+      const map = new Map<string, number>();
+      (data || []).forEach((r: any) => {
+        const n = r.collection_name;
+        if (n) map.set(n, (map.get(n) || 0) + 1);
+      });
+      return NextResponse.json({
+        success: true,
+        data: Array.from(map.entries()).map(([name, count]) => ({ name, count })),
+      });
+    }
+
     if (action === "detail") {
       const { postId } = body;
       if (typeof postId !== "string" || !UUID_RE.test(postId)) {
@@ -354,7 +413,7 @@ export async function POST(request: NextRequest) {
       const user = await requireForumAuth(body);
       const banCheck = checkBanForForum(user);
       if (banCheck) return banCheck;
-      const { title, content, section } = body;
+      const { title, content, section, collectionName } = body;
 
       if (typeof title !== "string" || typeof content !== "string") {
         return badRequest("标题和内容不能为空");
@@ -378,23 +437,12 @@ export async function POST(request: NextRequest) {
         return badRequest("板块不存在或已关闭");
       }
 
-      // 发言审核：管理员直发；普通用户历史发帖不足 3 条时，新帖先待审
-      let needReview = false;
-      let isForumAdmin = false;
-      try {
-        await requireForumPermission(body, "forum_manage");
-        isForumAdmin = true;
-      } catch { isForumAdmin = false; }
-
-      if (!isForumAdmin && sectionId !== "announce") {
-        const { count } = await supabase
-          .from("forum_posts")
-          .select("id", { count: "exact", head: true })
-          .eq("author_id", user.userId)
-          .is("deleted_at", null)
-          .neq("post_status", "pending");
-        const approvedSoFar = count ?? 0;
-        needReview = approvedSoFar < 3;
+      // 发帖不再走审核：发出去就是公开的，管理员发现违规直接删（admin_delete）
+      // 同人文可以挂合集：同一作者 + 同一个合集名 = 一个合集
+      let collection: string | null = null;
+      if (sectionId === "fanfic" && typeof collectionName === "string") {
+        const c = collectionName.trim().slice(0, 30);
+        if (c) collection = c;
       }
 
       const insert: Record<string, unknown> = {
@@ -404,18 +452,26 @@ export async function POST(request: NextRequest) {
         author_id: user.userId,
         author_name: user.username,
         is_pinned: sectionId === "announce", // 官方公告创建即置顶
-        post_status: needReview ? "pending" : "active",
+        post_status: "active",
         bug_status: sectionId === "bug-report" ? "pending" : null,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
-      const { data, error } = await supabase
+      if (collection) insert.collection_name = collection;
+      let { data, error } = await supabase
         .from("forum_posts")
         .insert(insert)
         .select()
         .single();
+      // collection_name 这一列还没在库里建出来时（SQL 没跑），带合集发帖别整个失败，退化成普通帖
+      if (error && collection && /collection_name/i.test(error.message || "")) {
+        delete insert.collection_name;
+        const retry = await supabase.from("forum_posts").insert(insert).select().single();
+        data = retry.data;
+        error = retry.error;
+      }
       if (error) throw error;
-      return NextResponse.json({ success: true, data, pendingReview: needReview });
+      return NextResponse.json({ success: true, data, pendingReview: false });
     }
 
     if (action === "reply") {

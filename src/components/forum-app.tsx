@@ -26,6 +26,7 @@ interface ForumPost {
     likes: number;
     favorites: number;
     bugStatus?: "pending" | "fixed" | "wontfix";
+    collectionName?: string;
 }
 
 interface ForumReply {
@@ -120,6 +121,7 @@ interface ApiPost {
     is_pinned: boolean;
     is_essence: boolean;
     bug_status?: "pending" | "fixed" | "wontfix";
+    collection_name?: string | null;
     deleted_at?: string;
     created_at: string;
     updated_at: string;
@@ -309,6 +311,7 @@ function mapApiPostToPost(p: ApiPost): ForumPost {
         likes: likeCount,
         favorites: favCount,
         bugStatus: p.bug_status,
+        collectionName: p.collection_name || undefined,
     };
 }
 
@@ -357,7 +360,7 @@ interface ForumAppProps {
 }
 
 export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initialPostId = null, onConsumeInitialPost, initialMeTab }: ForumAppProps = {}) {
-    const [view, setView] = useState<"sections" | "posts" | "postDetail" | "newPost" | "search" | "notifications" | "messages" | "me">(initialMeTab ? "me" : "sections");
+    const [view, setView] = useState<"sections" | "posts" | "postDetail" | "newPost" | "search" | "notifications" | "messages" | "me" | "collection">(initialMeTab ? "me" : "sections");
     const [mainTab, setMainTab] = useState<"home" | "messages" | "me">(initialMeTab ? "me" : "home");
     const [followingPosts, setFollowingPosts] = useState<ForumPost[]>([]);
     const [followingLoaded, setFollowingLoaded] = useState(false);
@@ -394,6 +397,13 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
     const [newPostSection, setNewPostSection] = useState("");
     const [newPostTitle, setNewPostTitle] = useState("");
     const [newPostContent, setNewPostContent] = useState("");
+    const [newPostCollection, setNewPostCollection] = useState("");
+
+    // 合集（同人文）：同一作者 + 同一个合集名
+    const [collectionInfo, setCollectionInfo] = useState<{ name: string; authorId: string; authorName: string } | null>(null);
+    const [collectionPosts, setCollectionPosts] = useState<ForumPost[]>([]);
+    const [collectionLoading, setCollectionLoading] = useState(false);
+    const [myCollections, setMyCollections] = useState<{ name: string; count: number }[]>([]);
 
     // 回复表单
     const [replyContent, setReplyContent] = useState("");
@@ -679,7 +689,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
     const [notifications, setNotifications] = useState<any[]>([]);
     const [notifLoading, setNotifLoading] = useState(false);
     const [notifFilter, setNotifFilter] = useState<"all" | "like" | "comment">("all");
-    const [detailReturnView, setDetailReturnView] = useState<"sections" | "posts" | "search" | "notifications" | "me">("sections");
+    const [detailReturnView, setDetailReturnView] = useState<"sections" | "posts" | "search" | "notifications" | "me" | "collection">("sections");
 
     const refreshUnread = useCallback(async () => {
         if (!getAuthToken()) return;
@@ -913,7 +923,8 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
             const res = await forumApi("create", {
                 title: newPostTitle.trim(),
                 content: newPostContent.trim(),
-                section: newPostSection
+                section: newPostSection,
+                collectionName: newPostSection === "fanfic" ? newPostCollection.trim() : "",
             });
             if (!res.success) {
                 setApiError(res.error || "发帖失败");
@@ -926,6 +937,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
             setNewPostTitle("");
             setNewPostContent("");
             setNewPostSection("");
+            setNewPostCollection("");
             setView("posts");
             setCurrentSection(newPostSection);
             setApiError(null);
@@ -934,7 +946,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
         } finally {
             setIsLoading(false);
         }
-    }, [newPostTitle, newPostContent, newPostSection, isAdmin]);
+    }, [newPostTitle, newPostContent, newPostSection, newPostCollection, isAdmin]);
 
     // 回复
     const handleReply = useCallback(async () => {
@@ -1085,7 +1097,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
     // 打开帖子详情：统一记录从哪个列表进入，返回时回到原列表
     const openPost = async (
         post: ForumPost,
-        returnTo: "sections" | "posts" | "search" | "notifications" | "me"
+        returnTo: "sections" | "posts" | "search" | "notifications" | "me" | "collection"
     ) => {
         incrementViewCount(post.id);
         setDetailReturnView(returnTo);
@@ -1094,10 +1106,46 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
         setCurrentPost(fresh || post);
     };
 
+    // ============ 合集 ============
+    const openCollection = async (name: string, authorId: string, authorName: string) => {
+        setCollectionInfo({ name, authorId, authorName });
+        setCollectionPosts([]);
+        setCollectionLoading(true);
+        setView("collection");
+        try {
+            const res = await forumApi("collection_posts", { name, authorId });
+            if (res.success && Array.isArray(res.data)) {
+                setCollectionPosts((res.data as ApiPost[]).map(mapApiPostToPost));
+            } else {
+                setApiError(res.error || "合集加载失败");
+            }
+        } catch (err) {
+            setApiError(err instanceof Error ? err.message : "合集加载失败");
+        } finally {
+            setCollectionLoading(false);
+        }
+    };
+
+    const loadMyCollections = useCallback(async () => {
+        if (!getAuthToken()) return;
+        try {
+            const res = await forumApi("my_collections");
+            if (res.success && Array.isArray(res.data)) {
+                setMyCollections(res.data as { name: string; count: number }[]);
+            }
+        } catch { /* 没登录/没建过合集都当空 */ }
+    }, []);
+
+    const openNewPost = () => {
+        setNewPostCollection("");
+        loadMyCollections();
+        setView("newPost");
+    };
+
     // 统一帖子卡片：板块首页 / 关注流 / 板块列表 / 搜索结果共用
     const renderPostCard = (
         post: ForumPost,
-        returnTo: "sections" | "posts" | "search" | "notifications" | "me"
+        returnTo: "sections" | "posts" | "search" | "notifications" | "me" | "collection"
     ) => {
         const section = getSection(post.section);
         const excerpt = (post.content || "").replace(/\s+/g, " ").trim();
@@ -1110,6 +1158,15 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                         <span className="forum-tag">{section.icon} {section.name}</span>
                     )}
                     {post.isEssence && <span className="forum-tag gold">⭐ 精华</span>}
+                    {post.collectionName && (
+                        <span
+                            className="forum-tag"
+                            style={{ cursor: "pointer" }}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                if (post.authorId) openCollection(post.collectionName!, post.authorId, post.author);
+                            }}>📚 {post.collectionName}</span>
+                    )}
                     {post.isLocked && <span className="forum-tag">🔒 已锁定</span>}
                     {post.section === "bug-report" && post.bugStatus && (
                         <span className={`forum-tag ${post.bugStatus === "fixed" ? "green" : post.bugStatus === "wontfix" ? "" : "accent"}`}>
@@ -1390,7 +1447,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                 </div>
 
                 {/* 悬浮发帖按钮：避开底部导航 */}
-                <button type="button" className="forum-fab" onClick={() => setView("newPost")}>✏️ 发帖</button>
+                <button type="button" className="forum-fab" onClick={() => openNewPost()}>✏️ 发帖</button>
             </div>
         );
     };
@@ -1498,7 +1555,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                 {/* 底部发帖按钮 */}
                 {currentSection !== "announce" && (
                     <div className="forum-footer-bar">
-                        <button className="forum-primary-btn" onClick={() => setView("newPost")}>✏️ 发布新帖</button>
+                        <button className="forum-primary-btn" onClick={() => openNewPost()}>✏️ 发布新帖</button>
                     </div>
                 )}
             </div>
@@ -1529,6 +1586,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                 if (mainTab === "home") {
                                     if (detailReturnView === "posts") setView("posts");
                                     else if (detailReturnView === "search") setView("search");
+                                    else if (detailReturnView === "collection") setView("collection");
                                     else { setView("sections"); setCurrentSection(null); }
                                 } else if (mainTab === "messages") {
                                     setView("messages");
@@ -1591,6 +1649,16 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                         </div>
 
                         <h1 className="forum-detail-title">{currentPost.title}</h1>
+
+                        {currentPost.collectionName && currentPost.authorId && (
+                            <button
+                                type="button"
+                                className="forum-chip"
+                                style={{ marginBottom: 12 }}
+                                onClick={() => openCollection(currentPost.collectionName!, currentPost.authorId!, currentPost.author)}>
+                                📚 合集：{currentPost.collectionName}
+                            </button>
+                        )}
 
                         <div className="forum-author" style={{ marginBottom: 14 }}>
                             <Avatar
@@ -2047,6 +2115,37 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                     </div>
                 </div>
 
+                {/* 合集：只有同人文板块才有 */}
+                {newPostSection === "fanfic" && (
+                    <div className="forum-card forum-card-pad" style={{ marginTop: 12 }}>
+                        <div className="forum-form-label">
+                            📚 合集 <span className="forum-form-hint">(可选，不填就是单篇)</span>
+                        </div>
+                        <input
+                            type="text"
+                            className="forum-field"
+                            value={newPostCollection}
+                            onChange={e => setNewPostCollection(e.target.value)}
+                            placeholder="给这一系列起个合集名，比如「逐光城往事」"
+                            maxLength={30}
+                        />
+                        <div className="forum-form-count">{newPostCollection.length}/30</div>
+                        {myCollections.length > 0 && (
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+                                {myCollections.map(c => (
+                                    <button
+                                        key={c.name}
+                                        type="button"
+                                        onClick={() => setNewPostCollection(c.name)}
+                                        className={`forum-chip${newPostCollection === c.name ? " active" : ""}`}>
+                                        {c.name} <span style={{ opacity: 0.6 }}>({c.count})</span>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 {/* 提示 */}
                 <div style={{
                     marginTop: 12,
@@ -2061,7 +2160,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                     💡 发帖须知：
                     <ul style={{ margin: "8px 0 0 20px", padding: 0 }}>
                         <li>普通用户每天最多发 3 帖</li>
-                        <li>新用户前 3 条帖子需审核后发布</li>
+                        <li>帖子发布后直接公开，违规内容会被管理员删除</li>
                         <li>禁止发布广告、人身攻击等内容</li>
                         <li>违规帖子将被删除或隐藏</li>
                     </ul>
@@ -2349,6 +2448,48 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
         </div>
     );
 
+    // ============ 渲染：合集页 ============
+    const renderCollection = () => {
+        const name = collectionInfo?.name || "";
+        const authorName = collectionInfo?.authorName || "";
+        return (
+            <div className="forum-app">
+                <div className="forum-header">
+                    <div className="forum-header-row">
+                        <button
+                            className="forum-header-btn forum-back-btn"
+                            onClick={() => { setView("sections"); setCollectionInfo(null); setCollectionPosts([]); }}>←</button>
+                        <div style={{ minWidth: 0 }}>
+                            <div className="forum-header-title" style={{ fontSize: 18 }}>
+                                📚 {name}
+                            </div>
+                            <div className="forum-header-sub">
+                                {authorName ? `${authorName} 的合集 · ` : ""}
+                                {collectionPosts.length} 篇{collectionPosts.length > 0 ? " · 按发布顺序排" : ""}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="forum-scroll-plain">
+                    {collectionLoading ? (
+                        <div className="forum-empty">
+                            <div className="forum-empty-icon">⏳</div>
+                            <div className="forum-empty-title">加载中...</div>
+                        </div>
+                    ) : collectionPosts.length === 0 ? (
+                        <div className="forum-empty">
+                            <div className="forum-empty-icon">📚</div>
+                            <div className="forum-empty-title">合集里还没有帖子</div>
+                        </div>
+                    ) : (
+                        collectionPosts.map(post => renderPostCard(post, "collection"))
+                    )}
+                </div>
+            </div>
+        );
+    };
+
     // ============ 主渲染 ============
     const content = (() => {
         if (guestPrompt) return renderGuestPrompt();
@@ -2361,6 +2502,8 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                 return renderPostDetail();
             case "newPost":
                 return renderNewPost();
+            case "collection":
+                return renderCollection();
             case "search":
                 return renderSearch();
             case "notifications":
