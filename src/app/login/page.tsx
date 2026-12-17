@@ -454,7 +454,9 @@ export default function LoginPage() {
                         setRegError('')
                       }}
                     >
-                      {emailOpen ? '没邀请码，用邮箱' : '邮箱注册已关闭'}
+                      {/* 别一律写「已关闭」——大部分时候是今天名额用完了，开关其实还开着，
+                          文案不改清楚，管理员会以为是自己把通道关了 */}
+                      {emailOpen ? '没邀请码，用邮箱' : emailHint.includes('名额') ? '邮箱名额已用完' : '邮箱注册已关闭'}
                     </button>
                   </div>
 

@@ -88,7 +88,12 @@ export function AdminReviewApp({ loginUsername, onClose }: { loginUsername: stri
 
     // 邮箱注册通道开关。额度满了注册那一步会自己拦，第二天 0 点又自己恢复，
     // 这个开关是给「想直接把这条路停掉」用的，只有超管能改。
-    const [emailSwitch, setEmailSwitch] = useState<{ open: boolean; canEdit: boolean } | null>(null);
+    const [emailSwitch, setEmailSwitch] = useState<{
+        open: boolean;
+        canEdit: boolean;
+        /** 今天的邮件额度。后台只看「开着」会误以为通道正常，其实可能名额早满了 */
+        quota?: { dailyLeft: number; dailyLimit: number; reserved: number; configured: boolean } | null;
+    } | null>(null);
     const [switchSaving, setSwitchSaving] = useState(false);
 
     async function fetchPending() {
@@ -568,7 +573,17 @@ export function AdminReviewApp({ loginUsername, onClose }: { loginUsername: stri
                     <div style={{ fontSize: 12, color: emailSwitch.open ? "#2e7d32" : "#c62828", fontWeight: 700 }}>
                         邮箱注册通道 · {emailSwitch.open ? "开着" : "已关闭"}
                         <div style={{ fontSize: 10, fontWeight: 400, opacity: 0.75, marginTop: 2 }}>
-                            {emailSwitch.open ? "额度满了会自动拦，不用手动关" : "现在只能用邀请码注册"}
+                            {!emailSwitch.open
+                                ? "现在只能用邀请码注册"
+                                : (() => {
+                                      const q = emailSwitch.quota;
+                                      if (!q || !q.configured) return "额度满了会自动拦，不用手动关";
+                                      const usable = q.dailyLeft - q.reserved;
+                                      if (usable <= 0) {
+                                          return `今天额度用完了：已发 ${q.dailyLimit - q.dailyLeft}/${q.dailyLimit} 封，还要给 ${q.reserved} 个待审的留着，明天 0 点自动恢复`;
+                                      }
+                                      return `今天还能发 ${q.dailyLeft} 封，其中 ${q.reserved} 封留给待审的人，实际还能收 ${usable} 个`;
+                                  })()}
                         </div>
                     </div>
                     <button

@@ -645,7 +645,12 @@ export async function POST(request: NextRequest) {
         // 只数「已经发了多少封」是不够的：注册这一步本身不发信，额度一点不动，
         // 早上能一口气注册进来两百人，等到审核通过要发激活邮件才发现不够，
         // 后面那批人全卡住（12-15 就是这么翻的车）。
-        // 所以今天已经注册、还没激活的这些人，每人审过都要占一封，先给他们留出来。
+        // 所以今天注册进来、还没审核的人，先按人头把额度留出来。
+        //
+        // 这里只算 pending，不能把 approved 一起算：approved 的人激活邮件已经发过了，
+        // 那封早就扣在 dailyLeft 里，再算一遍等于同一封邮件吃两次额度。
+        // 何况现在邮件发不出去会自动放行，他们也不会再占额度。
+        // 之前两种状态一起数，结果 100 封只发了 62 封就被判「名额用完」，白关一上午。
         const mailUsage = await getEmailUsage(supabase);
         if (mailUsage.configured) {
           const cnMidnight = new Date(Date.now() + 8 * 3600 * 1000);
@@ -658,7 +663,7 @@ export async function POST(request: NextRequest) {
             .select("id", { count: "exact", head: true })
             .eq("signup_channel", "email")
             .eq("email_verified", false)
-            .in("status", ["pending", "approved"])
+            .eq("status", "pending")
             .gte("created_at", todayStartCN);
           const reserved = waitingEmail || 0;
           const dailyFree = mailUsage.dailyLeft - reserved;
@@ -2755,8 +2760,9 @@ export async function POST(request: NextRequest) {
       if (!usage.configured) {
         return NextResponse.json({ success: true, available: true, hint: "" });
       }
-      // 跟注册接口算的是同一笔账：今天已经注册进来、还没激活的人也要占额度，
+      // 跟注册接口算的是同一笔账：今天注册进来、还没审核的人也要占额度，
       // 不然这里说「还能用」，人填完提交又被拒，白折腾一趟。
+      // 只算 pending —— approved 的激活邮件已经发过、额度已经扣过，再算就是重复计数。
       const cnMidnight = new Date(Date.now() + 8 * 3600 * 1000);
       cnMidnight.setUTCHours(0, 0, 0, 0);
       const todayStartCN = new Date(
@@ -2767,7 +2773,7 @@ export async function POST(request: NextRequest) {
         .select("id", { count: "exact", head: true })
         .eq("signup_channel", "email")
         .eq("email_verified", false)
-        .in("status", ["pending", "approved"])
+        .eq("status", "pending")
         .gte("created_at", todayStartCN);
       const reserved = waitingEmail || 0;
       const dailyFree = usage.dailyLeft - reserved;
@@ -2862,9 +2868,40 @@ export async function POST(request: NextRequest) {
       const { user: switchAdmin, error: switchAuthError } = await requireAdminAuth(supabase, authToken);
       if (switchAuthError || !switchAdmin) return switchAuthError!;
       const open = await readEmailSignupOpen(supabase);
+      // 顺手把今天的额度一起算出来。之前后台只显示「开着」，可前端早就因为
+      // 名额满了把邮箱注册置灰了，管理员看着两边对不上，一头雾水。
+      let quota: {
+        dailyLeft: number;
+        dailyLimit: number;
+        reserved: number;
+        configured: boolean;
+      } | null = null;
+      try {
+        const usage = await getEmailUsage(supabase);
+        const cnMidnight = new Date(Date.now() + 8 * 3600 * 1000);
+        cnMidnight.setUTCHours(0, 0, 0, 0);
+        const todayStartCN = new Date(
+          cnMidnight.getTime() - 8 * 3600 * 1000
+        ).toISOString();
+        const { count: waitingEmail } = await supabase
+          .from("users")
+          .select("id", { count: "exact", head: true })
+          .eq("signup_channel", "email")
+          .eq("email_verified", false)
+          .eq("status", "pending")
+          .gte("created_at", todayStartCN);
+        quota = {
+          dailyLeft: usage.dailyLeft,
+          dailyLimit: usage.dailyLimit,
+          reserved: waitingEmail || 0,
+          configured: usage.configured,
+        };
+      } catch {
+        // 额度算不出来就不显示这一行，别把开关状态也一起带崩
+      }
       return NextResponse.json({
         success: true,
-        data: { open, canEdit: isSuperAdmin(switchAdmin) },
+        data: { open, canEdit: isSuperAdmin(switchAdmin), quota },
       });
     }
 
