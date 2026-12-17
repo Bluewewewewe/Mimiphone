@@ -198,9 +198,17 @@
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
             <h3>教师团队</h3>
             <div style="display:flex; gap:8px;">
+                <button id="applyTeacherBtn" class="btn-ui-secondary" style="display:none;" onclick="openTeacherApplyModal()">申请成为老师</button>
                 <button id="adminCatBtn" class="btn-ui-secondary" style="display:none;" onclick="openCategoryModal()">分类管理</button>
                 <button id="adminBtnT" class="btn-ui-primary" style="display:none; width:130px;" onclick="openTModal()">+ 新增老师</button>
             </div>
+        </div>
+
+        <div class="invite-panel" id="teacherApplyPanel" style="display:none;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <b>老师申请（待审核）</b>
+            </div>
+            <div id="teacherApplyList" style="margin-top:8px;"></div>
         </div>
 
         <div class="teacher-page-layout">
@@ -468,6 +476,7 @@
         <input type="hidden" id="editTId">
         <input type="text" id="tName" placeholder="姓名">
         <select id="tSub"></select>
+        <input type="text" id="tOwner" placeholder="绑定用户名（选填，填了对方登录后就是这个老师）">
 
         <div style="background:#f4f9eb; padding:15px; border-radius:15px; margin:10px 0;">
             <input type="text" id="tLinkLabel1" placeholder="链接1名称 (如 公众号)">
@@ -498,6 +507,7 @@
         <div style="display:flex; gap:8px;">
             <button id="teacherFollowBtn" class="btn-ui-secondary" onclick="toggleFollowTeacher()">关注</button>
             <button id="teacherEditBtn" class="btn-ui-secondary" onclick="editTeacherSelf()" style="display:none;">编辑主页</button>
+            <button id="teacherStatsBtn" class="btn-ui-secondary" onclick="openTeacherStats()" style="display:none;">📊 课程数据</button>
         </div>
 
         <div class="teacher-course-list" id="teacherCourses"></div>
@@ -547,6 +557,28 @@
         <button class="btn-ui-primary" style="width:100%; margin-top:8px;" onclick="addCategory()">添加</button>
         <div id="catList" style="margin-top:10px;"></div>
         <button class="btn-ui-secondary" style="width:100%; margin-top:8px;" onclick="closeM('modalCat')">关闭</button>
+    </div>
+</div>
+
+<!-- 6.5 申请成为老师 -->
+<div id="modalTeacherApply" class="modal">
+    <div class="modal-content" style="max-width:420px;">
+        <h3>申请成为老师</h3>
+        <p style="font-size:12px; color:#777; margin:0 0 10px;">提交后由管理员审核，通过后你会自动变成老师，可以改自己的主页、看自己课程的想看和评论。</p>
+        <input id="taName" placeholder="老师名（显示在教师团队里）">
+        <select id="taSub"></select>
+        <input id="taSign" placeholder="简介（选填）">
+        <button class="btn-ui-primary" style="width:100%; margin-top:10px;" onclick="submitTeacherApply()">提交申请</button>
+        <button class="btn-ui-secondary" style="width:100%; margin-top:8px;" onclick="closeM('modalTeacherApply')">返回</button>
+    </div>
+</div>
+
+<!-- 6.6 老师自己的课程数据 -->
+<div id="modalTeacherStats" class="modal">
+    <div class="modal-content" style="max-width:480px;">
+        <h3 id="teacherStatsTitle">课程数据</h3>
+        <div id="teacherStatsBody" style="max-height:60vh; overflow-y:auto;"></div>
+        <button class="btn-ui-secondary" style="width:100%; margin-top:10px;" onclick="closeM('modalTeacherStats')">关闭</button>
     </div>
 </div>
 
@@ -901,12 +933,12 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script src="js/api.js?v=760024e5"></script>
-<script src="js/core.js?v=2b6e6db2"></script>
+<script src="js/core.js?v=296c0e34"></script>
 <script src="js/quiz-data.js?v=698ad8b2"></script>
 <script src="js/auth.js?v=cf808a4d"></script>
 <script src="js/schedule.js?v=a6ca69e1"></script>
-<script src="js/teacher.js?v=b7c4e921"></script>
-<script src="js/extra.js?v=c4ebc6af"></script>
+<script src="js/teacher.js?v=3caebf7b"></script>
+<script src="js/extra.js?v=0f6278e0"></script>
 <script src="js/workshop.js?v=e770b06f"></script>
 
 </body>

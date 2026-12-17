@@ -117,6 +117,7 @@ let reactions = {};
 let followCounts = {};
 let inviteCodes = [];
 let teacherCategories = [];
+let teacherApplications = [];
 let lastLoginAt = {};
 let currentUser = null;
 let currentDetail = null;
@@ -176,6 +177,7 @@ function getDefaultState() {
         followCounts: {},
         inviteCodes: [],
         teacherCategories: ["默认"],
+        teacherApplications: [],
         rankReasons: {},
         userSchedules: {},
         feedbackEntries: [],
@@ -253,6 +255,15 @@ function normalizeData() {
     followCounts = followCounts || {};
     inviteCodes = (inviteCodes || []).filter(c => typeof c === "string").map(c => normalizeInviteCode(c));
     if (!Array.isArray(teacherCategories) || teacherCategories.length === 0) teacherCategories = ["默认"];
+    // 老师申请：用户自己提交、管理员审核的待办队列，审核完就删掉这条
+    teacherApplications = (Array.isArray(teacherApplications) ? teacherApplications : []).map(a => ({
+        id: a.id || ("ta" + Math.random().toString(36).slice(2)),
+        user: String(a.user || "").trim(),
+        name: String(a.name || "").trim(),
+        sub: String(a.sub || "").trim(),
+        signature: String(a.signature || "").trim(),
+        ts: a.ts || Date.now()
+    })).filter(a => a.user && a.name && a.sub);
     feedbackEntries = Array.isArray(feedbackEntries) ? feedbackEntries : [];
     feedbackEntries = feedbackEntries.map(e => {
         const base = {
@@ -316,7 +327,7 @@ function consumeInviteCode(code) {
 }
 
 function saveAll() {
-    const payload = { userDB, teachers, allWeeks, reactions, followCounts, inviteCodes, teacherCategories, rankReasons, userSchedules, feedbackEntries, lastLoginAt, config, chatMessages };
+    const payload = { userDB, teachers, allWeeks, reactions, followCounts, inviteCodes, teacherCategories, teacherApplications, rankReasons, userSchedules, feedbackEntries, lastLoginAt, config, chatMessages };
     saveStorageV2(payload);
 }
 

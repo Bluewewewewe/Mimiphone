@@ -366,6 +366,7 @@ async function initApp() {
     followCounts = base.followCounts || {};
     inviteCodes = base.inviteCodes || [];
     teacherCategories = base.teacherCategories || [];
+    teacherApplications = base.teacherApplications || [];
     feedbackEntries = base.feedbackEntries || [];
     rankReasons = base.rankReasons || {};
     userSchedules = base.userSchedules || {};
@@ -373,6 +374,9 @@ async function initApp() {
     config = base.config || config;
     chatMessages = base.chatMessages || [];
     normalizeData();
+
+    // 按用户名把当前登录账号跟教师档案对一下，确定是不是老师
+    if (typeof applyTeacherIdentity === "function") applyTeacherIdentity();
 
     const today = getLocalDateStr();
     document.getElementById("dateViewInp").value = today;

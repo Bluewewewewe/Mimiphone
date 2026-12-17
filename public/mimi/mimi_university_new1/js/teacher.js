@@ -56,6 +56,7 @@ function renderTeachers() {
             <p style="font-size:12px;color:var(--primary-dark)">${t.sub}</p>
             <div class="social-display-list">${links}</div>
             <div style="font-size:11px;color:#666; margin-top:6px;">分类：${t.category || "未分类"} ${t.hidden ? "· 已隐藏" : ""}</div>
+            ${isAdmin && t.owner ? `<div style="font-size:11px;color:#999; margin-top:2px;">绑定账号：${t.owner}</div>` : ""}
             ${isAdmin ? `<div style="margin-top:8px; display:flex; gap:6px; align-items:center;">${catSelect}${hideBtn}<button onclick="delT('${t.id}')" class="btn-ui-tag-del">删除</button></div>` : ""}
         </div>`;
     });
@@ -114,6 +115,9 @@ function renderTeacherModal() {
         ${past.join("") || "<div style='color:#999;'>暂无历史课程</div>"}
     `;
     document.getElementById("teacherEditBtn").style.display = ((isTeacher && currentUser && currentUser.teacherId === t.id) || isAdmin) ? "inline-block" : "none";
+    // 课程数据（想看/评论）只有老师自己和管理员能看
+    const statsBtn = document.getElementById("teacherStatsBtn");
+    if (statsBtn) statsBtn.style.display = ((isTeacher && currentUser && currentUser.teacherId === t.id) || isAdmin) ? "inline-block" : "none";
     updateFollowUI();
 }
 function jumpToCourse(weekNum, row, col) {
@@ -203,6 +207,7 @@ function openTModal() {
     document.getElementById("tName").value="";
     fillSubOptions();
     document.getElementById("tSub").value="";
+    document.getElementById("tOwner").value="";
     document.getElementById("tLinkLabel1").value="";
     document.getElementById("tLinkUrl1").value="";
     document.getElementById("tLinkLabel2").value="";
@@ -218,6 +223,7 @@ function editT(id) {
     document.getElementById("tName").value=t.name;
     fillSubOptions();
     document.getElementById("tSub").value=t.sub || "";
+    document.getElementById("tOwner").value=t.owner || "";
     document.getElementById("avaPrev").style.backgroundImage=`url(${t.ava})`;
     tempAva=t.ava || "";
     const l1 = t.links?.[0] || {};
@@ -235,6 +241,12 @@ function saveT() {
     if (!name || !sub) return alert("请填写完整姓名和科目");
     const isSelfTeacher = isTeacher && currentUser && currentUser.teacherId === id;
     const existing = teachers.find(x => x.id === id) || {};
+    // 绑定账号：填了用户名，这个账号登录后就是这个老师，能改主页、看自己课程数据
+    const ownerEl = document.getElementById("tOwner");
+    const owner = ownerEl ? ownerEl.value.trim() : "";
+    if (owner && teachers.some(x => x.owner === owner && x.id !== id)) {
+        return alert(`用户名「${owner}」已经绑定了别的老师档案`);
+    }
     const links = [];
     const l1 = document.getElementById("tLinkLabel1").value.trim();
     const u1 = document.getElementById("tLinkUrl1").value.trim();
@@ -249,7 +261,8 @@ function saveT() {
         links: isSelfTeacher ? links : (existing.links || []),
         signature: isSelfTeacher ? (existing.signature || "") : (existing.signature || ""),
         category: existing.category || sub || "默认",
-        hidden: typeof existing.hidden === "boolean" ? existing.hidden : false
+        hidden: typeof existing.hidden === "boolean" ? existing.hidden : false,
+        owner
     };
     if (id) {
         const idx = teachers.findIndex(x => x.id === id);
@@ -328,4 +341,164 @@ function renderInviteList() {
     if (!adminOnly) { panel.style.display = "none"; return; }
     panel.style.display = "block";
     list.innerHTML = inviteCodes.map(c => `<span class="invite-code">${c}</span>`).join("") || "<span style='color:#999;'>暂无邀请码</span>";
+}
+/* =========================================================
+ * 老师身份：账号 ↔ 教师档案 绑定
+ * 课程表这边只有用户名（小手机 iframe URL 带过来的 username），没有用户 id，
+ * 所以绑定关系直接记在 teachers[].owner 上。登录后按用户名反查，查到就是老师。
+ * ========================================================= */
+function findTeacherByOwner(username) {
+    if (!username) return null;
+    return teachers.find(t => t.owner && t.owner === username) || null;
+}
+
+function applyTeacherIdentity() {
+    const uname = (currentUser && currentUser.name) ? currentUser.name : "";
+    const own = findTeacherByOwner(uname);
+    isTeacher = !!own;
+    if (currentUser) currentUser.teacherId = own ? own.id : null;
+    const selfBtn = document.getElementById("teacherSelfBtn");
+    if (selfBtn) selfBtn.style.display = own ? "inline-block" : "none";
+    renderTeacherApplyEntry();
+}
+
+/** 「申请成为老师」入口 + 管理员的待审核面板 */
+function renderTeacherApplyEntry() {
+    const adminView = isAdmin || isSuper;
+    const btn = document.getElementById("applyTeacherBtn");
+    if (btn) {
+        btn.style.display = (currentUser && currentUser.name && !isTeacher && !adminView) ? "inline-block" : "none";
+    }
+    const panel = document.getElementById("teacherApplyPanel");
+    const list = document.getElementById("teacherApplyList");
+    if (!panel || !list) return;
+    const pending = teacherApplications || [];
+    if (!adminView || pending.length === 0) {
+        panel.style.display = "none";
+        return;
+    }
+    panel.style.display = "block";
+    list.innerHTML = pending.map(a => `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px dashed #e3eed2;">
+        <div style="font-size:12px; line-height:1.7; min-width:0;">
+            <b>${escapeHtml(a.name)}</b> · ${escapeHtml(a.sub)} · 申请人：${escapeHtml(a.user)}<br>
+            <span style="color:#666;">${escapeHtml(a.signature || "（没写简介）")}</span>
+        </div>
+        <div style="display:flex; gap:6px; flex-shrink:0;">
+            <button class="btn-ui-primary" style="font-size:11px; padding:4px 10px; width:auto;" onclick="approveTeacherApply('${a.id}')">通过</button>
+            <button class="btn-ui-secondary" style="font-size:11px; padding:4px 10px;" onclick="rejectTeacherApply('${a.id}')">拒绝</button>
+        </div>
+    </div>`).join("");
+}
+
+function openTeacherApplyModal() {
+    if (!currentUser || !currentUser.name) return alert("请先登录");
+    if (isTeacher) return alert("你已经是老师了");
+    document.getElementById("taName").value = "";
+    document.getElementById("taSign").value = "";
+    const sel = document.getElementById("taSub");
+    const cats = teacherCategories.length ? teacherCategories : ["默认"];
+    sel.innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join("");
+    document.getElementById("modalTeacherApply").style.display = "flex";
+}
+
+function submitTeacherApply() {
+    if (!currentUser || !currentUser.name) return alert("请先登录");
+    const name = document.getElementById("taName").value.trim();
+    const sub = document.getElementById("taSub").value;
+    if (!name) return alert("请填写老师名");
+    if ((teacherApplications || []).some(a => a.user === currentUser.name)) {
+        return alert("你已经提交过申请了，等管理员审核就行");
+    }
+    teacherApplications.push({
+        id: "ta" + Date.now(),
+        user: currentUser.name,
+        name: name,
+        sub: sub || "默认",
+        signature: document.getElementById("taSign").value.trim(),
+        ts: Date.now()
+    });
+    saveAll();
+    closeM("modalTeacherApply");
+    alert("申请已提交，管理员通过后刷新页面，你就能看到「我的主页」了");
+}
+
+function approveTeacherApply(id) {
+    if (!(isAdmin || isSuper)) return;
+    const a = (teacherApplications || []).find(x => x.id === id);
+    if (!a) return;
+    let t = findTeacherByOwner(a.user);
+    if (!t) {
+        t = {
+            id: "t" + Date.now(),
+            name: a.name,
+            sub: a.sub,
+            ava: "",
+            links: [],
+            signature: a.signature || "",
+            category: a.sub || "默认",
+            hidden: false,
+            owner: a.user
+        };
+        teachers.push(t);
+    }
+    teacherApplications = teacherApplications.filter(x => x.id !== id);
+    saveAll();
+    renderTeachers();
+    renderCategoryList();
+    renderTeacherApplyEntry();
+    alert(`已通过：${a.user} 现在是「${t.name}」的老师了（对方刷新页面生效）`);
+}
+
+function rejectTeacherApply(id) {
+    if (!(isAdmin || isSuper)) return;
+    const a = (teacherApplications || []).find(x => x.id === id);
+    if (!a) return;
+    if (!confirm(`确认拒绝 ${a.user} 的老师申请？`)) return;
+    teacherApplications = teacherApplications.filter(x => x.id !== id);
+    saveAll();
+    renderTeacherApplyEntry();
+}
+
+/* ========== 老师自己的课程数据：想看 / 评论 ========== */
+function openTeacherStats() {
+    const tid = (currentUser && currentUser.teacherId) || (isAdmin ? currentTeacherId : null);
+    if (!tid) return;
+    renderTeacherStats(tid);
+    document.getElementById("modalTeacherStats").style.display = "flex";
+}
+
+function renderTeacherStats(tid) {
+    const t = teachers.find(x => x.id === tid);
+    const body = document.getElementById("teacherStatsBody");
+    const title = document.getElementById("teacherStatsTitle");
+    if (!t || !body) return;
+    if (title) title.innerText = `${t.name} · 课程数据`;
+    const rows = [];
+    let totalWant = 0, totalComment = 0;
+    Object.keys(allWeeks).forEach(wk => {
+        const weekNum = Number(String(wk).replace("week", "")) || 1;
+        const data = allWeeks[wk] || [];
+        data.forEach((row, r) => {
+            for (let c = 1; c <= 7; c++) {
+                const item = row[c];
+                if (!item || !item.name || item.tId !== tid) continue;
+                const want = getWantCount(getWantKeyForItem(item, weekNum, r, c));
+                const comments = item.comments || [];
+                const commentCount = comments.reduce((n, cm) => n + 1 + ((cm.replies || []).length), 0);
+                totalWant += want;
+                totalComment += commentCount;
+                rows.push({ weekNum, time: row[0] || "", day: weekNames[c - 1], name: item.name, want, commentCount });
+            }
+        });
+    });
+    rows.sort((a, b) => (a.weekNum - b.weekNum) || (parseStartMinutes(a.time) - parseStartMinutes(b.time)));
+    if (rows.length === 0) {
+        body.innerHTML = `<div style="color:#999; font-size:13px;">还没有挂在你名下的课程</div>`;
+        return;
+    }
+    body.innerHTML = `<div style="font-size:12px; color:#666; margin-bottom:10px;">共 ${rows.length} 节课 · 想看 ${totalWant} · 评论 ${totalComment}</div>`
+        + rows.map(r => `<div style="display:flex; justify-content:space-between; gap:8px; font-size:12px; padding:8px 0; border-bottom:1px dashed #e3eed2;">
+            <span style="min-width:0;">第${r.weekNum}周 ${r.day} ${r.time} · ${escapeHtml(r.name)}</span>
+            <span style="flex-shrink:0; color:#555;">想看 ${r.want} · 评论 ${r.commentCount}</span>
+        </div>`).join("");
 }
