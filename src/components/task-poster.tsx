@@ -58,6 +58,8 @@ export default function TaskPoster({
   const [moduleTitleDraft, setModuleTitleDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [preview, setPreview] = useState<{ url: string; alt: string } | null>(null)
+  /** 正在等待二次确认的照片（key = moduleId-index），防止误删 */
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
 
   const fileRef = useRef<HTMLInputElement>(null)
   const pendingRef = useRef<{ moduleId: string; slot: number } | null>(null)
@@ -153,6 +155,12 @@ export default function TaskPoster({
     } finally {
       setUploading(null)
     }
+  }
+
+  /** 删掉单张照片（进最近删除，可恢复），不用再把整个板块删掉 */
+  async function removePhoto(moduleId: string, slot: number) {
+    setConfirmDelete(null)
+    await postAction({ action: 'set-photo', taskId: task.id, moduleId, slot, url: null })
   }
 
   async function saveDescription() {
@@ -361,20 +369,43 @@ export default function TaskPoster({
                         <button
                           type="button"
                           className="wn-photo-open"
-                          onClick={() => setPreview({ url, alt: `${mod.title} 示意图 ${index + 1}` })}
+                          onClick={() => {
+                            setConfirmDelete(null)
+                            setPreview({ url, alt: `${mod.title} 示意图 ${index + 1}` })
+                          }}
                           aria-label="查看原图"
                         >
                           <img src={url} alt={`${mod.title} 示意图 ${index + 1}`} loading="lazy" />
                         </button>
                         {isAdmin ? (
-                          <button
-                            type="button"
-                            className="wn-photo-replace"
-                            onClick={() => pickPhoto(mod.id, index)}
-                            disabled={isBusy}
-                          >
-                            更换
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className={`wn-photo-delete${confirmDelete === key ? ' is-confirm' : ''}`}
+                              onClick={() => {
+                                if (confirmDelete === key) {
+                                  void removePhoto(mod.id, index)
+                                } else {
+                                  setConfirmDelete(key)
+                                }
+                              }}
+                              disabled={isBusy || busy}
+                              aria-label={confirmDelete === key ? '确认删除这张照片' : '删除这张照片'}
+                            >
+                              {confirmDelete === key ? '确认删除' : <Trash2 size={12} />}
+                            </button>
+                            <button
+                              type="button"
+                              className="wn-photo-replace"
+                              onClick={() => {
+                                setConfirmDelete(null)
+                                pickPhoto(mod.id, index)
+                              }}
+                              disabled={isBusy}
+                            >
+                              更换
+                            </button>
+                          </>
                         ) : null}
                         {isBusy ? <span className="wn-photo-busy">上传中…</span> : null}
                       </div>
@@ -892,16 +923,15 @@ export default function TaskPoster({
           align-items: center;
           justify-content: center;
           padding: 14px;
-          background: rgba(18, 16, 8, 0.88);
-          backdrop-filter: blur(4px);
-          -webkit-backdrop-filter: blur(4px);
+          /* 纯色背景，不再半透明模糊，避免照片后面出现虚影 */
+          background: #f4f1dd;
         }
         .wn-preview img {
           max-width: 100%;
           max-height: 100%;
           object-fit: contain;
           border-radius: 12px;
-          box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+          box-shadow: 0 10px 28px rgba(70, 66, 30, 0.16);
         }
         .wn-preview-close {
           position: absolute;
@@ -914,10 +944,11 @@ export default function TaskPoster({
           justify-content: center;
           border: 0;
           border-radius: 999px;
-          background: rgba(255, 255, 255, 0.18);
-          color: #fff;
+          background: rgba(75, 81, 32, 0.12);
+          color: #3f4a1d;
           font-size: 20px;
           line-height: 1;
+          cursor: pointer;
         }
         .wn-preview-tip {
           position: absolute;
@@ -926,7 +957,7 @@ export default function TaskPoster({
           bottom: 18px;
           text-align: center;
           font-size: 11px;
-          color: rgba(255, 255, 255, 0.72);
+          color: #9a9464;
         }
         .wn-photo-blank {
           display: block;
@@ -962,6 +993,34 @@ export default function TaskPoster({
           font-size: 11px;
           font-weight: 600;
           cursor: pointer;
+        }
+        /* 单张照片删除：右上角小圆点，点一次变「确认删除」再点才删 */
+        .wn-photo-delete {
+          position: absolute;
+          top: 8px;
+          right: 8px;
+          z-index: 2;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 24px;
+          height: 24px;
+          padding: 0;
+          border: 0;
+          border-radius: 999px;
+          background: rgba(34, 32, 14, 0.6);
+          color: #fff;
+          cursor: pointer;
+        }
+        .wn-photo-delete.is-confirm {
+          width: auto;
+          padding: 0 9px;
+          background: #b53227;
+          font-size: 10.5px;
+          font-weight: 800;
+        }
+        .wn-photo-delete:disabled {
+          opacity: 0.5;
         }
         .wn-photo-busy {
           position: absolute;
