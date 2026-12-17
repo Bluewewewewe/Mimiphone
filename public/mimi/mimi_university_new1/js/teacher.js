@@ -57,7 +57,7 @@ function renderTeachers() {
             <div class="social-display-list">${links}</div>
             <div style="font-size:11px;color:#666; margin-top:6px;">分类：${t.category || "未分类"} ${t.hidden ? "· 已隐藏" : ""}</div>
             ${isAdmin && t.owner ? `<div style="font-size:11px;color:#999; margin-top:2px;">绑定账号：${t.owner}</div>` : ""}
-            ${isAdmin ? `<div style="margin-top:8px; display:flex; gap:6px; align-items:center;">${catSelect}${hideBtn}<button onclick="delT('${t.id}')" class="btn-ui-tag-del">删除</button></div>` : ""}
+            ${isAdmin ? `<div style="margin-top:8px; display:flex; gap:6px; align-items:center;">${catSelect}${hideBtn}${delTConfirmId === t.id ? `<button onclick="delT('${t.id}')" class="btn-ui-tag-del" style="background:#e05a5a;color:#fff;">确认删除？</button>` : `<button onclick="delT('${t.id}')" class="btn-ui-tag-del">删除</button>`}</div>` : ""}
         </div>`;
     });
 }
@@ -281,25 +281,37 @@ function fillSubOptions() {
     const opts = teacherCategories.length ? teacherCategories : ["默认"];
     sel.innerHTML = `<option value="">请选择科目</option>` + opts.map(c => `<option value="${c}">${c}</option>`).join("");
 }
+// 删除老师：不用原生 confirm（手机 App 的 webview 会把弹窗吞掉，点了像没反应），
+// 改成按钮自己变成「确认删除？」，4 秒内再点一次才真删。
+let delTConfirmId = null;
+let delTTimer = null;
 function delT(id) {
-    if (confirm("确认删除该老师档案？相关课程将失去关联。")) {
-        teachers = teachers.filter(x => x.id !== id);
-        Object.keys(allWeeks).forEach(weekKey => {
-            const rows = allWeeks[weekKey] || [];
-            rows.forEach(row => {
-                for (let c = 1; c <= 7; c++) {
-                    const item = row[c];
-                    if (item && item.tId === id) {
-                        row[c] = {};
-                    }
-                }
-            });
-        });
-        saveAll();
+    if (!(isAdmin || isSuper)) return;
+    if (delTConfirmId !== id) {
+        delTConfirmId = id;
         renderTeachers();
-        renderCalendar();
-        renderRanks(currentRankMode);
+        clearTimeout(delTTimer);
+        delTTimer = setTimeout(() => { delTConfirmId = null; renderTeachers(); }, 4000);
+        return;
     }
+    clearTimeout(delTTimer);
+    delTConfirmId = null;
+    teachers = teachers.filter(x => x.id !== id);
+    Object.keys(allWeeks).forEach(weekKey => {
+        const rows = allWeeks[weekKey] || [];
+        rows.forEach(row => {
+            for (let c = 1; c <= 7; c++) {
+                const item = row[c];
+                if (item && item.tId === id) {
+                    row[c] = {};
+                }
+            }
+        });
+    });
+    try { saveAll(); } catch (e) { console.warn("删除后保存失败", e); }
+    renderTeachers();
+    renderCalendar();
+    renderRanks(currentRankMode);
 }
 
 function toggleTeacherInvite() {

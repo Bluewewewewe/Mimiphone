@@ -210,7 +210,13 @@ function loadStorageV2() {
 }
 
 function saveStorageV2(payload) {
-    localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(payload));
+    // 本地存满了（头像 base64 / 聊天记录）也不能把后面的界面刷新带崩，
+    // 之前没包 try 的时候会直接抛异常，删完老师页面都不重绘。
+    try {
+        localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(payload));
+    } catch (e) {
+        console.warn("本地存储写入失败", e);
+    }
     saveCloudState(payload).catch(() => {});
 }
 
