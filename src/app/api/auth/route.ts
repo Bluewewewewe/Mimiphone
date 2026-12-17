@@ -3363,6 +3363,9 @@ export async function POST(request: NextRequest) {
           ...c,
           used_by_username: c.used_by ? usersMap[c.used_by] || c.used_by : null,
         })),
+        // 每人一辈子的额度（管理员不限量）。码用掉就直接删了，列表空了分不清
+        // 是「没发过」还是「用完了」，把额度一起带回去，前端才能写对空状态。
+        quota: typeof found.user.invite_quota === "number" ? found.user.invite_quota : null,
       });
     }
 

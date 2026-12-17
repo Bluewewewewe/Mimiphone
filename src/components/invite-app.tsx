@@ -20,6 +20,8 @@ interface InviteAppProps {
 
 export function InviteApp({ onClose, loginUsername = "", isAdmin = false }: InviteAppProps = {}) {
   const [codes, setCodes] = useState<InviteCode[]>([]);
+  // 每人一辈子的额度（管理员不限量）。码用掉就被删了，光看列表分不清是没发过还是用完了
+  const [quota, setQuota] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [count, setCount] = useState(1);
@@ -47,6 +49,7 @@ export function InviteApp({ onClose, loginUsername = "", isAdmin = false }: Invi
       const result = await res.json();
       if (result.success) {
         setCodes(result.data || []);
+        setQuota(typeof result.quota === "number" ? result.quota : null);
       } else {
         setError(result.error || "获取失败");
       }
@@ -126,7 +129,9 @@ export function InviteApp({ onClose, loginUsername = "", isAdmin = false }: Invi
       <div className="flex items-center justify-between px-4 pt-6 pb-2 border-b border-border bg-card/50 backdrop-blur-sm">
         <div>
           <h2 className="text-lg font-semibold text-foreground">我的邀请码</h2>
-          <p className="text-xs text-muted-foreground">未使用: {unusedCount} / 总数: {codes.length}</p>
+          <p className="text-xs text-muted-foreground">
+            未使用: {unusedCount} / 总数: {quota ?? codes.length}
+          </p>
         </div>
         {onClose && (
           <button
@@ -189,7 +194,9 @@ export function InviteApp({ onClose, loginUsername = "", isAdmin = false }: Invi
           <div className="text-center text-sm text-muted-foreground py-8">加载中...</div>
         ) : codes.length === 0 ? (
           <div className="text-center text-sm text-muted-foreground py-12 bg-card rounded-xl border border-border">
-            暂无邀请码
+            {!isAdmin && quota && quota > 0
+              ? `你的 ${quota} 个邀请码已经全部用完`
+              : "暂无邀请码"}
           </div>
         ) : (
           <div className="space-y-3">
