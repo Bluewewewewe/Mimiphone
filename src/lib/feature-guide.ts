@@ -9,7 +9,7 @@
  */
 export const GUIDE_SEEN_KEY = "mimi_feature_guide_20261219";
 
-export const GUIDE_ENABLED = false;
+export const GUIDE_ENABLED = true;
 
 export type GuideArtKind = "role" | "finish" | "board" | "export" | "collection";
 
@@ -54,7 +54,7 @@ export const FEATURE_GUIDE: GuideStep[] = [
         id: "collection",
         art: "collection",
         emoji: "📚",
-        title: "同人文可以建合集了",
-        body: "发同人文时填个合集名，同一作者的同一个合集名会自动归到一起，点帖子上的 📚 标签就能看全篇。顺便：发帖不用等审核了，发出去就公开。",
+        title: "论坛可以建合集了",
+        body: "在论坛发帖选「同人文」板块，会多出一个合集输入框：填个合集名，同一作者的同一个合集名会自动归到一起，点帖子上的 📚 标签就能看全篇。顺便：发帖不用等审核了，发出去就公开。",
     },
 ];
