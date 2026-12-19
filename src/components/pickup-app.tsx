@@ -1551,7 +1551,7 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
           <div style={{ display: "flex", gap: 6, flex: 1, minWidth: 0 }}>
             {[
               { id: null as string | null, name: "全部" },
-              { id: "__finished__", name: "已完结" },
+              { id: "__finished__", name: "🏁 已完结榜" },
               ...tags.slice(0, 3),
             ].map((t) => {
               const active = t.id === "__finished__" ? finishedOnly : (!finishedOnly && selectedTag === t.id);
