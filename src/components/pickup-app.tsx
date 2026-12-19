@@ -1,6 +1,7 @@
 /* 标签相关的 state 暂时留着（后台数据还在），页面上已经不渲染了，先关掉未使用告警 */
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { useState, useEffect, useCallback, useRef, type CSSProperties } from "react";
+import JSZip from "jszip";
 
 // ============================================================
 // 米米请就位（pickup）演绎楼 App
@@ -160,6 +161,360 @@ function timeAgo(ts: string): string {
 }
 
 // ============================================================
+// 导出长图：canvas 手绘（项目里没有 html2canvas，也不想引新依赖）
+// 每张图都带楼主帖；一楼 + 它的楼中楼当成一个整体，绝不拆开
+// ============================================================
+const EXPORT_W = 750;
+const EXPORT_PAD = 36;
+const EXPORT_MAX_FLOORS = 50;   // 一张最多装 50 楼
+const EXPORT_MAX_H = 6800;      // 单张高度上限，超了就翻页
+
+const EXPORT_FONT = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif';
+const expFont = (weight: number, size: number) => `${weight} ${size}px ${EXPORT_FONT}`;
+
+type DrawBlock = { height: number; draw: (ctx: CanvasRenderingContext2D, top: number) => void };
+
+/** 按宽度折行，保留原文里的换行 */
+function expWrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
+  const out: string[] = [];
+  const paragraphs = String(text ?? "").split("\n");
+  for (const para of paragraphs) {
+    if (!para) { out.push(""); continue; }
+    let line = "";
+    for (const ch of Array.from(para)) {
+      const test = line + ch;
+      if (line && ctx.measureText(test).width > maxW) {
+        out.push(line);
+        line = ch;
+      } else {
+        line = test;
+      }
+    }
+    out.push(line);
+  }
+  return out.length ? out : [""];
+}
+
+function expRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+function expTime(ts: string): string {
+  if (!ts) return "";
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** 首楼（每张长图都重复这一段） */
+function buildExportHeader(ctx: CanvasRenderingContext2D, post: any): DrawBlock {
+  const maxW = EXPORT_W - EXPORT_PAD * 2;
+  const innerW = maxW - 76;
+  ctx.font = expFont(800, 40);
+  const titleLines = expWrap(ctx, post.title || "", maxW);
+  ctx.font = expFont(400, 28);
+  const contentLines = expWrap(ctx, post.content || "", innerW - 12);
+
+  // 标签 chips 分行
+  const tagNames: string[] = ((post.pickup_tags || []) as any[]).map((t) => t.name).filter(Boolean);
+  const tagRows: { name: string; w: number }[][] = [];
+  ctx.font = expFont(500, 22);
+  let row: { name: string; w: number }[] = [];
+  let rowW = 0;
+  for (const name of tagNames) {
+    const w = Math.ceil(ctx.measureText(name).width) + 28;
+    if (row.length > 0 && rowW + w + 8 > maxW) { tagRows.push(row); row = []; rowW = 0; }
+    row.push({ name, w });
+    rowW += w + 8;
+  }
+  if (row.length > 0) tagRows.push(row);
+
+  const finished = post.post_status === "finished";
+  const hBrand = 40;
+  const hTitle = titleLines.length * 54;
+  const hTags = tagRows.length > 0 ? tagRows.length * 42 + 10 : 0;
+  const hContent = contentLines.length * 46;
+  const hOwner = 84;
+  const height = 18 + hBrand + 16 + hTitle + hTags + 10 + hContent + 22 + hOwner + 26;
+
+  return {
+    height,
+    draw(c, top) {
+      let y = top + 18;
+      // 顶部品牌条
+      c.textBaseline = "top";
+      c.textAlign = "left";
+      c.font = expFont(800, 24);
+      c.fillStyle = "#f91880";
+      c.fillText("米米请就位", EXPORT_PAD, y + 6);
+      c.font = expFont(500, 22);
+      c.fillStyle = "#8899a6";
+      c.textAlign = "right";
+      c.fillText("米米宇宙 · 追楼存档", EXPORT_W - EXPORT_PAD, y + 8);
+      c.textAlign = "left";
+      y += hBrand + 16;
+
+      // 标题
+      c.font = expFont(800, 40);
+      c.fillStyle = "#0f1419";
+      for (const line of titleLines) { c.fillText(line, EXPORT_PAD, y); y += 54; }
+
+      // 标签
+      if (tagRows.length > 0) {
+        c.font = expFont(500, 22);
+        for (const r of tagRows) {
+          let x = EXPORT_PAD;
+          for (const t of r) {
+            c.fillStyle = "#e8f5fe";
+            expRoundRect(c, x, y, t.w, 34, 12);
+            c.fill();
+            c.fillStyle = "#1d9bf0";
+            c.fillText(t.name, x + 14, y + 6);
+            x += t.w + 8;
+          }
+          y += 42;
+        }
+        y += 10;
+      }
+      y += 10;
+
+      // 正文
+      c.font = expFont(400, 28);
+      c.fillStyle = "#0f1419";
+      for (const line of contentLines) { c.fillText(line, EXPORT_PAD, y); y += 46; }
+      y += 22;
+
+      // 楼主信息行
+      const emoji = post.host_emoji || post.owner_emoji || "🐰";
+      c.fillStyle = "#ffe4ec";
+      c.beginPath(); c.arc(EXPORT_PAD + 30, y + 30, 30, 0, Math.PI * 2); c.fill();
+      c.font = expFont(400, 32);
+      c.textAlign = "center";
+      c.fillText(emoji, EXPORT_PAD + 30, y + 14);
+      c.textAlign = "left";
+
+      const nameX = EXPORT_PAD + 76;
+      c.font = expFont(700, 26);
+      c.fillStyle = "#0f1419";
+      const ownerName = post.host_display || post.owner_display || post.owner_username || "楼主";
+      c.fillText(ownerName, nameX, y + 4);
+      const nameW = c.measureText(ownerName).width;
+      // 楼主标
+      c.fillStyle = "#f91880";
+      expRoundRect(c, nameX + nameW + 10, y + 4, 58, 32, 8);
+      c.fill();
+      c.fillStyle = "#fff";
+      c.font = expFont(600, 20);
+      c.fillText("楼主", nameX + nameW + 20, y + 10);
+      // 已完结标
+      let chipX = nameX + nameW + 10 + 58 + 8;
+      if (finished) {
+        c.fillStyle = "#eef1f3";
+        expRoundRect(c, chipX, y + 4, 84, 32, 8);
+        c.fill();
+        c.fillStyle = "#8899a6";
+        c.font = expFont(600, 20);
+        c.fillText("已完结", chipX + 10, y + 10);
+        chipX += 84 + 8;
+      }
+      // 时间
+      c.font = expFont(400, 22);
+      c.fillStyle = "#8899a6";
+      c.fillText(expTime(post.created_at), nameX, y + 48);
+      // 点赞数
+      c.textAlign = "right";
+      c.font = expFont(500, 24);
+      c.fillStyle = "#8899a6";
+      c.fillText(`♡ ${post.likes_count || 0}`, EXPORT_W - EXPORT_PAD, y + 24);
+      c.textAlign = "left";
+      y += hOwner;
+
+      // 分隔线
+      c.fillStyle = "#eff3f4";
+      c.fillRect(EXPORT_PAD, y + 6, maxW, 2);
+    },
+  };
+}
+
+/** 一楼 + 它下面的楼中楼，整块不拆 */
+function buildExportFloorBlock(ctx: CanvasRenderingContext2D, r: any, idx: number): DrawBlock {
+  const left = EXPORT_PAD + 76;
+  const contentW = EXPORT_W - EXPORT_PAD - left;
+  const subLeft = left + 24;
+  const subW = EXPORT_W - EXPORT_PAD - subLeft - 16;
+
+  ctx.font = expFont(400, 28);
+  const lines = expWrap(ctx, r.content || "", contentW);
+
+  const subs: { lines: string[]; host: boolean }[] = [];
+  for (const sr of (r.subs || []) as any[]) {
+    ctx.font = expFont(400, 24);
+    const prefix = `↳ ${sr.author_emoji || "🐰"} ${sr.author_display || "匿名"}${sr.reply_to_display ? "@" + sr.reply_to_display : ""}：`;
+    const sl = expWrap(ctx, prefix + (sr.content || ""), subW);
+    subs.push({ lines: sl, host: !!sr.is_host_reply });
+  }
+
+  const hHead = 76;
+  const hContent = lines.length * 44;
+  const hSubs = subs.reduce((sum, sb) => sum + sb.lines.length * 38 + 12, 0);
+  const height = 24 + hHead + hContent + (subs.length > 0 ? 10 + hSubs : 0) + 20 + 2;
+
+  return {
+    height,
+    draw(c, top) {
+      let y = top + 24;
+      // 头像
+      c.fillStyle = "#e7f5ff";
+      c.beginPath(); c.arc(EXPORT_PAD + 30, y + 30, 30, 0, Math.PI * 2); c.fill();
+      c.font = expFont(400, 32);
+      c.fillStyle = "#0f1419";
+      c.textAlign = "center";
+      c.fillText(r.author_emoji || "🐰", EXPORT_PAD + 30, y + 14);
+      c.textAlign = "left";
+
+      // 名字 + 楼主标
+      c.font = expFont(700, 26);
+      c.fillStyle = "#0f1419";
+      const name = r.author_display || "匿名";
+      c.fillText(name, left, y + 2);
+      const nw = c.measureText(name).width;
+      if (r.is_host_reply) {
+        c.fillStyle = "#f91880";
+        expRoundRect(c, left + nw + 10, y + 2, 58, 32, 8);
+        c.fill();
+        c.fillStyle = "#fff";
+        c.font = expFont(600, 20);
+        c.fillText("楼主", left + nw + 20, y + 8);
+      }
+      // 楼层号 · 时间 · 赞
+      c.font = expFont(400, 22);
+      c.fillStyle = "#8899a6";
+      const floorNo = r.floor_no || idx + 1;
+      c.fillText(`${floorNo}楼 · ${expTime(r.created_at)} · ♡ ${r.likes_count || 0}`, left, y + 42);
+      y += hHead;
+
+      // 正文
+      c.font = expFont(400, 28);
+      c.fillStyle = "#0f1419";
+      for (const line of lines) { c.fillText(line, left, y); y += 44; }
+
+      // 楼中楼
+      if (subs.length > 0) {
+        y += 10;
+        const subTop = y;
+        c.fillStyle = "#eff3f4";
+        c.fillRect(left + 4, subTop, 3, hSubs - 12);
+        for (const sb of subs) {
+          c.font = expFont(400, 24);
+          c.fillStyle = sb.host ? "#b3165e" : "#536471";
+          for (const line of sb.lines) { c.fillText(line, subLeft, y); y += 38; }
+          y += 12;
+        }
+      }
+      y += 20;
+
+      // 分隔线
+      c.fillStyle = "#eff3f4";
+      c.fillRect(EXPORT_PAD, y, EXPORT_W - EXPORT_PAD * 2, 2);
+    },
+  };
+}
+
+/** 把 首楼 + 楼层 排进若干张长图里 */
+function renderPickupExportCanvases(post: any, replies: any[]): HTMLCanvasElement[] {
+  const measure = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+  const header = buildExportHeader(measure, post);
+  const floors = (replies || []).map((r, i) => buildExportFloorBlock(measure, r, i));
+
+  const FOOTER_H = 78;
+  const limit = EXPORT_MAX_H - FOOTER_H - EXPORT_PAD;
+
+  const pages: DrawBlock[][] = [];
+  let cur: DrawBlock[] = [];
+  let curH = 0;
+  for (const f of floors) {
+    const tooMany = cur.length >= EXPORT_MAX_FLOORS;
+    const tooTall = cur.length > 0 && curH + f.height > limit;
+    if (tooMany || tooTall) { pages.push(cur); cur = []; curH = 0; }
+    cur.push(f);
+    curH += f.height;
+  }
+  if (cur.length > 0 || pages.length === 0) pages.push(cur);
+
+  const total = pages.length;
+  return pages.map((blocks, pi) => {
+    const bodyH = blocks.reduce((sum, b) => sum + b.height, 0);
+    const h = Math.max(EXPORT_PAD + header.height + bodyH + FOOTER_H + EXPORT_PAD, 600);
+    const canvas = document.createElement("canvas");
+    canvas.width = EXPORT_W;
+    canvas.height = Math.ceil(h);
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.textBaseline = "top";
+
+    let y = EXPORT_PAD;
+    header.draw(ctx, y);
+    y += header.height;
+    for (const b of blocks) { b.draw(ctx, y); y += b.height; }
+
+    // 页脚
+    const fy = canvas.height - EXPORT_PAD - FOOTER_H + 22;
+    ctx.fillStyle = "#eff3f4";
+    ctx.fillRect(EXPORT_PAD, fy - 16, EXPORT_W - EXPORT_PAD * 2, 2);
+    ctx.font = expFont(500, 22);
+    ctx.fillStyle = "#8899a6";
+    ctx.textAlign = "left";
+    ctx.fillText("米米宇宙 · 米米请就位", EXPORT_PAD, fy + 8);
+    ctx.textAlign = "right";
+    ctx.fillText(total > 1 ? `第 ${pi + 1} / ${total} 张` : "全楼完", EXPORT_W - EXPORT_PAD, fy + 8);
+    ctx.textAlign = "left";
+    return canvas;
+  });
+}
+
+function expCanvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("长图生成失败"))), "image/png");
+  });
+}
+
+function expSaveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+/** 一键导出：一张就存 png，多张打成 zip */
+async function exportPickupPostImages(post: any, replies: any[]): Promise<{ pages: number }> {
+  const canvases = renderPickupExportCanvases(post, replies);
+  const safeTitle = String(post.title || "米米请就位").replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 24) || "米米请就位";
+  if (canvases.length === 1) {
+    expSaveBlob(await expCanvasToBlob(canvases[0]), `${safeTitle}_长图.png`);
+  } else {
+    const zip = new JSZip();
+    for (let i = 0; i < canvases.length; i++) {
+      zip.file(`${safeTitle}_${String(i + 1).padStart(2, "0")}.png`, await expCanvasToBlob(canvases[i]));
+    }
+    expSaveBlob(await zip.generateAsync({ type: "blob" }), `${safeTitle}_长图_${canvases.length}张.zip`);
+  }
+  return { pages: canvases.length };
+}
+
+// ============================================================
 // 主组件
 // ============================================================
 export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose: () => void; loginUsername: string; initialMyPosts?: "created" | "joined" }) {
@@ -204,6 +559,11 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
   const [postsTotal, setPostsTotal] = useState(0);
   const [sort, setSort] = useState<"heat" | "new">("new");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  // 「已完结」榜：只看已完结的楼，按点赞数排
+  const [finishedOnly, setFinishedOnly] = useState(false);
+  const [isPickupAdmin, setIsPickupAdmin] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportTip, setExportTip] = useState("");
   const [searchKeyword, setSearchKeyword] = useState("");
   const [replySort, setReplySort] = useState<"floor" | "heat" | "floor_desc">("floor");
   const [replies, setReplies] = useState<Reply[]>([]);
@@ -269,6 +629,8 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
 
   // 标签搜索/创建
   const [showTagSearch, setShowTagSearch] = useState(false);
+  const tagListRef = useRef<HTMLDivElement | null>(null);
+  const justDraggedTagRef = useRef(false);
   // 开楼页标签选择弹层
   const [showCreateTagPicker, setShowCreateTagPicker] = useState(false);
   // 标签由管理员统一维护，只有管理员能看到「上架新标签」
@@ -314,6 +676,7 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
       const params: Record<string, string> = { page: String(page), sort };
       if (selectedTag) params.tag = selectedTag;
       if (searchKeyword) params.keyword = searchKeyword;
+      if (finishedOnly) params.finished = "1";
       const res = await apiGet("list", params, token);
       if (res.success) {
         setPosts(res.posts || []);
@@ -326,7 +689,7 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
     } finally {
       setLoading(false);
     }
-  }, [sort, selectedTag, searchKeyword, token]);
+  }, [sort, selectedTag, searchKeyword, finishedOnly, token]);
 
   useEffect(() => { loadPosts(1); }, [loadPosts]);
 
@@ -404,6 +767,7 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
       if (res.success) {
         setTags(res.tags || []);
         setCanCreateTags(!!res.canCreate);
+        setIsPickupAdmin(!!res.isAdmin);
       }
     });
   }, [token]);
@@ -551,10 +915,13 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
   const togglePostStatus = async (post: any) => {
     const next = post.post_status === "finished" ? "ongoing" : "finished";
     try {
-      const res = await apiPost({ action: "set_post_status", token, postId: post.id, status: next });
+      const res = await apiPost({ action: "set_post_status", token, postId: post.id, postStatus: next });
       if (res.success) {
         const patched = { ...post, post_status: next };
-        setPosts((prev) => prev.map((p) => p.id === post.id ? { ...p, post_status: next } : p));
+        // 在「已完结」榜里点回进行中 → 直接从榜上摘掉
+        setPosts((prev) => finishedOnly && next === "ongoing"
+          ? prev.filter((p) => p.id !== post.id)
+          : prev.map((p) => p.id === post.id ? { ...p, post_status: next } : p));
         if (view.kind === "post" && view.post.id === post.id) setView({ kind: "post", post: patched });
         if (view.kind === "replyPage") setView({ kind: "replyPage", post: patched, reply: view.reply });
       } else {
@@ -563,6 +930,26 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
     } catch (e) {
       alert((e as Error).message || "操作失败");
     }
+  };
+
+  /** 一键导出长图：把首楼 + 全部楼层 + 楼中楼一次性画成 1~N 张 png */
+  const handleExportPost = async (post: any) => {
+    if (exporting) return;
+    setExporting(true);
+    setExportTip("正在拼长图…");
+    try {
+      const res = await apiGet("export", { postId: post.id }, token);
+      if (!res.success) throw new Error(res.error || "导出失败");
+      const { pages } = await exportPickupPostImages(res.post, res.replies || []);
+      setExportTip(pages > 1 ? `已导出 ${pages} 张长图，打包成 zip 了` : "长图已导出");
+    } catch (e) {
+      setExportTip("");
+      alert((e as Error).message || "导出失败");
+      return;
+    } finally {
+      setExporting(false);
+    }
+    setTimeout(() => setExportTip(""), 3500);
   };
 
   const toggleLikePost = async (post: any) => {
@@ -661,6 +1048,53 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
     }
   };
 
+  // 标签拖拽排序（只有管理员能拖）：☰ 弹层里按住 ⠿ 拖，松手就把新顺序存回库里
+  useEffect(() => {
+    if (!showTagSearch || !isPickupAdmin || tagSearchQ.trim()) return;
+    const el = tagListRef.current;
+    if (!el) return;
+    let inst: any = null;
+    let dead = false;
+    (async () => {
+      try {
+        const mod: any = await import("sortablejs");
+        if (dead) return;
+        const Sortable = mod.default || mod;
+        inst = Sortable.create(el, {
+          animation: 150,
+          delay: 320,
+          delayOnTouchOnly: true,
+          touchStartThreshold: 5,
+          handle: ".pickup-drag-handle",
+          onEnd: (evt: any) => {
+            const { from, item, oldIndex, newIndex } = evt;
+            if (oldIndex == null || newIndex == null || oldIndex === newIndex) return;
+            // 趁 Sortable 已经把 DOM 挪好，先把新顺序读出来
+            const ids = Array.from(from.children as HTMLCollection)
+              .map((c: any) => c.getAttribute("data-tag-id"))
+              .filter(Boolean) as string[];
+            // 再把 DOM 挪回原位，顺序交给 React 重排
+            from.removeChild(item);
+            from.insertBefore(item, from.children[oldIndex] || null);
+            justDraggedTagRef.current = true;
+            setTimeout(() => { justDraggedTagRef.current = false; }, 300);
+            if (ids.length === 0) return;
+            setTags((prev) => {
+              const map = new Map(prev.map((t) => [t.id, t]));
+              const next = ids.map((id) => map.get(id)).filter(Boolean) as typeof prev;
+              prev.forEach((t) => { if (!ids.includes(t.id)) next.push(t); });
+              return next;
+            });
+            void apiPost({ action: "admin_reorder_tags", token, ids }).then((res) => {
+              if (!res || !res.success) alert((res && res.error) || "排序没存上");
+            }).catch(() => alert("排序没存上，刷新再试"));
+          },
+        });
+      } catch { /* 拖拽库没加载上就算了，不影响点选 */ }
+    })();
+    return () => { dead = true; if (inst && inst.destroy) inst.destroy(); };
+  }, [showTagSearch, isPickupAdmin, tagSearchQ, token]);
+
   // -------- 楼层回复 --------
   /** 用哪个身份发言：identityId 用已有身份，identityName 建新角色，mode=anonymous 匿名，mode=host 楼主身份 */
   type IdentityChoice = { identityId?: string; identityName?: string; identityEmoji?: string; mode?: string };
@@ -674,7 +1108,10 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
 
   /** 我是不是这栋楼的楼主 */
   const isPostOwner =
-    (view.kind === "post" || view.kind === "replyPage") && !!myId && view.post.owner_id === myId;
+    (view.kind === "post" || view.kind === "replyPage") &&
+    (myId
+      ? view.post.owner_id === myId
+      : !!loginUsername && view.post.owner_username === loginUsername);
 
   /** 还能不能再建角色：楼主随便建，普通用户一栋楼只能有一个角色 */
   const canCreateMore = isPostOwner || myIdentities.length === 0;
@@ -1098,9 +1535,11 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
             placeholder="搜索帖子..."
             style={{ flex: 1, background: "#eef1f3", border: "none", borderRadius: 18, padding: "8px 14px", fontSize: 13, outline: "none" }}
           />
-          <button onClick={() => setSort(sort === "heat" ? "new" : "heat")} style={{ fontSize: 12, color: "#536471", background: "#eef1f3", border: "none", borderRadius: 12, padding: "6px 10px" }}>
-            {sort === "heat" ? "🔥 热度" : "🕐 最新"}
-          </button>
+          {!finishedOnly && (
+            <button onClick={() => setSort(sort === "heat" ? "new" : "heat")} style={{ fontSize: 12, color: "#536471", background: "#eef1f3", border: "none", borderRadius: 12, padding: "6px 10px" }}>
+              {sort === "heat" ? "🔥 热度" : "🕐 最新"}
+            </button>
+          )}
           <button onClick={() => setView({ kind: "mypage" })} style={{ position: "relative", fontSize: 12, color: "#f91880", background: "#fff0f6", border: "none", borderRadius: 12, padding: "6px 10px", fontWeight: 600 }}>
             我的
             {myRooms.unreadTotal > 0 && <span style={{ position: "absolute", top: -4, right: -4, background: "#ef4444", color: "#fff", fontSize: 9, fontWeight: 700, borderRadius: "50%", minWidth: 14, height: 14, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 3px" }}>{myRooms.unreadTotal > 99 ? "99+" : myRooms.unreadTotal}</span>}
@@ -1110,12 +1549,20 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
         {/* 标签条：按「有多少栋楼在用」排前 4 个，放不下的收进右边 ☰，整条不横向滚动 */}
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 16px 10px", background: "#fff", borderBottom: "1px solid #eff3f4" }}>
           <div style={{ display: "flex", gap: 6, flex: 1, minWidth: 0 }}>
-            {[{ id: null as string | null, name: "全部" }, ...tags.slice(0, 4)].map((t) => {
-              const active = selectedTag === t.id;
+            {[
+              { id: null as string | null, name: "全部" },
+              { id: "__finished__", name: "已完结" },
+              ...tags.slice(0, 3),
+            ].map((t) => {
+              const active = t.id === "__finished__" ? finishedOnly : (!finishedOnly && selectedTag === t.id);
               return (
                 <button
                   key={t.id ?? "all"}
-                  onClick={() => setSelectedTag(active ? null : t.id)}
+                  onClick={() => {
+                    if (t.id === "__finished__") { setSelectedTag(null); setFinishedOnly(!finishedOnly); }
+                    else if (t.id === null) { setSelectedTag(null); setFinishedOnly(false); }
+                    else { setFinishedOnly(false); setSelectedTag(selectedTag === t.id ? null : t.id); }
+                  }}
                   style={{
                     flex: "1 1 0",
                     minWidth: 0,
@@ -1144,6 +1591,9 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
 
         {/* 帖子列表 */}
         <div style={{ flex: 1, overflowY: "auto", padding: "8px 0" }}>
+          {finishedOnly && (
+            <div style={{ padding: "4px 16px 8px", fontSize: 12, color: "#8899a6" }}>🏁 已完结榜 · 按点赞数从高到低</div>
+          )}
           {loading ? (
             <div style={{ textAlign: "center", padding: 40, color: "#536471" }}>加载中...</div>
           ) : posts.length === 0 ? (
@@ -1233,16 +1683,27 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
                       {kw ? "没搜到，下面可以提一个" : "还没有标签"}
                     </div>
                   )}
+                  <div ref={tagListRef}>
                   {shown.map((t) => (
                     <div
                       key={t.id}
-                      onClick={() => { setSelectedTag(t.id === selectedTag ? null : t.id); setShowTagSearch(false); }}
+                      data-tag-id={t.id}
+                      onClick={() => {
+                        if (justDraggedTagRef.current) return;
+                        setFinishedOnly(false);
+                        setSelectedTag(t.id === selectedTag ? null : t.id);
+                        setShowTagSearch(false);
+                      }}
                       style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "11px 0", borderBottom: "1px solid #f5f8fa", cursor: "pointer" }}
                     >
-                      <span style={{ fontSize: 14, color: t.id === selectedTag ? "#f91880" : "#0f1419", fontWeight: t.id === selectedTag ? 700 : 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.name}</span>
+                      {isPickupAdmin && !kw && (
+                        <span className="pickup-drag-handle" title="按住拖动排序" style={{ flexShrink: 0, color: "#b8c4cc", fontSize: 17, lineHeight: 1, padding: "2px 8px 2px 0", cursor: "grab", touchAction: "none", userSelect: "none", WebkitUserSelect: "none" }}>⠿</span>
+                      )}
+                      <span style={{ flex: 1, fontSize: 14, color: t.id === selectedTag ? "#f91880" : "#0f1419", fontWeight: t.id === selectedTag ? 700 : 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.name}</span>
                       <span style={{ fontSize: 11, color: "#8899a6", flexShrink: 0 }}>{t.post_count || 0} 栋</span>
                     </div>
                   ))}
+                  </div>
                   {kw && !alreadyExists && (
                     <button
                       onClick={() => createTag(kw)}
@@ -1252,7 +1713,9 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
                   )}
                   <div style={{ marginTop: 14, fontSize: 11, color: "#8899a6", lineHeight: 1.7 }}>
                     标签谁都能提，管理员审核通过后才会出现在上面那一条里。<br />
-                    楼越多的标签排得越靠前，剩下的都在这个 ☰ 里。
+                    {isPickupAdmin
+                      ? "你是管理员：按住左边的 ⠿ 拖动就能改顺序，前 3 个会出现在首页那条里。"
+                      : "楼越多的标签排得越靠前，剩下的都在这个 ☰ 里。"}
                   </div>
                 </div>
               </div>
@@ -1369,6 +1832,12 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
         <div style={{ padding: "12px 16px", background: "#fff", borderBottom: "1px solid #eff3f4", display: "flex", alignItems: "center", gap: 10 }}>
           <button onClick={() => setView({ kind: "home" })} style={{ fontSize: 22, background: "none", border: "none", color: "#0f1419", cursor: "pointer" }}>‹</button>
           <div style={{ flex: 1, fontSize: 15, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{post.title}</div>
+          <button
+            onClick={() => handleExportPost(post)}
+            disabled={exporting}
+            title="导出本楼长图"
+            style={{ flexShrink: 0, background: "#eef1f3", border: "none", borderRadius: 14, padding: "5px 9px", fontSize: 12, color: "#536471", fontWeight: 600, cursor: exporting ? "default" : "pointer", opacity: exporting ? 0.6 : 1 }}
+          >{exporting ? "导出中" : "📷 长图"}</button>
           <button onClick={() => setView({ kind: "notif" })} style={{ position: "relative", background: "none", border: "none", fontSize: 18, cursor: "pointer", padding: "4px 6px" }}>
             🔔
             {unreadCount > 0 && <span style={{ position: "absolute", top: -2, right: -4, background: "#ef4444", color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: "50%", minWidth: 16, height: 16, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px" }}>{unreadCount > 99 ? "99+" : unreadCount}</span>}
@@ -1396,7 +1865,7 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
                 <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
                   <span style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 130 }}>{post.host_display || post.owner_display}</span>
                   <span style={{ background: "#f91880", color: "#fff", fontSize: 10, padding: "1px 6px", borderRadius: 4, fontWeight: 600 }}>楼主</span>
-                  {post.owner_id === myId ? (
+                  {isPostOwner ? (
                     <button
                       onClick={() => togglePostStatus(post)}
                       style={{
@@ -1574,6 +2043,11 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
         </div>
 
         {/* 回复输入框：没选角色之前，这里整条是「选个角色」入口，不给打字 */}
+        {post.post_status === "finished" ? (
+          <div style={{ height: 56, borderTop: "1px solid #eff3f4", background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, color: "#8899a6" }}>
+            🏁 本楼已完结，不能再发言了{isPostOwner ? "（点上面「已完结 · 点此重启」可重新开楼）" : ""}
+          </div>
+        ) : (
         <div style={{ height: 56, borderTop: "1px solid #eff3f4", background: "#fff", display: "flex", alignItems: "center", padding: "0 14px", gap: 8 }}>
           {replyTo && (
             <div style={{ position: "absolute", bottom: 60, left: 14, right: 14, background: "#fff", border: "1px solid #eff3f4", borderRadius: 8, padding: "6px 10px", fontSize: 12, color: "#1d9bf0", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -1610,14 +2084,19 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
               {needIdentity && (
                 <button
                   onClick={() => openIdentityPicker(post.id)}
-                  title="换角色"
-                  style={{ flexShrink: 0, width: 32, height: 32, borderRadius: "50%", border: "1px solid #eff3f4", background: "#fff", fontSize: 15, cursor: "pointer", lineHeight: 1 }}
-                >🎭</button>
+                  title="换角色 / 新建角色"
+                  style={{ flexShrink: 0, maxWidth: 116, height: 32, borderRadius: 16, border: "1px solid #eff3f4", background: "#fff", fontSize: 12, color: "#536471", cursor: "pointer", display: "flex", alignItems: "center", gap: 4, padding: "0 9px" }}
+                >
+                  <span style={{ fontSize: 15, lineHeight: 1 }}>{currentIdentity?.emoji || "🎭"}</span>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 62 }}>{currentIdentity ? currentIdentity.display_name : "角色"}</span>
+                  <span style={{ fontSize: 10, color: "#8899a6" }}>▾</span>
+                </button>
               )}
               <button onClick={() => handleReply()} disabled={loading || !replyText.trim()} style={{ width: 38, height: 38, borderRadius: "50%", background: "#f91880", color: "#fff", border: "none", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, cursor: "pointer", opacity: loading || !replyText.trim() ? 0.5 : 1 }}>↑</button>
             </>
           )}
         </div>
+        )}
 
         {/* 发言身份弹层 */}
         {showIdentitySheet && (
@@ -1687,7 +2166,11 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
                 >
                   {myIdentities.length === 0 ? "＋ 新建角色" : "＋ 再建一个角色"}
                 </button>
-              ) : !canCreateMore ? null : (
+              ) : !canCreateMore ? (
+                <div style={{ fontSize: 11.5, color: "#8899a6", marginBottom: 10, lineHeight: 1.6 }}>
+                  普通用户每栋楼只能有 1 个角色（这栋楼里你已经有了）
+                </div>
+              ) : (
                 <div style={{ padding: 12, background: "#f7f9f9", borderRadius: 12, marginBottom: 8 }}>
                   <div style={{ fontSize: 12, color: "#536471", marginBottom: 6 }}>角色名</div>
                   <input
@@ -1766,6 +2249,11 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
             </div>
           </div>
         )}
+
+        {/* 导出提示 */}
+        {exportTip && (
+          <div style={{ position: "absolute", bottom: 84, left: "50%", transform: "translateX(-50%)", background: "rgba(15,20,25,.86)", color: "#fff", fontSize: 12.5, padding: "8px 14px", borderRadius: 16, zIndex: 200, whiteSpace: "nowrap" }}>{exportTip}</div>
+        )}
       </div>
     );
   }
@@ -1777,7 +2265,13 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
       <div style={{ display: "flex", flexDirection: "column", height: "100%", background: "#f7f9f9" }}>
         <div style={{ padding: "12px 16px", background: "#fff", borderBottom: "1px solid #eff3f4", display: "flex", alignItems: "center", gap: 10 }}>
           <button onClick={() => setView({ kind: "post", post })} style={{ fontSize: 22, background: "none", border: "none", color: "#0f1419", cursor: "pointer" }}>‹</button>
-          <div style={{ flex: 1, fontSize: 15, fontWeight: 700, textAlign: "center", marginRight: 30 }}>{reply.floor_no}楼 · {reply.author_display} 的回复</div>
+          <div style={{ flex: 1, fontSize: 15, fontWeight: 700, textAlign: "center" }}>{reply.floor_no}楼 · {reply.author_display} 的回复</div>
+          <button
+            onClick={() => handleExportPost(post)}
+            disabled={exporting}
+            title="导出本楼长图"
+            style={{ flexShrink: 0, background: "#eef1f3", border: "none", borderRadius: 14, padding: "5px 9px", fontSize: 12, color: "#536471", fontWeight: 600, cursor: exporting ? "default" : "pointer", opacity: exporting ? 0.6 : 1 }}
+          >{exporting ? "导出中" : "📷 长图"}</button>
           <button onClick={() => setView({ kind: "notif" })} style={{ position: "relative", background: "none", border: "none", fontSize: 18, cursor: "pointer", padding: "4px 6px" }}>
             🔔
             {unreadCount > 0 && <span style={{ position: "absolute", top: -2, right: -4, background: "#ef4444", color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: "50%", minWidth: 16, height: 16, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px" }}>{unreadCount > 99 ? "99+" : unreadCount}</span>}

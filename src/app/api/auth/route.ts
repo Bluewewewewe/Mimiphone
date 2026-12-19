@@ -1397,7 +1397,7 @@ export async function POST(request: NextRequest) {
       }
       const { data, error } = await supabase
         .from("users")
-        .select("id, username, display_name, avatar_url, user_bio, emoji")
+        .select("id, username, display_name, avatar_url, user_bio")
         .eq("username", String(username))
         .maybeSingle();
       if (error) {
@@ -1413,7 +1413,8 @@ export async function POST(request: NextRequest) {
           username: data.username,
           displayName: data.display_name,
           avatarUrl: data.avatar_url || "",
-          emoji: (data as any).emoji || "🐰",
+          emoji: "🐰", // users 表没有 emoji 列，之前 select 它整条查询都挂了
+
           bio: data.user_bio || "",
         },
       });

@@ -276,13 +276,20 @@ export async function GET(request: NextRequest) {
         if (tagId) q = q.contains("tag_ids", [tagId]);
         if (keyword) q = q.ilike("title", `%${keyword}%`);
 
-        if (sort === "heat") {
+        // 已完结榜：只看完结的楼，按点赞数从高到低（点赞要现数，所以这里先把全部完结楼拉下来排序再分页）
+        const finishedOnly = url.searchParams.get("finished") === "1";
+        if (finishedOnly) {
+          q = q.eq("post_status", "finished");
+          q = q.order("created_at", { ascending: false });
+        } else if (sort === "heat") {
           q = q.order("replies_count", { ascending: false });
           q = q.order("likes_count", { ascending: false });
         }
         q = q.order("created_at", { ascending: false });
 
-        const { data, error, count } = await q.range(from, from + PER_PAGE - 1);
+        const { data, error, count } = finishedOnly
+          ? await q.limit(300)
+          : await q.range(from, from + PER_PAGE - 1);
         if (error) throw error;
 
         // 手动关联标签
@@ -331,6 +338,12 @@ export async function GET(request: NextRequest) {
             p.favorites_count = favMap.get(p.id) || 0;
             p.likes_count = likeMap.get(p.id) || 0;
           });
+        }
+
+        if (finishedOnly) {
+          posts.sort((a: any, b: any) => (b.likes_count || 0) - (a.likes_count || 0));
+          const sliced = posts.slice(from, from + PER_PAGE);
+          return NextResponse.json({ success: true, posts: sliced, total: posts.length, page, likedPostIds });
         }
 
         return NextResponse.json({ success: true, posts, total: count || 0, page, likedPostIds });
@@ -505,6 +518,52 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ success: true, subReplies: data || [], total: count || 0, page });
       }
 
+      case "export": {
+        // 导出长图用：一次把首楼 + 全部楼层 + 全部楼中楼拿全
+        const postId = url.searchParams.get("postId");
+        if (!postId) return badRequest("缺少 postId");
+        const { data: post, error: postErr } = await supabase
+          .from("pickup_posts").select("*").eq("id", postId).single();
+        if (postErr || !post) return NextResponse.json({ success: false, error: "帖子不存在" }, { status: 404 });
+        if (post.status !== "active") return NextResponse.json({ success: false, error: "帖子不存在" }, { status: 404 });
+
+        const allTagIds = (post.tag_ids || []) as string[];
+        let pickupTags: { id: string; name: string }[] = [];
+        if (allTagIds.length > 0) {
+          const { data: tagsData } = await supabase.from("pickup_tags").select("id, name").in("id", allTagIds);
+          const tagMap = new Map<string, { id: string; name: string }>();
+          (tagsData || []).forEach((t: any) => tagMap.set(t.id, { id: t.id, name: t.name }));
+          pickupTags = allTagIds.map((id: string) => tagMap.get(id) || { id, name: id });
+        }
+
+        const { data: rows, error: rowsErr } = await supabase
+          .from("pickup_replies").select("*")
+          .eq("post_id", postId).eq("status", "active")
+          .order("floor_no", { ascending: true })
+          .limit(2000);
+        if (rowsErr) throw rowsErr;
+
+        const replyIds = (rows || []).map((r: any) => r.id);
+        const subMap: Record<string, any[]> = {};
+        if (replyIds.length > 0) {
+          // in() 有长度限制，分块查
+          for (let i = 0; i < replyIds.length; i += 200) {
+            const chunk = replyIds.slice(i, i + 200);
+            const { data: subs } = await supabase
+              .from("pickup_sub_replies").select("*")
+              .in("reply_id", chunk).eq("status", "active")
+              .order("is_host_reply", { ascending: false })
+              .order("sort_index", { ascending: true })
+              .order("created_at", { ascending: true })
+              .limit(5000);
+            (subs || []).forEach((x: any) => { (subMap[x.reply_id] = subMap[x.reply_id] || []).push(x); });
+          }
+        }
+
+        const replies = (rows || []).map((r: any) => ({ ...r, subs: subMap[r.id] || [] }));
+        return NextResponse.json({ success: true, post: { ...post, pickup_tags: pickupTags }, replies });
+      }
+
       case "tags": {
         // 标签谁都能提，提完进待审核队列，管理员点头才上架。
         // 排序不能看 use_count——那个冗余字段从来没回填过，全是 0，
@@ -532,19 +591,30 @@ export async function GET(request: NextRequest) {
           ...t,
           post_count: tagCount.get(t.id) || 0,
         }));
-        // 有楼的按楼数降序，一样多的让新建的排前面
-        tagList.sort(
-          (a: any, b: any) =>
+        // 管理员排过序的（sort_order 有值）按他排的来；没排过的排后面，按楼数降序
+        const hasOrder = (t: any) => t.sort_order !== null && t.sort_order !== undefined;
+        tagList.sort((a: any, b: any) => {
+          if (hasOrder(a) && hasOrder(b)) return a.sort_order - b.sort_order;
+          if (hasOrder(a)) return -1;
+          if (hasOrder(b)) return 1;
+          return (
             b.post_count - a.post_count ||
             String(b.created_at || "").localeCompare(String(a.created_at || ""))
-        );
+          );
+        });
 
         if (query) {
           const kw = query.replace(/^#/, "").toLowerCase();
           tagList = tagList.filter((t: any) => String(t.name).toLowerCase().includes(kw)).slice(0, 30);
         }
 
-        return NextResponse.json({ success: true, tags: tagList, canCreate: true });
+        let viewerIsAdmin = false;
+        try {
+          await requirePickupAdmin({ token: getToken });
+          viewerIsAdmin = true;
+        } catch { viewerIsAdmin = false; }
+
+        return NextResponse.json({ success: true, tags: tagList, canCreate: true, isAdmin: viewerIsAdmin });
       }
 
       case "identity": {
@@ -965,6 +1035,9 @@ export async function POST(request: NextRequest) {
           .from("pickup_posts").select("*").eq("id", postId).single();
         if (!post) return NextResponse.json({ success: false, error: "帖子不存在" }, { status: 404 });
         if (post.status !== "active") return NextResponse.json({ success: false, error: "帖子已下架" }, { status: 404 });
+        if (post.post_status === "finished") {
+          return NextResponse.json({ success: false, error: "本楼已完结，不能再发言了" }, { status: 400 });
+        }
 
         const userMap = await buildUserInfoMap(supabase, [user.id]);
         const userInfo = userMap.get(user.id) || { name: user.username, avatar: "", username: user.username };
@@ -1053,6 +1126,9 @@ export async function POST(request: NextRequest) {
 
         const { data: post } = await supabase.from("pickup_posts").select("*").eq("id", postId).single();
         if (!post) return NextResponse.json({ success: false, error: "帖子不存在" }, { status: 404 });
+        if (post.post_status === "finished") {
+          return NextResponse.json({ success: false, error: "本楼已完结，不能再发言了" }, { status: 400 });
+        }
 
         const userMap2 = await buildUserInfoMap(supabase, [user.id]);
         const userInfo2 = userMap2.get(user.id) || { name: user.username, avatar: "", username: user.username };
@@ -1473,7 +1549,7 @@ export async function POST(request: NextRequest) {
       case "set_post_status": {
         // 楼状态：进行中 / 已完结，只有楼主能改
         const postId = body.postId;
-        const nextStatus = (body.postStatus || "").toString();
+        const nextStatus = (body.postStatus || body.status || "").toString();
         if (!postId) return badRequest("缺少 postId");
         if (!["ongoing", "finished"].includes(nextStatus)) return badRequest("状态只能是 ongoing 或 finished");
 
@@ -1534,6 +1610,20 @@ export async function POST(request: NextRequest) {
           extra: { result: reportResult },
         });
 
+        return NextResponse.json({ success: true });
+      }
+
+      case "admin_reorder_tags": {
+        await requirePickupAdmin(body);
+        const ids = Array.isArray(body.ids) ? body.ids.filter((x: any) => typeof x === "string") : [];
+        if (ids.length === 0) return badRequest("没有要排序的标签");
+        for (let i = 0; i < ids.length; i++) {
+          const { error } = await supabase
+            .from("pickup_tags")
+            .update({ sort_order: i })
+            .eq("id", ids[i]);
+          if (error) throw error;
+        }
         return NextResponse.json({ success: true });
       }
 
