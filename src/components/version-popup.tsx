@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
+import { GUIDE_ENABLED, GUIDE_SEEN_KEY } from "@/lib/feature-guide";
 
 interface VersionData {
   version: string;
@@ -21,18 +22,45 @@ export function VersionPopup({ onOpenChangelog }: { onOpenChangelog: () => void 
   const [show, setShow] = useState(false);
 
   useEffect(() => {
+    let dead = false;
+    let pending: VersionData | null = null;
+
+    // 新功能指引还没看过的话，先让指引弹，等它关掉再弹版本更新
+    let waitGuide = false;
+    try {
+      waitGuide = GUIDE_ENABLED && localStorage.getItem(GUIDE_SEEN_KEY) !== "1";
+    } catch { waitGuide = false; }
+
+    const tryShow = () => {
+      if (dead || !pending) return;
+      let seen: string | null = null;
+      try { seen = localStorage.getItem("seen_version"); } catch { seen = null; }
+      if (pending.version !== seen) {
+        setData(pending);
+        setShow(true);
+      }
+    };
+
+    const onGuideDone = () => tryShow();
+    let timer: number | undefined;
+
     fetch("/api/notifications?action=latest_version")
       .then((r) => r.json())
       .then((json: { success?: boolean; data?: VersionData | null; code?: string }) => {
         if (!json.success || !json.data || json.code === "TABLE_NOT_FOUND") return;
-        const v = json.data;
-        const seen = localStorage.getItem("seen_version");
-        if (v.version !== seen) {
-          setData(v);
-          setShow(true);
-        }
+        pending = json.data;
+        if (!waitGuide) { tryShow(); return; }
+        window.addEventListener("feature-guide-done", onGuideDone);
+        // 兜底：指引万一没弹出来（比如被别的弹窗挡住），15 秒后照样弹版本更新
+        timer = window.setTimeout(tryShow, 15000);
       })
       .catch(() => {});
+
+    return () => {
+      dead = true;
+      window.removeEventListener("feature-guide-done", onGuideDone);
+      if (timer) window.clearTimeout(timer);
+    };
   }, []);
 
   const handleOk = () => {

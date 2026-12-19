@@ -37,6 +37,7 @@ import dynamic from "next/dynamic";
 import { VersionUpdateToast } from "@/components/version-update-toast";
 import RegistrationSuccessCard from "@/components/registration-success-card";
 import { VersionPopup } from "@/components/version-popup";
+import { FeatureGuide } from "@/components/feature-guide";
 import type { ForumTab, PickupTab, WorkshopTab } from "@/components/me-hub/types";
 import HomeScreen from "@/components/HomeScreen";
 import { pushLayer, goBackLayer, resetLayers } from "@/lib/phone-history";
@@ -10320,6 +10321,7 @@ export default function PhonePage() {
             )}
 
             {isLoggedIn && !isPageLoading && !currentApp && <VersionPopup onOpenChangelog={() => { setCurrentApp("me"); setMeSubPage("changelog"); }} />}
+            {isLoggedIn && !isPageLoading && !currentApp && <FeatureGuide />}
             {isLoggedIn && !isPageLoading && !currentApp && (
                 <>
                 {/* 新版桌面（HomeScreen 组件）：大时钟 + 家里卡片 + 分页图标网格。
