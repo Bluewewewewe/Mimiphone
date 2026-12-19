@@ -13,6 +13,8 @@ const TITLE_MAX = 50;
 const CONTENT_MAX = 20000;
 const REPLY_MAX = 2000;
 const PER_PAGE = 20;
+// 管理员拖出来的标签顺序，存 system_settings 里的这个 key（值 = 标签 id 的 JSON 数组）
+const PICKUP_TAG_ORDER_KEY = "pickup_tag_order";
 
 function badRequest(message: string) {
   return NextResponse.json({ success: false, error: message }, { status: 400 });
@@ -591,17 +593,23 @@ export async function GET(request: NextRequest) {
           ...t,
           post_count: tagCount.get(t.id) || 0,
         }));
-        // 管理员排过序的（sort_order 有值）按他排的来；没排过的排后面，按楼数降序
-        const hasOrder = (t: any) => t.sort_order !== null && t.sort_order !== undefined;
-        tagList.sort((a: any, b: any) => {
-          if (hasOrder(a) && hasOrder(b)) return a.sort_order - b.sort_order;
-          if (hasOrder(a)) return -1;
-          if (hasOrder(b)) return 1;
-          return (
-            b.post_count - a.post_count ||
-            String(b.created_at || "").localeCompare(String(a.created_at || ""))
-          );
-        });
+        // 管理员拖出来的顺序存在 system_settings（key = pickup_tag_order），是标签 id 的数组。
+        // 存那儿不用改表结构；没排过的标签排后面，按楼数降序。
+        const { data: orderRow } = await supabase
+          .from("system_settings").select("value").eq("key", PICKUP_TAG_ORDER_KEY).maybeSingle();
+        let orderIds: string[] = [];
+        try {
+          const parsed = orderRow?.value ? JSON.parse(orderRow.value) : [];
+          if (Array.isArray(parsed)) orderIds = parsed.filter((x: any) => typeof x === "string");
+        } catch { orderIds = []; }
+        const orderIndex = new Map<string, number>();
+        orderIds.forEach((id, i) => orderIndex.set(id, i));
+        const rank = (t: any) => (orderIndex.has(t.id) ? orderIndex.get(t.id)! : Number.MAX_SAFE_INTEGER);
+        tagList.sort((a: any, b: any) => (
+          rank(a) - rank(b) ||
+          b.post_count - a.post_count ||
+          String(b.created_at || "").localeCompare(String(a.created_at || ""))
+        ));
 
         if (query) {
           const kw = query.replace(/^#/, "").toLowerCase();
@@ -1617,13 +1625,13 @@ export async function POST(request: NextRequest) {
         await requirePickupAdmin(body);
         const ids = Array.isArray(body.ids) ? body.ids.filter((x: any) => typeof x === "string") : [];
         if (ids.length === 0) return badRequest("没有要排序的标签");
-        for (let i = 0; i < ids.length; i++) {
-          const { error } = await supabase
-            .from("pickup_tags")
-            .update({ sort_order: i })
-            .eq("id", ids[i]);
-          if (error) throw error;
-        }
+        const value = JSON.stringify(ids);
+        const { data: existing } = await supabase
+          .from("system_settings").select("key").eq("key", PICKUP_TAG_ORDER_KEY).maybeSingle();
+        const { error } = existing
+          ? await supabase.from("system_settings").update({ value, updated_at: new Date().toISOString() }).eq("key", PICKUP_TAG_ORDER_KEY)
+          : await supabase.from("system_settings").insert({ key: PICKUP_TAG_ORDER_KEY, value });
+        if (error) throw error;
         return NextResponse.json({ success: true });
       }
 

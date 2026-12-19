@@ -183,6 +183,48 @@ function checkBanForForum(user: VerifiedUser): NextResponse | null {
   return null;
 }
 
+// ===== 同人文合集 =====
+// 合集映射存在 system_settings（key = forum_collections）里，是 { postId: { name, authorId, at } } 的 JSON。
+// 这样不用改表结构，service key 直接读写就行，不用等谁去 SQL 编辑器跑 alter table。
+const COLLECTION_SETTING_KEY = "forum_collections";
+type CollectionEntry = { name: string; authorId: string; at?: string };
+
+async function readCollectionMap(supabase: any): Promise<Record<string, CollectionEntry>> {
+  try {
+    const { data } = await supabase
+      .from("system_settings")
+      .select("value")
+      .eq("key", COLLECTION_SETTING_KEY)
+      .maybeSingle();
+    if (!data?.value) return {};
+    const parsed = JSON.parse(data.value);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+async function writeCollectionMap(supabase: any, map: Record<string, CollectionEntry>): Promise<void> {
+  const value = JSON.stringify(map);
+  const { data: existing } = await supabase
+    .from("system_settings")
+    .select("key")
+    .eq("key", COLLECTION_SETTING_KEY)
+    .maybeSingle();
+  if (existing) {
+    const { error } = await supabase
+      .from("system_settings")
+      .update({ value, updated_at: new Date().toISOString() })
+      .eq("key", COLLECTION_SETTING_KEY);
+    if (error) throw error;
+  } else {
+    const { error } = await supabase
+      .from("system_settings")
+      .insert({ key: COLLECTION_SETTING_KEY, value });
+    if (error) throw error;
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const supabase = getSupabaseClient();
@@ -271,10 +313,12 @@ export async function POST(request: NextRequest) {
       if (error) throw error;
       const infoMap = await buildUserInfoMap(supabase, (data || []).map((x) => x.author_id));
       const titleMap = await buildLeaderTitleMap(supabase, (data || []).map((x) => x.author_id));
+      const collMap = await readCollectionMap(supabase);
       const posts = (data || []).map((p) => {
         const info = p.author_id ? infoMap.get(p.author_id) : null;
         return {
           ...p,
+          collection_name: collMap[p.id]?.name || null,
           author_name: info?.name || p.author_name,
           author_username: info?.username || "",
           author_avatar: info?.avatar || "",
@@ -292,13 +336,19 @@ export async function POST(request: NextRequest) {
       const { name, authorId } = body;
       if (typeof name !== "string" || !name.trim()) return badRequest("合集名无效");
       if (typeof authorId !== "string" || !UUID_RE.test(authorId)) return badRequest("作者无效");
+      const collMap = await readCollectionMap(supabase);
+      const ids = Object.keys(collMap).filter((pid) => {
+        const e = collMap[pid];
+        return e && e.name === name.trim() && e.authorId === authorId;
+      });
+      if (ids.length === 0) return NextResponse.json({ success: true, data: [] });
       const { data, error } = await supabase
         .from("forum_posts")
         .select("*, forum_replies(count), forum_likes(count), forum_favorites(count)")
         .is("deleted_at", null)
         .eq("post_status", "active")
-        .eq("collection_name", name.trim())
         .eq("author_id", authorId)
+        .in("id", ids)
         .order("created_at", { ascending: true });
       if (error) throw error;
       const infoMap = await buildUserInfoMap(supabase, (data || []).map((x) => x.author_id));
@@ -307,6 +357,7 @@ export async function POST(request: NextRequest) {
         const info = p.author_id ? infoMap.get(p.author_id) : null;
         return {
           ...p,
+          collection_name: collMap[p.id]?.name || name.trim(),
           author_name: info?.name || p.author_name,
           author_username: info?.username || "",
           author_avatar: info?.avatar || "",
@@ -322,22 +373,22 @@ export async function POST(request: NextRequest) {
     // 我建过的合集（发同人文时可以直接选）
     if (action === "my_collections") {
       const user = await requireForumAuth(body);
-      const { data, error } = await supabase
-        .from("forum_posts")
-        .select("collection_name")
-        .eq("author_id", user.userId)
-        .is("deleted_at", null)
-        .not("collection_name", "is", null);
-      if (error) {
-        // 合集列还没建出来，当没建过合集处理
-        if (/collection_name/i.test(error.message || "")) {
-          return NextResponse.json({ success: true, data: [] });
-        }
-        throw error;
+      const collMap = await readCollectionMap(supabase);
+      const mineIds = Object.keys(collMap).filter((pid) => collMap[pid]?.authorId === user.userId);
+      // 只数还活着、还公开的帖子
+      let aliveIds: string[] = [];
+      if (mineIds.length > 0) {
+        const { data: rows } = await supabase
+          .from("forum_posts")
+          .select("id")
+          .in("id", mineIds)
+          .is("deleted_at", null)
+          .eq("post_status", "active");
+        aliveIds = (rows || []).map((r: any) => r.id);
       }
       const map = new Map<string, number>();
-      (data || []).forEach((r: any) => {
-        const n = r.collection_name;
+      aliveIds.forEach((pid) => {
+        const n = collMap[pid]?.name;
         if (n) map.set(n, (map.get(n) || 0) + 1);
       });
       return NextResponse.json({
@@ -394,8 +445,10 @@ export async function POST(request: NextRequest) {
         };
       });
       const postInfo = post.author_id ? im.get(post.author_id) : null;
+      const detailCollMap = await readCollectionMap(supabase);
       const data = {
         ...post,
+        collection_name: detailCollMap[post.id]?.name || null,
         author_name: postInfo?.name || post.author_name,
         author_username: postInfo?.username || "",
         author_avatar: postInfo?.avatar || "",
@@ -457,20 +510,22 @@ export async function POST(request: NextRequest) {
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
-      if (collection) insert.collection_name = collection;
-      let { data, error } = await supabase
+      const { data, error } = await supabase
         .from("forum_posts")
         .insert(insert)
         .select()
         .single();
-      // collection_name 这一列还没在库里建出来时（SQL 没跑），带合集发帖别整个失败，退化成普通帖
-      if (error && collection && /collection_name/i.test(error.message || "")) {
-        delete insert.collection_name;
-        const retry = await supabase.from("forum_posts").insert(insert).select().single();
-        data = retry.data;
-        error = retry.error;
-      }
       if (error) throw error;
+
+      // 合集名单独记在 system_settings 里，不动表结构
+      if (collection && data?.id) {
+        try {
+          const collMap = await readCollectionMap(supabase);
+          collMap[data.id] = { name: collection, authorId: user.userId, at: new Date().toISOString() };
+          await writeCollectionMap(supabase, collMap);
+          (data as any).collection_name = collection;
+        } catch { /* 合集没存上不影响帖子本身 */ }
+      }
       return NextResponse.json({ success: true, data, pendingReview: false });
     }
 
