@@ -962,6 +962,8 @@ export async function POST(request: NextRequest) {
         // 楼主发帖时给自己的「楼主演绎名」，和账号昵称无关
         const hostDisplay = (body.hostDisplay || "").toString().trim().slice(0, 20);
         const hostEmoji = (body.hostEmoji || "🐰").toString().slice(0, 8);
+        // 可选：背景设定 / 世界观，发出去显示在首楼正文下面的一行小灰字
+        const worldview = (body.worldview || "").toString().trim().slice(0, 200);
 
         if (!title || title.length > TITLE_MAX) return badRequest(`标题 1~${TITLE_MAX} 字`);
         if (!content || content.length > CONTENT_MAX) return badRequest(`内容不超过 ${CONTENT_MAX} 字`);
@@ -1000,6 +1002,7 @@ export async function POST(request: NextRequest) {
             content,
             tag_ids: tagIds,
             identity_required: identityRequired,
+            worldview: worldview || null,
             status: "active",
           })
           .select()

@@ -31,6 +31,7 @@ interface Post {
   tag_ids: string[];
   pickup_tags?: { id: string; name: string }[];
   identity_required: boolean;
+  worldview?: string | null;
   host_label: string;
   host_display?: string;
   host_emoji?: string;
@@ -223,6 +224,10 @@ function buildExportHeader(ctx: CanvasRenderingContext2D, post: any): DrawBlock 
   ctx.font = expFont(400, 28);
   const contentLines = expWrap(ctx, post.content || "", innerW - 12);
 
+  const wvText = String(post.worldview || "").trim();
+  ctx.font = expFont(400, 24);
+  const wvLines = wvText ? expWrap(ctx, "背景｜" + wvText, maxW - 20) : [];
+
   // 标签 chips 分行
   const tagNames: string[] = ((post.pickup_tags || []) as any[]).map((t) => t.name).filter(Boolean);
   const tagRows: { name: string; w: number }[][] = [];
@@ -242,8 +247,9 @@ function buildExportHeader(ctx: CanvasRenderingContext2D, post: any): DrawBlock 
   const hTitle = titleLines.length * 54;
   const hTags = tagRows.length > 0 ? tagRows.length * 42 + 10 : 0;
   const hContent = contentLines.length * 46;
+  const hWv = wvLines.length > 0 ? wvLines.length * 36 + 16 : 0;
   const hOwner = 84;
-  const height = 18 + hBrand + 16 + hTitle + hTags + 10 + hContent + 22 + hOwner + 26;
+  const height = 18 + hBrand + 16 + hTitle + hTags + 10 + hContent + hWv + 22 + hOwner + 26;
 
   return {
     height,
@@ -290,6 +296,17 @@ function buildExportHeader(ctx: CanvasRenderingContext2D, post: any): DrawBlock 
       c.font = expFont(400, 28);
       c.fillStyle = "#0f1419";
       for (const line of contentLines) { c.fillText(line, EXPORT_PAD, y); y += 46; }
+
+      // 背景设定（小灰字，带一条竖线）
+      if (wvLines.length > 0) {
+        y += 4;
+        c.fillStyle = "#dfe5e8";
+        c.fillRect(EXPORT_PAD, y + 4, 4, wvLines.length * 36 - 8);
+        c.font = expFont(400, 24);
+        c.fillStyle = "#8899a6";
+        for (const line of wvLines) { c.fillText(line, EXPORT_PAD + 18, y); y += 36; }
+        y += 12;
+      }
       y += 22;
 
       // 楼主信息行
@@ -607,6 +624,8 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
   const [newContent, setNewContent] = useState("");
   const [newTagIds, setNewTagIds] = useState<string[]>([]);
   const [newIdentityRequired, setNewIdentityRequired] = useState(true);
+  const [newWorldviewOn, setNewWorldviewOn] = useState(false);
+  const [newWorldview, setNewWorldview] = useState("");
   const [newHostDisplay, setNewHostDisplay] = useState("");
   const [newHostEmoji, setNewHostEmoji] = useState("🐰");
 
@@ -1025,11 +1044,13 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
         content: newContent.trim(),
         tagIds: newTagIds,
         identityRequired: newIdentityRequired,
+        worldview: newWorldviewOn ? newWorldview.trim() : "",
         hostDisplay: hostName,
         hostEmoji: newHostEmoji,
       });
       if (res.success) {
         setNewTitle(""); setNewContent(""); setNewTagIds([]); setNewHostDisplay("");
+        setNewWorldview(""); setNewWorldviewOn(false);
         if (res.pendingReview) {
           // 待审：回到广场，显示提示横幅
           setView({ kind: "home" });
@@ -1796,6 +1817,38 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
           {/* 楼规 */}
           <div style={{ background: "#fff", borderRadius: 12, padding: 14, border: "1px solid #eff3f4" }}>
             <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>楼规设置</div>
+
+            {/* 背景设定（可选）：填了会在首楼正文下面显示一行小灰字 */}
+            <div style={{ marginBottom: 12, paddingBottom: 12, borderBottom: "1px solid #f5f8fa" }}>
+              <div
+                onClick={() => setNewWorldviewOn((v) => !v)}
+                style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}
+              >
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13 }}>补充背景设定</div>
+                  <div style={{ fontSize: 11, color: "#8899a6" }}>世界观、时间线、人物关系，可选</div>
+                </div>
+                <span style={{ width: 42, height: 24, borderRadius: 12, background: newWorldviewOn ? "#f91880" : "#cfd9de", position: "relative", flexShrink: 0, transition: "background .18s" }}>
+                  <span style={{ position: "absolute", top: 2, left: newWorldviewOn ? 20 : 2, width: 20, height: 20, borderRadius: "50%", background: "#fff", transition: "left .18s", boxShadow: "0 1px 2px rgba(0,0,0,.2)" }} />
+                </span>
+              </div>
+              {newWorldviewOn && (
+                <div style={{ marginTop: 10 }}>
+                  <textarea
+                    value={newWorldview}
+                    onChange={(e) => setNewWorldview(e.target.value.slice(0, 200))}
+                    placeholder="比如：雷雷公司实习生视角，公司内部群，老板和梓渝是公开情侣…"
+                    maxLength={200}
+                    style={{ width: "100%", border: "1px solid #eff3f4", borderRadius: 10, padding: "10px 12px", fontSize: 13, lineHeight: 1.6, minHeight: 84, resize: "vertical", outline: "none", fontFamily: "inherit", color: "#0f1419", boxSizing: "border-box" }}
+                  />
+                  <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6, fontSize: 11, color: "#8899a6" }}>
+                    <span>发出去会显示在首楼正文下面，小号灰字</span>
+                    <span>{newWorldview.length}/200</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 10, cursor: "pointer" }}>
               <input type="checkbox" checked={newIdentityRequired} onChange={(e) => setNewIdentityRequired(e.target.checked)} />
               <span>本楼需要演绎身份</span>
@@ -1855,6 +1908,11 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
               </div>
             )}
             <div style={{ fontSize: 14, lineHeight: 1.6, marginTop: 10, whiteSpace: "pre-wrap" }}>{post.content}</div>
+            {post.worldview && post.worldview.trim() && (
+              <div style={{ marginTop: 10, paddingLeft: 10, borderLeft: "2px solid #dfe5e8", fontSize: 12.5, lineHeight: 1.65, color: "#8899a6", whiteSpace: "pre-wrap" }}>
+                <span style={{ color: "#a3b0b8" }}>背景｜</span>{post.worldview.trim()}
+              </div>
+            )}
             <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
               {post.identity_required && <span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 4, background: "#fff4e5", color: "#f08c00", fontWeight: 600 }}>本楼需要演绎身份</span>}
               {!post.identity_required && <span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 4, background: "#ebfbee", color: "#2f9e44", fontWeight: 600 }}>本楼免身份</span>}
