@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import UserProfileApp from "./user-profile-app";
 import { ActivityBanner } from "./activity-banner";
 import { ACTIVITY_POST_ID } from "@/lib/activity";
@@ -385,6 +385,8 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
     const [noticePost, setNoticePost] = useState<ForumPost | null>(null);
     const [sortBy, setSortBy] = useState<"latest" | "hot" | "essence">("latest");
     const [isLoading, setIsLoading] = useState(false);
+    // 发送锁：回车 + 点发送同时触发时只发一次（setIsLoading 是异步的，挡不住连点）
+    const sendingRef = useRef(false);
     const [apiError, setApiError] = useState<string | null>(null);
     const [, setIsOffline] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
@@ -953,12 +955,14 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
     // 回复
     const handleReply = useCallback(async () => {
         if (!replyContent.trim() || !currentPost) return;
+        if (sendingRef.current) return;
         const token = getAuthToken();
         if (!token) {
             alert("请先登录");
             return;
         }
 
+        sendingRef.current = true;
         setIsLoading(true);
         try {
             const shouldUpdateBugStatus = isAdmin && currentPost.section === "bug-report" && newBugStatus !== currentPost.bugStatus;
@@ -989,6 +993,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
         } catch (err) {
             setApiError(err instanceof Error ? err.message : "回复失败");
         } finally {
+            sendingRef.current = false;
             setIsLoading(false);
         }
     }, [replyContent, currentPost, isAdmin, newBugStatus]);
@@ -1002,6 +1007,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
     // 提交楼中楼回复（真实入库，parentReplyId 挂到对应父回复）
     const handleSubmitSubReply = useCallback(async () => {
         if (!currentPost || !replyToReplyId) return;
+        if (sendingRef.current) return;
         const content = replyContent.trim();
         if (!content) {
             setApiError("回复内容不能为空");
@@ -1013,6 +1019,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
             return;
         }
         setApiError(null);
+        sendingRef.current = true;
         setIsLoading(true);
         try {
             const res = await forumApi("reply", {
@@ -1035,33 +1042,35 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
         } catch (err) {
             setApiError(err instanceof Error ? err.message : "回复失败，请检查网络后重试");
         } finally {
+            sendingRef.current = false;
             setIsLoading(false);
         }
     }, [replyContent, currentPost, replyToReplyId]);
 
-    // 删除评论（楼主）
-    const handleDeleteReply = (replyId: string) => {
+    // 删除评论：真删（后端 delete_reply），自己发的 / 帖子作者 / 管理员能删
+    const handleDeleteReply = useCallback(async (replyId: string) => {
         if (!currentPost) return;
-
-        const updatedPosts = posts.map(p => {
-            if (p.id === currentPost.id) {
-                return {
-                    ...p,
-                    replies: p.replies.map(r => {
-                        if (r.id === replyId) {
-                            return { ...r, isDeleted: true };
-                        }
-                        return r;
-                    }),
-                    replyCount: Math.max(0, p.replyCount - 1)
-                };
+        if (!confirm("确定删掉这条评论吗？删了就找不回来了")) return;
+        const token = getAuthToken();
+        if (!token) {
+            alert("请先登录");
+            return;
+        }
+        try {
+            const res = await forumApi("delete_reply", { replyId });
+            if (!res.success) {
+                alert(res.error || "删除失败");
+                return;
             }
-            return p;
-        });
-
-        setPosts(updatedPosts);
-        setCurrentPost(updatedPosts.find(p => p.id === currentPost.id) || null);
-    };
+            const fresh = await fetchForumPostDetail(currentPost.id);
+            if (fresh) {
+                setPosts(prev => prev.map(p => p.id === fresh.id ? fresh : p));
+                setCurrentPost(fresh);
+            }
+        } catch (err) {
+            alert(err instanceof Error ? err.message : "删除失败");
+        }
+    }, [currentPost]);
 
     // 置顶回复（楼主）
     const handlePinReply = (replyId: string) => {
@@ -1772,6 +1781,12 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                                             <span className="forum-subreply-to">回复</span>
                                                             <span className="forum-subreply-target">{subReply.replyTo}</span>
                                                             <span>：{subReply.content}</span>
+                                                            {(isAdmin || (!!loginUsername && subReply.authorUsername === loginUsername)) && (
+                                                                <button
+                                                                    onClick={() => handleDeleteReply(subReply.id)}
+                                                                    style={{ background: "none", border: "none", color: "#B25B45", cursor: "pointer", fontSize: 11.5, padding: "0 4px" }}
+                                                                >删除</button>
+                                                            )}
                                                         </div>
                                                     ))}
                                                 </div>
@@ -1780,15 +1795,15 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                             {/* 回复操作 */}
                                             <div className="forum-comment-actions">
                                                 <button onClick={() => handleSubReply(reply.id, reply.author)}>💬 回复</button>
-                                                {currentPost.author === "我" && (
-                                                    <>
-                                                        <button
-                                                            onClick={() => handlePinReply(reply.id)}
-                                                            style={{ color: reply.isPinned ? "#B25B45" : undefined }}>
-                                                            {reply.isPinned ? "📌 取消置顶" : "📌 置顶"}
-                                                        </button>
-                                                        <button className="danger" onClick={() => handleDeleteReply(reply.id)}>🗑 删除</button>
-                                                    </>
+                                                {(currentPost.author === "我" || isAdmin) && (
+                                                    <button
+                                                        onClick={() => handlePinReply(reply.id)}
+                                                        style={{ color: reply.isPinned ? "#B25B45" : undefined }}>
+                                                        {reply.isPinned ? "📌 取消置顶" : "📌 置顶"}
+                                                    </button>
+                                                )}
+                                                {(isAdmin || (!!loginUsername && (reply.authorUsername === loginUsername || currentPost.authorUsername === loginUsername))) && (
+                                                    <button className="danger" onClick={() => handleDeleteReply(reply.id)}>🗑 删除</button>
                                                 )}
                                             </div>
                                         </div>
@@ -1858,7 +1873,9 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                                 onChange={e => setReplyContent(e.target.value)}
                                 placeholder={replyToReplyId ? `回复 @${replyToAuthor}` : "写下你的评论..."}
                                 onKeyDown={e => {
-                                    if (e.key === "Enter") {
+                                    // 中文输入法回车是确认候选词，不能当成发送，不然一次变两条
+                                    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                                        e.preventDefault();
                                         if (replyToReplyId) {
                                             handleSubmitSubReply();
                                         } else {
@@ -1869,6 +1886,7 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                             />
                             <button
                                 className="forum-send-btn"
+                                disabled={isLoading}
                                 onClick={() => {
                                     if (replyToReplyId) {
                                         handleSubmitSubReply();

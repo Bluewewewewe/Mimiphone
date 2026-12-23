@@ -151,6 +151,15 @@ async function apiPost(body: any): Promise<any> {
   return r.json();
 }
 
+async function apiDelete(body: any): Promise<any> {
+  const r = await fetch(API, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return r.json();
+}
+
 function timeAgo(ts: string): string {
   const d = new Date(ts);
   const now = new Date();
@@ -1299,6 +1308,52 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts, onOpenActivi
     }
   };
 
+  // -------- 删自己的评论 --------
+  const handleDeleteReply = async (replyId: string, floorNo?: number) => {
+    const postId = view.kind === "post" || view.kind === "replyPage" ? view.post.id : "";
+    if (!postId) return;
+    if (!confirm(`确定删掉${floorNo ? ` ${floorNo}楼` : "这条楼层"}吗？删了就找不回来了`)) return;
+    setLoading(true);
+    try {
+      const res = await apiDelete({ action: "delete_reply", token, replyId });
+      if (res.success) {
+        setReplies((prev) => prev.filter((r) => r.id !== replyId));
+        setRepliesTotal((n) => Math.max(0, n - 1));
+        if (view.kind === "post") await loadReplies(postId, repliesPage);
+      } else {
+        alert(res.error || "删除失败");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDeleteSubReply = async (replyId: string, subReplyId: string) => {
+    const postId = view.kind === "post" || view.kind === "replyPage" ? view.post.id : "";
+    if (!postId) return;
+    if (!confirm("确定删掉这条回复吗？")) return;
+    setLoading(true);
+    try {
+      const res = await apiDelete({ action: "delete_sub_reply", token, subReplyId });
+      if (res.success) {
+        if (view.kind === "post") {
+          setExpandedSubs((prev) => {
+            const next = { ...prev };
+            if (next[replyId]) next[replyId] = next[replyId].filter((s) => s.id !== subReplyId);
+            return next;
+          });
+          await loadReplies(postId, repliesPage);
+        } else {
+          await loadSubReplies(replyId, subRepliesPage);
+        }
+      } else {
+        alert(res.error || "删除失败");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // -------- 举报 --------
   const handleReport = async () => {
     if (!reportTarget || !reportReason.trim()) return alert("请选择举报理由");
@@ -2004,10 +2059,18 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts, onOpenActivi
                                 {sr.reply_to_display && <span style={{ color: "#1d9bf0" }}>@{sr.reply_to_display} </span>}
                                 {sr.content}
                               </div>
-                              <button
-                                onClick={() => { setOpenReplyBox(r.id); setReplyTo({ username: sr.author_username, display: sr.author_display }); }}
-                                style={{ background: "none", border: "none", color: "#8899a6", fontSize: 11.5, cursor: "pointer", padding: 0, marginTop: 4 }}
-                              >回复</button>
+                              <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 4 }}>
+                                <button
+                                  onClick={() => { setOpenReplyBox(r.id); setReplyTo({ username: sr.author_username, display: sr.author_display }); }}
+                                  style={{ background: "none", border: "none", color: "#8899a6", fontSize: 11.5, cursor: "pointer", padding: 0 }}
+                                >回复</button>
+                                {(sr.author_id === myId || isPostOwner || isPickupAdmin) && (
+                                  <button
+                                    onClick={() => handleDeleteSubReply(r.id, sr.id)}
+                                    style={{ background: "none", border: "none", color: "#8899a6", fontSize: 11.5, cursor: "pointer", padding: 0 }}
+                                  >删除</button>
+                                )}
+                              </div>
                             </div>
                           </div>
                         ))}
@@ -2038,6 +2101,9 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts, onOpenActivi
                   >{likedReplyIds.has(r.id) ? "♥" : "♡"} {r.likes_count}</button>
                   <button onClick={() => { setOpenReplyBox(openReplyBox === r.id ? "" : r.id); setReplyTo(null); }} style={{ background: "none", border: "none", color: "#8899a6", cursor: "pointer", padding: 0 }}>回复</button>
                   <button onClick={() => { setReportTarget({ type: "reply", id: r.id, postId: post.id, replyId: r.id, floorNo: r.floor_no }); setShowReportSheet(true); }} style={{ background: "none", border: "none", color: "#8899a6", cursor: "pointer", padding: 0 }}>举报</button>
+                  {(r.author_id === myId || isPostOwner || isPickupAdmin) && (
+                    <button onClick={() => handleDeleteReply(r.id, r.floor_no)} style={{ background: "none", border: "none", color: "#8899a6", cursor: "pointer", padding: 0 }}>删除</button>
+                  )}
                 </div>
                 {openReplyBox === r.id && (
                   <div style={{ marginTop: 8, display: "flex", gap: 6, alignItems: "center" }}>
@@ -2052,7 +2118,7 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts, onOpenActivi
                       autoFocus
                       value={subReplyText}
                       onChange={(e) => setSubReplyText(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && handleSubReply(undefined, r.id)}
+                      onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) handleSubReply(undefined, r.id); }}
                       placeholder={
                         replyTo
                           ? `回复 ${replyTo.display}...`
@@ -2133,7 +2199,7 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts, onOpenActivi
               <input
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleReply()}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) handleReply(); }}
                 placeholder={
                   replyTo
                     ? `回复 ${replyTo.display}...`
@@ -2380,6 +2446,9 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts, onOpenActivi
                   <button onClick={() => alert("点赞开发中")} style={{ background: "none", border: "none", color: "#8899a6", cursor: "pointer", padding: 0 }}>♡ {sr.likes_count}</button>
                   <button onClick={() => setReplyTo({ username: sr.author_username, display: sr.author_display })} style={{ background: "none", border: "none", color: "#8899a6", cursor: "pointer", padding: 0 }}>回复</button>
                   <button onClick={() => { setReportTarget({ type: "sub_reply", id: sr.id, postId: post.id, replyId: reply.id, floorNo: reply.floor_no }); setShowReportSheet(true); }} style={{ background: "none", border: "none", color: "#8899a6", cursor: "pointer", padding: 0 }}>举报</button>
+                  {(sr.author_id === myId || isPostOwner || isPickupAdmin) && (
+                    <button onClick={() => handleDeleteSubReply(reply.id, sr.id)} style={{ background: "none", border: "none", color: "#8899a6", cursor: "pointer", padding: 0 }}>删除</button>
+                  )}
                 </div>
               </div>
             </div>
@@ -2411,7 +2480,7 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts, onOpenActivi
               <input
                 value={subReplyText}
                 onChange={(e) => setSubReplyText(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleSubReply()}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) handleSubReply(); }}
                 placeholder={
                   replyTo
                     ? `回复 ${replyTo.display}...`

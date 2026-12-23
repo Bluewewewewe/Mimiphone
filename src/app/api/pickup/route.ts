@@ -1833,6 +1833,58 @@ export async function DELETE(request: NextRequest) {
         await supabase.from("pickup_posts").update({ status: "deleted" }).eq("id", postId);
         return NextResponse.json({ success: true });
       }
+      case "delete_reply": {
+        // 删楼层：自己发的、楼主、管理员都能删。软删（status=deleted），楼层号不会跳
+        const replyId = body.replyId;
+        if (!replyId) return badRequest("缺少 replyId");
+        const { data: reply } = await supabase
+          .from("pickup_replies").select("*").eq("id", replyId).single();
+        if (!reply) return NextResponse.json({ success: false, error: "楼层不存在" }, { status: 404 });
+
+        const { data: post } = await supabase
+          .from("pickup_posts").select("id, owner_id").eq("id", reply.post_id).single();
+        const isOwner = !!post && post.owner_id === user.id;
+        if (reply.author_id !== user.id && !isOwner && !user.isAdmin) {
+          return NextResponse.json({ success: false, error: "无权删除" }, { status: 403 });
+        }
+
+        await supabase.from("pickup_replies").update({ status: "deleted" }).eq("id", replyId);
+        // 这层的楼中楼一起删
+        await supabase.from("pickup_sub_replies").update({ status: "deleted" }).eq("reply_id", replyId);
+
+        const { count: floorTotal } = await supabase
+          .from("pickup_replies").select("*", { count: "exact", head: true })
+          .eq("post_id", reply.post_id).eq("status", "active");
+        await supabase.from("pickup_posts").update({ replies_count: floorTotal || 0 }).eq("id", reply.post_id);
+        return NextResponse.json({ success: true, replies_count: floorTotal || 0 });
+      }
+      case "delete_sub_reply": {
+        // 删楼中楼：自己发的、楼层作者、楼主、管理员都能删
+        const subReplyId = body.subReplyId;
+        if (!subReplyId) return badRequest("缺少 subReplyId");
+        const { data: sub } = await supabase
+          .from("pickup_sub_replies").select("*").eq("id", subReplyId).single();
+        if (!sub) return NextResponse.json({ success: false, error: "回复不存在" }, { status: 404 });
+
+        const { data: post } = await supabase
+          .from("pickup_posts").select("id, owner_id").eq("id", sub.post_id).single();
+        const { data: parentReply } = await supabase
+          .from("pickup_replies").select("author_id").eq("id", sub.reply_id).single();
+        const isOwner = !!post && post.owner_id === user.id;
+        const isFloorAuthor = !!parentReply && parentReply.author_id === user.id;
+        if (sub.author_id !== user.id && !isFloorAuthor && !isOwner && !user.isAdmin) {
+          return NextResponse.json({ success: false, error: "无权删除" }, { status: 403 });
+        }
+
+        await supabase.from("pickup_sub_replies").update({ status: "deleted" }).eq("id", subReplyId);
+
+        const { count: subCount } = await supabase
+          .from("pickup_sub_replies").select("id", { count: "exact", head: true })
+          .eq("reply_id", sub.reply_id).eq("status", "active");
+        await supabase
+          .from("pickup_replies").update({ sub_replies_count: subCount || 0 }).eq("id", sub.reply_id);
+        return NextResponse.json({ success: true, sub_replies_count: subCount || 0 });
+      }
       case "admin_review_post": {
         // 审核待发布的帖子：approve(通过) / reject(拒绝)
         await requirePickupAdmin(body);

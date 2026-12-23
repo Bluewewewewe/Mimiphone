@@ -577,6 +577,23 @@ export async function POST(request: NextRequest) {
         parentId = parentReplyId;
       }
 
+      // 防重复提交：20 秒内同一个人在同一个地方发一模一样的话，只当一次，直接返回上一条
+      const dupSince = new Date(Date.now() - 20000).toISOString();
+      let dupQuery = supabase
+        .from("forum_replies")
+        .select("*")
+        .eq("post_id", postId)
+        .eq("author_id", user.userId)
+        .eq("content", cleanContent)
+        .gte("created_at", dupSince)
+        .order("created_at", { ascending: false })
+        .limit(1);
+      dupQuery = parentId ? dupQuery.eq("parent_reply_id", parentId) : dupQuery.is("parent_reply_id", null);
+      const { data: dupRows } = await dupQuery;
+      if (Array.isArray(dupRows) && dupRows.length > 0) {
+        return NextResponse.json({ success: true, data: dupRows[0], duplicate: true });
+      }
+
       const { data, error } = await supabase
         .from("forum_replies")
         .insert({
@@ -633,6 +650,64 @@ export async function POST(request: NextRequest) {
       }
 
       return NextResponse.json({ success: true, data });
+    }
+
+    if (action === "delete_reply") {
+      const user = await requireForumAuth(body);
+      const banCheck = checkBanForForum(user);
+      if (banCheck) return banCheck;
+      const { replyId } = body;
+      if (typeof replyId !== "string" || !UUID_RE.test(replyId)) {
+        return badRequest("回复ID无效");
+      }
+
+      const { data: reply, error: replyErr } = await supabase
+        .from("forum_replies")
+        .select("id, post_id, author_id, parent_reply_id")
+        .eq("id", replyId)
+        .maybeSingle();
+      if (replyErr) throw replyErr;
+      if (!reply) {
+        return NextResponse.json({ success: false, error: "回复不存在" }, { status: 404 });
+      }
+
+      const { data: post } = await supabase
+        .from("forum_posts")
+        .select("id, author_id")
+        .eq("id", reply.post_id)
+        .maybeSingle();
+
+      // 自己发的、帖子作者、管理员都能删
+      const canDelete =
+        reply.author_id === user.userId ||
+        (!!post && post.author_id === user.userId) ||
+        user.isAdmin === true;
+      if (!canDelete) {
+        return NextResponse.json({ success: false, error: "只能删自己的评论" }, { status: 403 });
+      }
+
+      // forum_replies 没有软删字段，直接删行；它下面的楼中楼一起删，不留孤儿
+      await supabase.from("forum_replies").delete().eq("parent_reply_id", replyId);
+      const { error: delErr } = await supabase.from("forum_replies").delete().eq("id", replyId);
+      if (delErr) throw delErr;
+
+      const { count: realCount } = await supabase
+        .from("forum_replies")
+        .select("id", { count: "exact", head: true })
+        .eq("post_id", reply.post_id);
+      if (typeof realCount === "number") {
+        await supabase
+          .from("forum_posts")
+          .update({ replies: realCount })
+          .eq("id", reply.post_id);
+      }
+
+      return NextResponse.json({
+        success: true,
+        replyId,
+        postId: reply.post_id,
+        replies: typeof realCount === "number" ? realCount : null,
+      });
     }
 
     if (action === "like") {
