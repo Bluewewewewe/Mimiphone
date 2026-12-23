@@ -38,6 +38,7 @@ import { VersionUpdateToast } from "@/components/version-update-toast";
 import RegistrationSuccessCard from "@/components/registration-success-card";
 import { VersionPopup } from "@/components/version-popup";
 import { FeatureGuide } from "@/components/feature-guide";
+import { ACTIVITY_POST_ID } from "@/lib/activity";
 import type { ForumTab, PickupTab, WorkshopTab } from "@/components/me-hub/types";
 import HomeScreen from "@/components/HomeScreen";
 import { pushLayer, goBackLayer, resetLayers } from "@/lib/phone-history";
@@ -10137,6 +10138,10 @@ export default function PhonePage() {
                 }}
                 loginUsername={loginUsername}
                 initialMyPosts={pickupInitialMyPosts ?? undefined}
+                onOpenActivity={() => {
+                    setForumInitialPostId(ACTIVITY_POST_ID);
+                    setCurrentApp("forum");
+                }}
             />
         );
     }

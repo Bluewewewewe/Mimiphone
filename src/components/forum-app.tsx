@@ -1,6 +1,8 @@
 "use client";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import UserProfileApp from "./user-profile-app";
+import { ActivityBanner } from "./activity-banner";
+import { ACTIVITY_POST_ID } from "@/lib/activity";
 
 // ============ 类型定义 ============
 interface ForumPost {
@@ -1273,6 +1275,12 @@ export function ForumApp({ onClose, isAdmin = false, loginUsername = "",  initia
                 </div>
 
                 <div className="forum-scroll">
+                    {/* 活动横幅：活动期间常驻，点开直达活动帖 */}
+                    <ActivityBanner
+                        onClick={() => openPostDetailFromId(ACTIVITY_POST_ID, "sections")}
+                        style={{ marginBottom: 12 }}
+                    />
+
                     {/* 官方公告：顶部横幅 */}
                     <div
                         className="forum-notice-bar"

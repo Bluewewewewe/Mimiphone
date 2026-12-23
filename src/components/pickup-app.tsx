@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { useState, useEffect, useCallback, useRef, type CSSProperties } from "react";
 import JSZip from "jszip";
+import { ActivityBanner } from "./activity-banner";
 
 // ============================================================
 // 米米请就位（pickup）演绎楼 App
@@ -534,7 +535,7 @@ async function exportPickupPostImages(post: any, replies: any[]): Promise<{ page
 // ============================================================
 // 主组件
 // ============================================================
-export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose: () => void; loginUsername: string; initialMyPosts?: "created" | "joined" }) {
+export function PickupApp({ onClose, loginUsername, initialMyPosts, onOpenActivity }: { onClose: () => void; loginUsername: string; initialMyPosts?: "created" | "joined"; onOpenActivity?: () => void }) {
     const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") || "" : "";
     const [me, setMe] = useState<{ name: string; emoji: string }>({ name: loginUsername, emoji: "🐰" });
     const [myId, setMyId] = useState<string>("");
@@ -1537,6 +1538,9 @@ export function PickupApp({ onClose, loginUsername, initialMyPosts }: { onClose:
           </button>
           <button onClick={() => setView({ kind: "create" })} style={{ background: "#f91880", color: "#fff", border: "none", borderRadius: 18, padding: "6px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>+ 开楼</button>
         </div>
+
+        {/* 活动横幅（活动期间显示，点开跳到活动帖） */}
+        <ActivityBanner onClick={() => onOpenActivity?.()} style={{ margin: "10px 14px 0" }} />
 
         {/* 全局提示横幅 */}
         {homeNotice && (
