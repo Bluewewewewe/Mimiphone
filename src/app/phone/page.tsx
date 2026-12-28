@@ -71,6 +71,7 @@ const AdminDashboard = dynamic(() => import("@/components/admin-dashboard"), { s
 const ChangelogContent = dynamic(() => import("@/components/changelog-app").then((m) => m.ChangelogContent), { ssr: false, loading: appLoading });
 const VersionAdminPage = dynamic(() => import("@/components/version-admin").then((m) => m.VersionAdminPage), { ssr: false, loading: appLoading });
 const MeHubApp = dynamic(() => import("@/components/me-hub/MeHubApp"), { ssr: false, loading: appLoading });
+const StudyRoomApp = dynamic(() => import("@/components/study-room-app").then((m) => m.StudyRoomApp), { ssr: false, loading: appLoading });
 
 interface Message {
     from: "me" | "dad" | "mom" | "system";
@@ -633,6 +634,11 @@ const SECOND_PAGE_APPS = [{
     emoji: "🛍️",
     label: "啪多多",
     color: "#f43f5e"
+}, {
+    id: "studyroom",
+    emoji: "🍅",
+    label: "米米自习室",
+    color: "#e5533d"
 }];
 
 const ALL_HOME_APPS = [...FIRST_PAGE_APPS, ...SECOND_PAGE_APPS];
@@ -663,6 +669,7 @@ function getAppLabel(id: string, _unlocked: boolean): string {
         forum: "社区论坛",
         profile: "我的",
         "me-hub": "我的",
+        studyroom: "米米自习室",
         settings: "设置"
     };
 
@@ -2796,7 +2803,8 @@ export default function PhonePage() {
         const isSecondPage = SECOND_PAGE_APPS.some(a => a.id === appId);
         const isInstalledFromStore = installedStoreApps.some(a => a.id === appId);
 
-        if (isSecondPage && !isAdmin && !isInstalledFromStore) {
+        // 自习室是官方内置 app，不需要从应用商店装
+        if (isSecondPage && !isAdmin && !isInstalledFromStore && appId !== "studyroom") {
             showToast("装修中，敬请期待");
             return;
         }
@@ -10001,6 +10009,8 @@ export default function PhonePage() {
             return null;
         case "pickup":
             return renderPickup();
+        case "studyroom":
+            return <StudyRoomApp token={authToken} onClose={() => setCurrentApp(null)} />;
         case "support":
             return <SupportApp onClose={() => { setCurrentApp("me"); setMeSubPage("main"); }} loginUsername={loginUsername} />;
         case "gallery":

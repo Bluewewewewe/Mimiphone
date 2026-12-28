@@ -89,6 +89,7 @@ export default function HomeScreen({ onOpenApp, dadName, momName, dadActivity, m
       { id: 'call', imgSrc: getAppIconSrc('call'), emoji: '📞', label: '通话', status: 'beta' },
       { id: 'browser', imgSrc: getAppIconSrc('browser'), emoji: '🌐', label: '浏览器', status: 'published' },
       { id: 'shopping', imgSrc: getAppIconSrc('shopping'), emoji: '🛍️', label: '啪多多', status: 'published' },
+      { id: 'studyroom', imgSrc: getAppIconSrc('studyroom'), emoji: '🍅', label: '米米自习室', status: 'published' },
     ],
     // 第3页：保留为空页（固定 6 格占位），后续可自由调整
     []
