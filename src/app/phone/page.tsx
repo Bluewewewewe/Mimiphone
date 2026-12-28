@@ -10010,7 +10010,7 @@ export default function PhonePage() {
         case "pickup":
             return renderPickup();
         case "studyroom":
-            return <StudyRoomApp token={authToken} onClose={() => setCurrentApp(null)} />;
+            return <StudyRoomApp token={authToken || ""} onClose={() => setCurrentApp(null)} />;
         case "support":
             return <SupportApp onClose={() => { setCurrentApp("me"); setMeSubPage("main"); }} loginUsername={loginUsername} />;
         case "gallery":
