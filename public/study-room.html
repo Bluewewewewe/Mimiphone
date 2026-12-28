@@ -69,6 +69,13 @@ button,input{font-family:inherit}
 .acts .btn{background:rgba(255,250,240,.94);font-size:13px;min-height:42px;padding:0 8px}
 .acts .btn.on{background:var(--board);color:#fff}
 .hint{color:rgba(255,255,255,.85);font-size:11.5px;text-align:center;margin-bottom:6px;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.rng{-webkit-appearance:none;appearance:none;width:100%;height:28px;background:transparent;cursor:pointer;margin:0}
+.rng::-webkit-slider-runnable-track{height:6px;border-radius:999px;background:#e6dccb}
+.rng::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;background:var(--tomato);box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.rng::-moz-range-track{height:6px;border-radius:999px;background:#e6dccb}
+.rng::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;background:var(--tomato)}
+.volrow{display:flex;align-items:center;gap:10px}
+.volrow span{min-width:3.4em;text-align:right;font-weight:700;font-size:13px;color:var(--ink)}
 </style>
 <div class="dock" id="dock">
   <div class="hint" id="hint">左右滑动转头 · 上下滑一点可以低头看桌上的钟</div>
@@ -77,6 +84,7 @@ button,input{font-family:inherit}
     <button class="btn" id="bFocus">专注模式</button>
     <button class="btn" id="bNote">传纸条</button>
     <button class="btn" id="bPlane">投纸飞机</button>
+    <button class="btn" id="bSound">声音</button>
     <button class="btn" id="bExit">退出教室</button>
   </div>
 </div>
@@ -162,6 +170,22 @@ button,input{font-family:inherit}
     </div>
     <div class="rule" id="ruleText"></div>
     <div class="row"><button class="btn red" id="setOk" style="flex:0 0 auto;padding:0 22px">好了</button></div>
+  </div>
+</div>
+<div class="overlay" id="soundBox" hidden>
+  <div class="sheet">
+    <h2>教室声音</h2>
+    <p>进教室自动播白噪音（吊扇 + 远处操场），上下课时响一声铃。只自己听，教室里别人听不到。</p>
+    <div class="set">
+      <label>白噪音</label>
+      <div class="volrow"><input class="rng" id="volRange" type="range" min="0" max="100" step="5" value="45"><span id="volVal">45%</span></div>
+    </div>
+    <div class="set">
+      <label>上下课铃</label>
+      <div><div class="seg" id="bellSeg" style="margin:0"><button data-bell="1">开</button><button data-bell="0">关</button></div></div>
+    </div>
+    <div class="rule">白噪音拉到 0 就是关掉。音量设置会记住。</div>
+    <div class="row"><button class="btn red" id="soundOk" style="flex:0 0 auto;padding:0 22px">好了</button></div>
   </div>
 </div>
 <div class="overlay center" id="confirmBox" hidden>
@@ -1067,8 +1091,9 @@ let mySeat = null, myStuff = null, yaw = 0, pitch = -15 * DEG, vel = 0, coins = 
 let camY = 1.12, stateData = null;
 async function sitDown(seat) {
   const r = await api("sit", { classId: currentClass, seatId: seat, look: myLook });
-  if (!r || !r.success) { toast((r && r.error) || "占座失败，再试一次"); return; }
+  if (!r || !r.success) { ambStop(); toast((r && r.error) || "占座失败，再试一次"); return; }
   mySeat = seat;
+  ambStart();
   const si = seatInfo(seat);
   camera.position.set(si.x, 1.12, si.z - 0.02);
   yaw = 0; vel = 0; pitch = -15 * DEG; camY = 1.12;
@@ -1086,6 +1111,7 @@ function exitRoom(msg) {
   closeBreakAsk();
   if (myStuff) scene.remove(myStuff); myStuff = null;
   mySeat = null;
+  ambStop();
   api("leave", {});
   buildClasses();
   $("classPick").hidden = false;
@@ -1121,7 +1147,7 @@ function buildMap() {
   }
   $("map").innerHTML = cells.join("");
 }
-$("map").addEventListener("click", (e) => { const b = e.target.closest("[data-id]"); if (b) sitDown(Number(b.dataset.id)); });
+$("map").addEventListener("click", (e) => { const b = e.target.closest("[data-id]"); if (b) { unlockAudio(); sitDown(Number(b.dataset.id)); } });
 
 // 选形象
 function buildLooks() {
@@ -1228,6 +1254,64 @@ try {
   if (me && typeof me.look === "number") myLook = me.look;
 } catch (e) { /* 没有存档 */ }
 function persist() { try { localStorage.setItem(STORE, JSON.stringify({ set: pomo.set })); } catch (e) { /* 存不了也能用 */ } }
+
+// ---------- 教室声音：白噪音 + 上下课铃 ----------
+const AUDIO_KEY = STORE + "_audio";
+let audioSet = { vol: 45, bell: true };
+try { const a = JSON.parse(localStorage.getItem(AUDIO_KEY) || "null"); if (a) audioSet = { ...audioSet, ...a }; } catch (e) { /* 没存档 */ }
+function saveAudio() { try { localStorage.setItem(AUDIO_KEY, JSON.stringify(audioSet)); } catch (e) { /* 存不了 */ } }
+const ambEl = new Audio("/audio/study-ambient.mp3"); ambEl.loop = true; ambEl.preload = "auto"; ambEl.volume = 0;
+const bellUpEl = new Audio("/audio/bell-class-start.mp3"); bellUpEl.preload = "auto";
+const bellDownEl = new Audio("/audio/bell-class-end.mp3"); bellDownEl.preload = "auto";
+let ambPlaying = false, ambFade = null, audioUnlocked = false;
+const ambTarget = () => Math.max(0, Math.min(100, audioSet.vol)) / 100 * 0.9;
+function fadeAmb(to, ms) {
+  if (ambFade) { clearInterval(ambFade); ambFade = null; }
+  const from = ambEl.volume, steps = Math.max(1, Math.round(ms / 60)); let i = 0;
+  ambFade = setInterval(() => {
+    i += 1; const v = from + (to - from) * Math.min(1, i / steps);
+    try { ambEl.volume = Math.max(0, Math.min(1, v)); } catch (e) { /* ignore */ }
+    if (i >= steps) { clearInterval(ambFade); ambFade = null; if (to <= 0.001) { try { ambEl.pause(); } catch (e) { /* ignore */ } } }
+  }, 60);
+}
+function ambStart() {
+  if (audioSet.vol <= 0) return;
+  if (!ambPlaying) {
+    ambPlaying = true;
+    const p = ambEl.play();
+    if (p && p.catch) p.catch(() => { ambPlaying = false; });
+  }
+  fadeAmb(ambTarget(), 1200);
+}
+function ambStop() { ambPlaying = false; fadeAmb(0, 600); }
+function unlockAudio() {
+  if (audioUnlocked) return; audioUnlocked = true;
+  [bellUpEl, bellDownEl].forEach((a) => {
+    try { a.muted = true; const p = a.play(); if (p && p.then) p.then(() => { a.pause(); a.currentTime = 0; a.muted = false; }).catch(() => { a.muted = false; }); else a.muted = false; } catch (e) { a.muted = false; }
+  });
+  ambStart();
+}
+function playBell(kind) {
+  if (!audioSet.bell) return;
+  const a = kind === "up" ? bellUpEl : bellDownEl;
+  try { a.currentTime = 0; a.volume = 1; const p = a.play(); if (p && p.catch) p.catch(() => { /* 播不了就算了 */ }); } catch (e) { /* 播不了就算了 */ }
+}
+function renderSound() {
+  $("volRange").value = String(audioSet.vol);
+  $("volVal").textContent = audioSet.vol <= 0 ? "关" : audioSet.vol + "%";
+  $("bellSeg").querySelectorAll("button").forEach((b) => { b.classList.toggle("on", (b.dataset.bell === "1") === !!audioSet.bell); });
+}
+$("bSound").onclick = () => { renderSound(); $("soundBox").hidden = false; };
+$("soundBox").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-bell]");
+  if (b) { audioSet.bell = b.dataset.bell === "1"; renderSound(); saveAudio(); if (audioSet.bell) playBell("up"); return; }
+  if (e.target === $("soundBox")) { $("soundBox").hidden = true; saveAudio(); }
+});
+$("volRange").oninput = (e) => {
+  audioSet.vol = Number(e.target.value); renderSound(); saveAudio();
+  if (mySeat !== null) { if (audioSet.vol > 0) ambStart(); else ambStop(); }
+};
+$("soundOk").onclick = () => { $("soundBox").hidden = true; saveAudio(); };
 const elapsed = () => pomo.acc + (pomo.running ? Date.now() - pomo.resumedAt : 0);
 const fmt = (ms) => { const s = Math.max(0, Math.round(ms / 1000)), m = Math.floor(s / 60); return (m >= 100 ? m : String(m).padStart(2, "0")) + ":" + String(s % 60).padStart(2, "0"); };
 const fmtMin = (ms) => { const m = Math.round(ms / MIN); return m >= 60 ? `${Math.floor(m / 60)} 小时 ${m % 60} 分` : `${m} 分钟`; };
@@ -1250,6 +1334,7 @@ async function recordSession(status, msOverride, setMinOverride) {
 function startFocus() {
   if (mySeat === null) return;
   closeBreakAsk();
+  playBell("up");
   pomo.phase = "focus"; pomo.running = true; pomo.acc = 0; pomo.resumedAt = Date.now(); pomo.startedAt = Date.now(); pomo.pauses = 0; pomo.pauseMs = 0;
   pomo.target = pomo.set.mode === "down" ? pomo.set.focus * MIN : 0;
   if ($("taskIn")) pomo.task = $("taskIn").value.trim().slice(0, 20);
@@ -1261,6 +1346,7 @@ function resume() { if (pomo.running || pomo.phase === "idle") return; pomo.paus
 async function finishFocus() {
   const ms = elapsed();
   if (pomo.set.mode === "up" && ms < 5 * MIN) { recordSession("放弃", ms, 0); stopAll(); toast("不到 5 分钟，这次不计入有效学习"); return; }
+  playBell("down");
   const setMin = pomo.set.mode === "down" ? Math.round(pomo.target / MIN) : 0;
   pomo.round += 1;
   let msg = `完成 ${Math.round(ms / MIN)} 分钟专注`;
