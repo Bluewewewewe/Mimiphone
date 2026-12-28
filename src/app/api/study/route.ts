@@ -6,13 +6,9 @@ import { rateLimit } from "@/lib/rate-limit";
 export const dynamic = "force-dynamic";
 
 // 座位表必须和前端 study-room.html 里的 CLASS_SEATS 保持一致
-const CLASS_SEATS: number[][] = [
-  [0, 3, 5, 7, 8, 12, 14, 17, 19, 22, 26],
-  [1, 4, 9, 13, 18, 20, 25, 29],
-  [2, 6, 10, 15, 21, 27],
-  [0, 5, 11, 16, 23],
-  [3, 8, 14, 24],
-];
+// 每间教室都是完整 30 个座位，随便坐
+const ALL_SEATS: number[] = Array.from({ length: 30 }, (_, i) => i);
+const CLASS_SEATS: number[][] = Array.from({ length: 5 }, () => ALL_SEATS);
 const CLASS_COUNT = CLASS_SEATS.length;
 
 const SEAT_TIMEOUT_MS = 2 * 60 * 1000;   // 超过 2 分钟没心跳，座位自动释放

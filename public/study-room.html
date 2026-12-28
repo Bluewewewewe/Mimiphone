@@ -306,7 +306,8 @@ const IDLE_LIMIT = 5 * 60 * 1000;
 
 // ---------- 教室 & 示意同学 ----------
 const CLASSES = ["雷朋99", "爱情伟大", "123进", "插个机位", "回到过去"];
-const CLASS_SEATS = [[0, 3, 5, 7, 8, 12, 14, 17, 19, 22, 26], [1, 4, 9, 13, 18, 20, 25, 29], [2, 6, 10, 15, 21, 27], [0, 5, 11, 16, 23], [3, 8, 14, 24]];
+const ALL_SEATS = Array.from({ length: 30 }, (_, i) => i);
+const CLASS_SEATS = Array.from({ length: 5 }, () => ALL_SEATS);
 const COLORS = ["#7aa6c2", "#e3a6a1", "#9cc59a", "#d9b56f", "#b39ddb", "#80cbc4", "#f4a261", "#90a4ae", "#ce93d8", "#a5d6a7", "#ffab91"];
 const ACTIONS = ["sit", "write", "read", "chin", "drink", "stretch"];
 let currentClass = 0;
