@@ -180,7 +180,7 @@ button,input{font-family:inherit}
       <label>白噪音</label>
       <div class="volrow"><input class="rng" id="volRange" type="range" min="0" max="100" step="5" value="45"><span id="volVal">45%</span></div>
     </div>
-    <div class="rule">白噪音拉到 0 就是关掉。音量设置会记住。</div>
+    <div class="rule">白噪音拉到 0 就是关掉，往小拉可以放到几乎听不见。音量设置会记住。</div>
     <div class="row"><button class="btn red" id="soundOk" style="flex:0 0 auto;padding:0 22px">好了</button></div>
   </div>
 </div>
@@ -1251,14 +1251,14 @@ try {
 } catch (e) { /* 没有存档 */ }
 function persist() { try { localStorage.setItem(STORE, JSON.stringify({ set: pomo.set })); } catch (e) { /* 存不了也能用 */ } }
 
-// ---------- 教室声音：白噪音 + 上下课铃 ----------
+// ---------- 教室声音：白噪音 ----------
 const AUDIO_KEY = STORE + "_audio";
 let audioSet = { vol: 45 };
 try { const a = JSON.parse(localStorage.getItem(AUDIO_KEY) || "null"); if (a) audioSet = { ...audioSet, ...a }; } catch (e) { /* 没存档 */ }
 function saveAudio() { try { localStorage.setItem(AUDIO_KEY, JSON.stringify(audioSet)); } catch (e) { /* 存不了 */ } }
 const ambEl = new Audio("/audio/study-ambient.mp3"); ambEl.loop = true; ambEl.preload = "auto"; ambEl.volume = 0;
 let ambPlaying = false, ambFade = null, audioUnlocked = false;
-const ambTarget = () => Math.max(0, Math.min(100, audioSet.vol)) / 100 * 0.9;
+const ambTarget = () => { const v = Math.max(0, Math.min(100, audioSet.vol)) / 100; return v * v * 0.9; };
 function fadeAmb(to, ms) {
   if (ambFade) { clearInterval(ambFade); ambFade = null; }
   const from = ambEl.volume, steps = Math.max(1, Math.round(ms / 60)); let i = 0;
