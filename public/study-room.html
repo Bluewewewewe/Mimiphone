@@ -175,14 +175,10 @@ button,input{font-family:inherit}
 <div class="overlay" id="soundBox" hidden>
   <div class="sheet">
     <h2>教室声音</h2>
-    <p>进教室自动播白噪音（吊扇 + 远处操场），上下课时响一声铃。只自己听，教室里别人听不到。</p>
+    <p>进教室自动播教室白噪音：翻书声、写字沙沙声、同学小声说话。只自己听，教室里别人听不到。</p>
     <div class="set">
       <label>白噪音</label>
       <div class="volrow"><input class="rng" id="volRange" type="range" min="0" max="100" step="5" value="45"><span id="volVal">45%</span></div>
-    </div>
-    <div class="set">
-      <label>上下课铃</label>
-      <div><div class="seg" id="bellSeg" style="margin:0"><button data-bell="1">开</button><button data-bell="0">关</button></div></div>
     </div>
     <div class="rule">白噪音拉到 0 就是关掉。音量设置会记住。</div>
     <div class="row"><button class="btn red" id="soundOk" style="flex:0 0 auto;padding:0 22px">好了</button></div>
@@ -1257,12 +1253,10 @@ function persist() { try { localStorage.setItem(STORE, JSON.stringify({ set: pom
 
 // ---------- 教室声音：白噪音 + 上下课铃 ----------
 const AUDIO_KEY = STORE + "_audio";
-let audioSet = { vol: 45, bell: true };
+let audioSet = { vol: 45 };
 try { const a = JSON.parse(localStorage.getItem(AUDIO_KEY) || "null"); if (a) audioSet = { ...audioSet, ...a }; } catch (e) { /* 没存档 */ }
 function saveAudio() { try { localStorage.setItem(AUDIO_KEY, JSON.stringify(audioSet)); } catch (e) { /* 存不了 */ } }
 const ambEl = new Audio("/audio/study-ambient.mp3"); ambEl.loop = true; ambEl.preload = "auto"; ambEl.volume = 0;
-const bellUpEl = new Audio("/audio/bell-class-start.mp3"); bellUpEl.preload = "auto";
-const bellDownEl = new Audio("/audio/bell-class-end.mp3"); bellDownEl.preload = "auto";
 let ambPlaying = false, ambFade = null, audioUnlocked = false;
 const ambTarget = () => Math.max(0, Math.min(100, audioSet.vol)) / 100 * 0.9;
 function fadeAmb(to, ms) {
@@ -1286,27 +1280,14 @@ function ambStart() {
 function ambStop() { ambPlaying = false; fadeAmb(0, 600); }
 function unlockAudio() {
   if (audioUnlocked) return; audioUnlocked = true;
-  [bellUpEl, bellDownEl].forEach((a) => {
-    try { a.muted = true; const p = a.play(); if (p && p.then) p.then(() => { a.pause(); a.currentTime = 0; a.muted = false; }).catch(() => { a.muted = false; }); else a.muted = false; } catch (e) { a.muted = false; }
-  });
   ambStart();
-}
-function playBell(kind) {
-  if (!audioSet.bell) return;
-  const a = kind === "up" ? bellUpEl : bellDownEl;
-  try { a.currentTime = 0; a.volume = 1; const p = a.play(); if (p && p.catch) p.catch(() => { /* 播不了就算了 */ }); } catch (e) { /* 播不了就算了 */ }
 }
 function renderSound() {
   $("volRange").value = String(audioSet.vol);
   $("volVal").textContent = audioSet.vol <= 0 ? "关" : audioSet.vol + "%";
-  $("bellSeg").querySelectorAll("button").forEach((b) => { b.classList.toggle("on", (b.dataset.bell === "1") === !!audioSet.bell); });
 }
 $("bSound").onclick = () => { renderSound(); $("soundBox").hidden = false; };
-$("soundBox").addEventListener("click", (e) => {
-  const b = e.target.closest("[data-bell]");
-  if (b) { audioSet.bell = b.dataset.bell === "1"; renderSound(); saveAudio(); if (audioSet.bell) playBell("up"); return; }
-  if (e.target === $("soundBox")) { $("soundBox").hidden = true; saveAudio(); }
-});
+$("soundBox").addEventListener("click", (e) => { if (e.target === $("soundBox")) { $("soundBox").hidden = true; saveAudio(); } });
 $("volRange").oninput = (e) => {
   audioSet.vol = Number(e.target.value); renderSound(); saveAudio();
   if (mySeat !== null) { if (audioSet.vol > 0) ambStart(); else ambStop(); }
@@ -1334,7 +1315,6 @@ async function recordSession(status, msOverride, setMinOverride) {
 function startFocus() {
   if (mySeat === null) return;
   closeBreakAsk();
-  playBell("up");
   pomo.phase = "focus"; pomo.running = true; pomo.acc = 0; pomo.resumedAt = Date.now(); pomo.startedAt = Date.now(); pomo.pauses = 0; pomo.pauseMs = 0;
   pomo.target = pomo.set.mode === "down" ? pomo.set.focus * MIN : 0;
   if ($("taskIn")) pomo.task = $("taskIn").value.trim().slice(0, 20);
@@ -1346,7 +1326,6 @@ function resume() { if (pomo.running || pomo.phase === "idle") return; pomo.paus
 async function finishFocus() {
   const ms = elapsed();
   if (pomo.set.mode === "up" && ms < 5 * MIN) { recordSession("放弃", ms, 0); stopAll(); toast("不到 5 分钟，这次不计入有效学习"); return; }
-  playBell("down");
   const setMin = pomo.set.mode === "down" ? Math.round(pomo.target / MIN) : 0;
   pomo.round += 1;
   let msg = `完成 ${Math.round(ms / MIN)} 分钟专注`;
