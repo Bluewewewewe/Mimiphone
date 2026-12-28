@@ -116,7 +116,7 @@ export async function POST(request: NextRequest) {
           .select("class_id, seat_id, user_id, username, look, phase, task, focus_mode, last_seen")
           .gte("last_seen", cutoff);
         const all: any[] = rows || [];
-        const nameMap = await buildNameMap(supabase, all.map((r) => r.user_id));
+        const nameMap = await buildNameMap(supabase, all.map((r) => r.user_id).concat([user.id]));
 
         const seats = all
           .filter((r) => r.class_id === cid)
@@ -181,7 +181,8 @@ export async function POST(request: NextRequest) {
           success: true,
           me: {
             id: user.id,
-            username: user.username,
+            // 用论坛里那个昵称（display_name），没填才退回登录名
+            username: nameMap.get(user.id) || user.username,
             coins: wallet.coins || 0,
             confiscated: wallet.confiscated || 0,
             todayFocusMs: Number(daily?.focus_ms || 0),
